@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "expo-tmp",
-    "slug": "expo-tmp",
+    "name": "Foundation",
+    "slug": "foundation",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -20,6 +20,15 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Foundation uses your photos so you can add makeup progress pics and selfies for AI try-on.",
+          "cameraPermission": "Foundation uses the camera so you can take makeup progress pics and selfies for AI try-on."
+        }
+      ]
+    ]
   }
 }

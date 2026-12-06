@@ -1,0 +1,136 @@
+// Tiny proxy between the app and Higgsfield so the API secret never ships in the app.
+// Run:  node server/tryon-server.mjs   (reads server/.env)
+//
+// POST /try-on  { imageBase64, mimeType, lookId, undertone }  ->  { url }
+// GET  /health  ->  { ok, configured }
+
+import { createServer } from 'node:http';
+import { readFileSync } from 'node:fs';
+import { buildPrompt, NEGATIVE_PROMPT } from './looks.mjs';
+
+loadEnv(new URL('./.env', import.meta.url));
+
+const PORT = Number(process.env.PORT || 8787);
+const HF = 'https://api.higgsfield.ai';
+const MODEL = 'alibaba/qwen-image-3/edit';
+const KEY_ID = process.env.HF_API_KEY_ID;
+const KEY_SECRET = process.env.HF_API_KEY_SECRET;
+const configured = Boolean(KEY_ID && KEY_SECRET);
+const MAX_BODY = 15 * 1024 * 1024;
+const ALLOWED_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+
+const authHeaders = () => ({ Authorization: `Key ${KEY_ID}:${KEY_SECRET}` });
+
+async function hf(path, init = {}) {
+  const res = await fetch(path.startsWith('http') ? path : HF + path, {
+    ...init,
+    headers: { ...authHeaders(), 'Content-Type': 'application/json', ...(init.headers || {}) },
+  });
+  const text = await res.text();
+  const body = text ? JSON.parse(text) : {};
+  if (!res.ok) throw httpError(res.status === 401 ? 500 : 502, `Higgsfield ${res.status}: ${body.detail ?? text}`);
+  return body;
+}
+
+async function uploadImage(bytes, contentType) {
+  const { public_url, upload_url, upload_headers } = await hf('/files/generate-upload-url', {
+    method: 'POST',
+    body: JSON.stringify({ content_type: contentType }),
+  });
+  // Presigned URL: send only the headers Higgsfield gave us, never our credentials.
+  const put = await fetch(upload_url, { method: 'PUT', headers: upload_headers, body: bytes });
+  if (!put.ok) throw httpError(502, `Upload failed (${put.status})`);
+  return public_url;
+}
+
+async function runEdit(imageUrl, prompt) {
+  const job = await hf(`/${MODEL}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      prompt,
+      negative_prompt: NEGATIVE_PROMPT,
+      image_urls: [imageUrl],
+      resolution: '1k',
+      aspect_ratio: '3:4',
+    }),
+  });
+  const deadline = Date.now() + 3 * 60_000;
+  let delay = 2000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, delay));
+    delay = Math.min(delay * 1.3, 6000);
+    const s = await hf(job.status_url);
+    if (s.status === 'completed') {
+      const url = s.images?.[0]?.url;
+      if (!url) throw httpError(502, 'Higgsfield returned no image');
+      return url;
+    }
+    if (s.status === 'nsfw') throw httpError(422, 'The photo was rejected by content moderation. Try a different selfie.');
+    if (s.status === 'failed' || s.status === 'canceled') throw httpError(502, `Generation ${s.status}${s.error ? `: ${s.error}` : ''}`);
+  }
+  throw httpError(504, 'Timed out waiting for Higgsfield');
+}
+
+const server = createServer(async (req, res) => {
+  try {
+    if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, configured });
+    if (req.method !== 'POST' || req.url !== '/try-on') return send(res, 404, { error: 'Not found' });
+    if (!configured) return send(res, 503, { error: 'Server is missing HF_API_KEY_ID / HF_API_KEY_SECRET in server/.env' });
+
+    const { imageBase64, mimeType = 'image/jpeg', lookId, undertone } = JSON.parse(await readBody(req));
+    const prompt = buildPrompt(lookId, undertone);
+    if (!prompt) return send(res, 400, { error: `Unknown look "${lookId}"` });
+    if (typeof imageBase64 !== 'string' || !imageBase64) return send(res, 400, { error: 'Missing imageBase64' });
+    const type = ALLOWED_TYPES.has(mimeType) ? mimeType : 'image/jpeg';
+
+    const started = Date.now();
+    const imageUrl = await uploadImage(Buffer.from(imageBase64, 'base64'), type);
+    const url = await runEdit(imageUrl, prompt);
+    console.log(`[try-on] ${lookId} done in ${((Date.now() - started) / 1000).toFixed(1)}s`);
+    send(res, 200, { url });
+  } catch (err) {
+    console.error('[try-on]', err.message);
+    send(res, err.status || 500, { error: err.message || 'Something went wrong' });
+  }
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`Try-on server on http://0.0.0.0:${PORT} (Higgsfield ${configured ? 'configured' : 'NOT configured'})`);
+});
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > MAX_BODY) {
+        reject(httpError(413, 'Photo too large'));
+        req.destroy();
+      } else chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks).toString('utf8')));
+    req.on('error', reject);
+  });
+}
+
+function send(res, status, body) {
+  if (res.headersSent) return;
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify(body));
+}
+
+function httpError(status, message) {
+  return Object.assign(new Error(message), { status });
+}
+
+function loadEnv(url) {
+  try {
+    for (const line of readFileSync(url, 'utf8').split('\n')) {
+      const m = line.match(/^\s*([A-Z0-9_]+)\s*=\s*(.*)\s*$/);
+      if (m && !process.env[m[1]]) process.env[m[1]] = m[2].replace(/^["']|["']$/g, '');
+    }
+  } catch {
+    // no .env file
+  }
+}
