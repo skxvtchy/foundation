@@ -93,12 +93,14 @@ type Props = {
   initial?: Profile | null;
   onDone: (profile: Profile) => void;
   onCancel?: () => void;
+  /** Prefills the email step, e.g. from the signed-in account. */
+  defaultEmail?: string;
 };
 
-export function OnboardingScreen({ initial, onDone, onCancel }: Props) {
+export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail }: Props) {
   // Step 0 is the email step; steps 1..N are the questions.
   const [idx, setIdx] = useState(0);
-  const [email, setEmail] = useState(initial?.email ?? '');
+  const [email, setEmail] = useState(initial?.email ?? defaultEmail ?? '');
   const [touched, setTouched] = useState(false);
   const [answers, setAnswers] = useState<Record<string, string | string[]>>((): Record<string, string | string[]> =>
     initial

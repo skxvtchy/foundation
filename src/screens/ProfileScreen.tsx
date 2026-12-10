@@ -18,11 +18,12 @@ type Props = {
   onUndertone: () => void;
   onOpenEntry: (entry: JournalEntry) => void;
   onOpenDiary: () => void;
+  onSignOut?: () => void;
 };
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-export function ProfileScreen({ profile, entries, ratings, onEdit, onUndertone, onOpenEntry, onOpenDiary }: Props) {
+export function ProfileScreen({ profile, entries, ratings, onEdit, onUndertone, onOpenEntry, onOpenDiary, onSignOut }: Props) {
   const handle = profile.email.split('@')[0];
   const photos = entries.filter((e) => e.photoUri && !e.lookId);
   const streak = currentStreak(entries);
@@ -151,6 +152,12 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onUndertone, 
         <Row label="Retake undertone quiz" onPress={onUndertone} />
         <Row label="Redo skin questions" onPress={onEdit} last />
       </View>
+
+      {onSignOut && (
+        <View style={styles.list}>
+          <Row label="Sign out" onPress={onSignOut} last />
+        </View>
+      )}
     </ScrollView>
   );
 }

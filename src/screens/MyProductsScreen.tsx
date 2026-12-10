@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ReminderToggle } from '../components/ReminderToggle';
 import { CATEGORY_LABEL, Category, CustomProduct, KIT_SECTIONS, Profile, findProduct } from '../data/products';
 import { addMonths, formatDate, fromKey, today } from '../dates';
 import { ExpiryInfo, ExpiryStatus, SHELF_LIFE_MONTHS, expiryInfo, expiryLabel } from '../expiry';
@@ -15,6 +16,8 @@ type Props = {
   onRate: (id: string, rating: Rating | null) => void;
   opened: Record<string, string>;
   onSetOpened: (id: string, date: string | null) => void;
+  remindersOn: boolean;
+  onSetReminders: (on: boolean) => void;
 };
 
 const OPENED_CHOICES: { label: string; months: number }[] = [
@@ -40,7 +43,7 @@ const RATINGS: { value: Rating; label: string }[] = [
   { value: 'nope', label: '👎 Not for me' },
 ];
 
-export function MyProductsScreen({ profile, entries, ratings, customProducts, onRate, opened, onSetOpened }: Props) {
+export function MyProductsScreen({ profile, entries, ratings, customProducts, onRate, opened, onSetOpened, remindersOn, onSetReminders }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const usage = productUsage(entries);
   const triedIds = Array.from(new Set([...Object.keys(usage), ...Object.keys(ratings), ...Object.keys(opened)]));
@@ -68,6 +71,8 @@ export function MyProductsScreen({ profile, entries, ratings, customProducts, on
         <Text style={styles.sub}>
           {tried.length} tried · {loved} loved. Products you log in your journal show up here automatically.
         </Text>
+
+        {Object.keys(opened).length > 0 && <ReminderToggle on={remindersOn} onChange={onSetReminders} />}
 
         {attention.length > 0 && (
           <View style={styles.alert}>

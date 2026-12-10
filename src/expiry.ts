@@ -21,12 +21,17 @@ export type ExpiryInfo = {
   status: ExpiryStatus;
 };
 
+/** How many days before expiry a product counts as "expiring soon". */
+export function warnDaysFor(category: Category): number {
+  // 30 days, or sooner for short-lived products like mascara.
+  return Math.min(30, Math.round(SHELF_LIFE_MONTHS[category] * 30 * 0.25));
+}
+
 export function expiryInfo(opened: string, category: Category, now = today()): ExpiryInfo {
   const months = SHELF_LIFE_MONTHS[category];
   const expires = addMonths(opened, months);
   const daysLeft = daysBetween(now, expires);
-  // Warn 30 days ahead, or sooner for short-lived products like mascara.
-  const warnDays = Math.min(30, Math.round(months * 30 * 0.25));
+  const warnDays = warnDaysFor(category);
   const status: ExpiryStatus = daysLeft < 0 ? 'expired' : daysLeft <= warnDays ? 'soon' : 'fresh';
   return { opened, expires, daysLeft, status };
 }

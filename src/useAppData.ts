@@ -19,10 +19,11 @@ type Data = {
   ratings: Record<string, Rating>;
   customProducts: CustomProduct[];
   opened: Record<string, string>; // productId → YYYY-MM-DD the current one was opened
+  remindersOn: boolean; // expiry push reminders
 };
 
 const KEY = 'foundation.data.v2';
-const EMPTY: Data = { profile: null, entries: [], ratings: {}, customProducts: [], opened: {} };
+const EMPTY: Data = { profile: null, entries: [], ratings: {}, customProducts: [], opened: {}, remindersOn: false };
 
 /** All app state, persisted on device. */
 export function useAppData() {
@@ -95,7 +96,11 @@ export function useAppData() {
     [],
   );
 
-  return { loaded, ...data, setProfile, saveEntry, deleteEntry, rateProduct, addCustomProduct, setOpened };
+  const setRemindersOn = useCallback((remindersOn: boolean) => setData((d) => ({ ...d, remindersOn })), []);
+
+  return {
+    loaded, ...data, setProfile, saveEntry, deleteEntry, rateProduct, addCustomProduct, setOpened, setRemindersOn,
+  };
 }
 
 function byNewest(a: JournalEntry, b: JournalEntry) {

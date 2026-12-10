@@ -51,6 +51,8 @@ export default function ProductsRoute() {
           onRate={app.rateProduct}
           opened={app.opened}
           onSetOpened={app.setOpened}
+          remindersOn={app.remindersOn}
+          onSetReminders={app.setRemindersOn}
         />
       )}
     </Screen>
