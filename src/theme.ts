@@ -14,3 +14,6 @@ export const colors = {
 };
 
 export const radius = 16;
+
+/** Script face for the Baddies wordmark (loaded in src/app/_layout.tsx). */
+export const scriptFont = 'Pacifico_400Regular';

@@ -1,9 +1,19 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import {
+  Image, ImageSourcePropType, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+} from 'react-native';
 import { Profile } from '../data/products';
-import { colors, radius } from '../theme';
+import { colors, radius, scriptFont } from '../theme';
 
-type Option = { label: string; sub?: string; value: string };
+type Option = { label: string; sub?: string; value: string; images?: ImageSourcePropType[] };
+
+// Close-up skin swatches across light, medium and deep tones.
+const SKIN_IMAGES: Record<string, ImageSourcePropType[]> = {
+  oily: [require('../../assets/skin/oily-light.jpg'), require('../../assets/skin/oily-medium.jpg'), require('../../assets/skin/oily-deep.jpg')],
+  dry: [require('../../assets/skin/dry-light.jpg'), require('../../assets/skin/dry-medium.jpg'), require('../../assets/skin/dry-deep.jpg')],
+  combo: [require('../../assets/skin/combo-light.jpg'), require('../../assets/skin/combo-medium.jpg'), require('../../assets/skin/combo-deep.jpg')],
+  normal: [require('../../assets/skin/normal-light.jpg'), require('../../assets/skin/normal-medium.jpg'), require('../../assets/skin/normal-deep.jpg')],
+};
 type Question = {
   key: Exclude<keyof Profile, 'email'>;
   title: string;
@@ -27,10 +37,10 @@ const QUESTIONS: Question[] = [
     title: 'What’s your skin type?',
     hint: 'Check a few hours after washing your face.',
     options: [
-      { label: 'Oily', sub: 'Shiny all over by midday', value: 'oily' },
-      { label: 'Dry', sub: 'Feels tight, sometimes flaky', value: 'dry' },
-      { label: 'Combination', sub: 'Oily T-zone, dry cheeks', value: 'combo' },
-      { label: 'Normal', sub: 'Mostly balanced', value: 'normal' },
+      { label: 'Oily', sub: 'Shiny all over by midday', value: 'oily', images: SKIN_IMAGES.oily },
+      { label: 'Dry', sub: 'Feels tight, sometimes flaky', value: 'dry', images: SKIN_IMAGES.dry },
+      { label: 'Combination', sub: 'Oily T-zone, dry cheeks', value: 'combo', images: SKIN_IMAGES.combo },
+      { label: 'Normal', sub: 'Mostly balanced', value: 'normal', images: SKIN_IMAGES.normal },
     ],
   },
   {
@@ -161,7 +171,7 @@ export function OnboardingScreen({ initial, onDone, onCancel }: Props) {
       <ScrollView contentContainerStyle={styles.body}>
         {isEmailStep ? (
           <>
-            {!initial && <Text style={styles.kicker}>WELCOME TO FOUNDATION</Text>}
+            {!initial && <Text style={styles.logo}>Baddies</Text>}
             <Text style={styles.title}>What’s your email?</Text>
             <Text style={styles.hint}>
               We’ll use it for your account. Then a few quick questions to build your product kit.
@@ -191,6 +201,33 @@ export function OnboardingScreen({ initial, onDone, onCancel }: Props) {
 
         {q.options.map((o) => {
           const on = q.multi ? ((value as string[]) ?? []).includes(o.value) : value === o.value;
+          if (o.images) {
+            return (
+              <Pressable
+                key={o.value}
+                style={[styles.imageCard, on && styles.imageCardOn]}
+                onPress={() => select(o.value)}
+                accessibilityRole="radio"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={`${o.label}. ${o.sub ?? ''}`}
+              >
+                <View style={styles.imageRow}>
+                  {o.images.map((src, i) => (
+                    <Image key={i} source={src} style={styles.swatch} />
+                  ))}
+                </View>
+                <View style={styles.imageCardText}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.optionLabel}>{o.label}</Text>
+                    {o.sub && <Text style={styles.optionSub}>{o.sub}</Text>}
+                  </View>
+                  <View style={[styles.radio, on && styles.markOn]}>
+                    {on && <Text style={styles.markText}>✓</Text>}
+                  </View>
+                </View>
+              </Pressable>
+            );
+          }
           return (
             <Pressable key={o.value} style={[styles.option, on && styles.optionOn]} onPress={() => select(o.value)}>
               <View style={{ flex: 1 }}>
@@ -233,7 +270,7 @@ const styles = StyleSheet.create({
   dot: { flex: 1, height: 5, borderRadius: 3, backgroundColor: colors.line },
   dotOn: { backgroundColor: colors.rose },
   body: { padding: 20, paddingBottom: 32 },
-  kicker: { color: colors.rose, fontWeight: '700', letterSpacing: 1.5, fontSize: 12, marginBottom: 8 },
+  logo: { fontFamily: scriptFont, fontSize: 36, lineHeight: 58, color: colors.rose, marginBottom: 4 },
   title: { fontSize: 26, fontWeight: '800', color: colors.ink, marginBottom: 8 },
   hint: { color: colors.muted, fontSize: 15, lineHeight: 21, marginBottom: 8 },
   option: {
@@ -241,6 +278,14 @@ const styles = StyleSheet.create({
     borderRadius: radius, padding: 16, marginTop: 10, borderWidth: 2, borderColor: colors.line,
   },
   optionOn: { borderColor: colors.rose, backgroundColor: colors.roseSoft },
+  imageCard: {
+    backgroundColor: colors.card, borderRadius: radius, marginTop: 14, padding: 8,
+    borderWidth: 1, borderColor: colors.line,
+  },
+  imageCardOn: { borderWidth: 2, borderColor: colors.rose, padding: 7 },
+  imageRow: { flexDirection: 'row', gap: 4, borderRadius: radius - 6, overflow: 'hidden' },
+  swatch: { flex: 1, aspectRatio: 1 },
+  imageCardText: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingTop: 12, paddingBottom: 6 },
   optionLabel: { fontSize: 17, fontWeight: '600', color: colors.ink },
   optionSub: { fontSize: 14, color: colors.muted, marginTop: 2 },
   radio: {

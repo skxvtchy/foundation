@@ -30,3 +30,14 @@ export function formatDate(key: string): string {
 export function daysBetween(a: string, b: string): number {
   return Math.round((fromKey(b).getTime() - fromKey(a).getTime()) / 86_400_000);
 }
+
+export function addMonths(key: string, n: number): string {
+  const d = fromKey(key);
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + n);
+  // Clamp to the end of the target month (e.g. Jan 31 + 1 month → Feb 28).
+  const last = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
+  d.setDate(Math.min(day, last));
+  return toKey(d);
+}

@@ -1,21 +1,20 @@
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, StyleSheet, Text, View } from 'react-native';
 import { ProductCard } from '../components/ProductCard';
 import { KIT_SECTIONS, Profile, TIER_LABEL } from '../data/products';
 import { recommend } from '../recommend';
 import { colors } from '../theme';
 
-const SKIN_LABEL = { oily: 'Oily skin', dry: 'Dry skin', combo: 'Combination skin', normal: 'Normal skin' };
-const SKILL_LABEL = { new: 'Beginner', some: 'Some experience', confident: 'Confident' };
-const CONCERN_LABEL = {
+export const SKIN_LABEL = { oily: 'Oily skin', dry: 'Dry skin', combo: 'Combination skin', normal: 'Normal skin' };
+export const SKILL_LABEL = { new: 'Beginner', some: 'Some experience', confident: 'Confident' };
+export const CONCERN_LABEL = {
   acne: 'Breakouts', 'dark-circles': 'Dark circles', redness: 'Redness', pores: 'Pores', sensitivity: 'Sensitive',
 };
 
 type Props = {
   profile: Profile;
-  onEdit: () => void;
 };
 
-export function ProductsScreen({ profile, onEdit }: Props) {
+export function ProductsScreen({ profile }: Props) {
   const tags = [
     SKILL_LABEL[profile.skill],
     SKIN_LABEL[profile.skinType],
@@ -27,15 +26,8 @@ export function ProductsScreen({ profile, onEdit }: Props) {
 
   return (
     <View style={{ flex: 1 }}>
-      <View style={styles.header}>
-        <View />
-        <Pressable onPress={onEdit} hitSlop={12}>
-          <Text style={styles.link}>Edit answers</Text>
-        </Pressable>
-      </View>
-      <ScrollView contentContainerStyle={styles.body}>
-        <Text style={styles.kicker}>YOUR KIT</Text>
-        <Text style={styles.title}>Products picked for you</Text>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
+        <Text style={styles.title}>Picked for you</Text>
         <View style={styles.tags}>
           {tags.map((t) => (
             <View key={t} style={styles.tag}>
@@ -64,14 +56,8 @@ export function ProductsScreen({ profile, onEdit }: Props) {
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12,
-    borderBottomWidth: 1, borderBottomColor: colors.line,
-  },
-  link: { color: colors.rose, fontSize: 16, fontWeight: '600' },
-  body: { padding: 20, paddingBottom: 40 },
-  kicker: { color: colors.rose, fontWeight: '700', letterSpacing: 1.5, fontSize: 12, marginBottom: 6 },
-  title: { fontSize: 26, fontWeight: '800', color: colors.ink, marginBottom: 12 },
+  body: { padding: 20, paddingTop: 4, paddingBottom: 40 },
+  title: { fontSize: 22, fontWeight: '800', color: colors.ink, marginBottom: 12 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tag: { backgroundColor: colors.roseSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   tagText: { color: colors.rose, fontSize: 12, fontWeight: '600' },

@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Foundation",
+    "name": "Baddies",
     "slug": "foundation",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -25,10 +25,29 @@
       [
         "expo-image-picker",
         {
-          "photosPermission": "Foundation uses your photos so you can add makeup progress pics and selfies for AI try-on.",
-          "cameraPermission": "Foundation uses the camera so you can take makeup progress pics and selfies for AI try-on."
+          "photosPermission": "Baddies uses your photos so you can add makeup progress pics and selfies for AI try-on.",
+          "cameraPermission": "Baddies uses the camera so you can take makeup progress pics and selfies for AI try-on."
+        }
+      ],
+      "expo-router",
+      "expo-font",
+      [
+        "expo-splash-screen",
+        {
+          "backgroundColor": "#D9507A",
+          "image": "./assets/splash-baddies.png",
+          "imageWidth": 220,
+          "resizeMode": "contain"
+        }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#D9507A",
+          "enableRemoteNotifications": false
         }
       ]
-    ]
+    ],
+    "scheme": "foundation"
   }
 }

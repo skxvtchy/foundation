@@ -18,10 +18,11 @@ type Data = {
   entries: JournalEntry[];
   ratings: Record<string, Rating>;
   customProducts: CustomProduct[];
+  opened: Record<string, string>; // productId → YYYY-MM-DD the current one was opened
 };
 
 const KEY = 'foundation.data.v2';
-const EMPTY: Data = { profile: null, entries: [], ratings: {}, customProducts: [] };
+const EMPTY: Data = { profile: null, entries: [], ratings: {}, customProducts: [], opened: {} };
 
 /** All app state, persisted on device. */
 export function useAppData() {
@@ -82,7 +83,19 @@ export function useAppData() {
     [],
   );
 
-  return { loaded, ...data, setProfile, saveEntry, deleteEntry, rateProduct, addCustomProduct };
+  /** Record when the product was opened; null stops tracking it. */
+  const setOpened = useCallback(
+    (id: string, date: string | null) =>
+      setData((d) => {
+        const opened = { ...d.opened };
+        if (date) opened[id] = date;
+        else delete opened[id];
+        return { ...d, opened };
+      }),
+    [],
+  );
+
+  return { loaded, ...data, setProfile, saveEntry, deleteEntry, rateProduct, addCustomProduct, setOpened };
 }
 
 function byNewest(a: JournalEntry, b: JournalEntry) {

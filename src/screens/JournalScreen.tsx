@@ -1,156 +1,233 @@
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { LOOKS } from '../data/looks';
-import { CustomProduct, findProduct } from '../data/products';
-import { daysBetween, formatDate } from '../dates';
+import { addDays, daysBetween, formatDate, fromKey, toKey, today } from '../dates';
 import { colors, radius } from '../theme';
-import { JournalEntry, productUsage } from '../useAppData';
+import { JournalEntry } from '../useAppData';
 
 type Props = {
   entries: JournalEntry[];
-  customProducts: CustomProduct[];
-  onNew: () => void;
+  onCapture: () => void; // take today's photo
   onOpen: (entry: JournalEntry) => void;
 };
 
-export function JournalScreen({ entries, customProducts, onNew, onOpen }: Props) {
-  // Progress compares real photos only (not AI try-ons).
+const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
+
+/** One entry per day: prefer a real photo, then any photo, then any entry. */
+function byDay(entries: JournalEntry[]) {
+  const map = new Map<string, JournalEntry>();
+  const rank = (e: JournalEntry) => (e.photoUri && !e.lookId ? 2 : e.photoUri ? 1 : 0);
+  for (const e of entries) {
+    const cur = map.get(e.date);
+    if (!cur || rank(e) > rank(cur)) map.set(e.date, e);
+  }
+  return map;
+}
+
+/** Consecutive days with a photo, ending today (or yesterday if today isn't done yet). */
+function streak(days: Map<string, JournalEntry>) {
+  let key = days.get(today())?.photoUri ? today() : addDays(today(), -1);
+  let n = 0;
+  while (days.get(key)?.photoUri) {
+    n++;
+    key = addDays(key, -1);
+  }
+  return n;
+}
+
+/** Month starts (YYYY-MM-01) from the current month back to the earliest entry, newest first. */
+function months(entries: JournalEntry[]) {
+  const now = fromKey(today());
+  const earliest = entries.length ? fromKey(entries[entries.length - 1].date) : now;
+  const out: Date[] = [];
+  const d = new Date(now.getFullYear(), now.getMonth(), 1);
+  while (d >= new Date(earliest.getFullYear(), earliest.getMonth(), 1)) {
+    out.push(new Date(d));
+    d.setMonth(d.getMonth() - 1);
+  }
+  return out;
+}
+
+export function JournalScreen({ entries, onCapture, onOpen }: Props) {
+  const days = byDay(entries);
+  const todayEntry = days.get(today());
+  const todayPhoto = todayEntry?.photoUri;
   const real = entries.filter((e) => e.photoUri && !e.lookId);
   const first = real[real.length - 1];
   const latest = real[0];
-  const days = new Set(entries.map((e) => e.date)).size;
-  const tried = Object.keys(productUsage(entries)).length;
+  const run = streak(days);
+  const photoDays = [...days.values()].filter((e) => e.photoUri).length;
 
   return (
-    <View style={{ flex: 1 }}>
-      <View style={styles.header}>
-        <View />
-        <Pressable onPress={onNew} hitSlop={12}>
-          <Text style={styles.link}>+ New entry</Text>
-        </Pressable>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
+      <View style={styles.headRow}>
+        <View>
+          <Text style={styles.title}>Skin diary</Text>
+          <Text style={styles.sub}>
+            {photoDays} {photoDays === 1 ? 'day' : 'days'} captured
+          </Text>
+        </View>
+        <View style={styles.streak}>
+          <Text style={styles.streakN}>{run}</Text>
+          <Text style={styles.streakLabel}>day streak</Text>
+        </View>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
-        <Text style={styles.kicker}>PROGRESS JOURNAL</Text>
-        <Text style={styles.title}>Your makeup journey</Text>
-
-        <View style={styles.stats}>
-          <Stat n={entries.length} label="entries" />
-          <Stat n={days} label="days logged" />
-          <Stat n={tried} label="products used" />
-        </View>
-
-        {first && latest && first.id !== latest.id && (
-          <View style={styles.compare}>
-            <Text style={styles.compareTitle}>
-              Your progress · {daysBetween(first.date, latest.date)} days
-            </Text>
-            <View style={styles.compareRow}>
-              {[first, latest].map((e, i) => (
-                <Pressable key={e.id} style={{ flex: 1 }} onPress={() => onOpen(e)}>
-                  <Image source={{ uri: e.photoUri }} style={styles.compareImg} />
-                  <Text style={styles.compareLabel}>{i === 0 ? 'First' : 'Latest'}</Text>
-                  <Text style={styles.compareDate}>{formatDate(e.date)}</Text>
-                </Pressable>
-              ))}
-            </View>
+      {/* Today */}
+      {todayPhoto && todayEntry ? (
+        <Pressable style={styles.today} onPress={() => onOpen(todayEntry)}>
+          <Image source={{ uri: todayPhoto }} style={styles.todayImg} />
+          <View style={styles.todayBadge}>
+            <Text style={styles.todayBadgeText}>Today ✓</Text>
           </View>
-        )}
-
-        {entries.length === 0 ? (
-          <View style={styles.empty}>
-            <Text style={{ fontSize: 44 }}>📸</Text>
-            <Text style={styles.emptyTitle}>Start your journal</Text>
-            <Text style={styles.emptyText}>
-              Snap a photo each time you do your makeup and log the products you used. Over time you’ll see how much
-              you’ve improved — and which products you actually love.
-            </Text>
-            <Pressable style={styles.primaryBtn} onPress={onNew}>
-              <Text style={styles.primaryText}>Add first entry</Text>
-            </Pressable>
+        </Pressable>
+      ) : (
+        <Pressable style={[styles.today, styles.todayEmpty]} onPress={onCapture} accessibilityRole="button">
+          <View style={styles.shutter}>
+            <View style={styles.shutterInner} />
           </View>
-        ) : (
-          entries.map((e) => {
-            const look = e.lookId ? LOOKS.find((l) => l.id === e.lookId) : undefined;
-            const names = e.productIds
-              .map((id) => findProduct(id, customProducts))
-              .filter((p) => !!p)
-              .map((p) => p.brand ? `${p.brand} ${p.name}` : p.name);
-            return (
-              <Pressable key={e.id} style={styles.entry} onPress={() => onOpen(e)}>
-                {e.photoUri ? (
-                  <Image source={{ uri: e.photoUri }} style={styles.thumb} />
-                ) : (
-                  <View style={[styles.thumb, styles.thumbEmpty]}>
-                    <Text style={{ fontSize: 24 }}>📝</Text>
-                  </View>
-                )}
-                <View style={{ flex: 1 }}>
-                  <View style={styles.entryTop}>
-                    <Text style={styles.entryDate}>{formatDate(e.date)}</Text>
-                    {look && <Text style={styles.aiBadge}>AI {look.emoji}</Text>}
-                  </View>
-                  {!!e.note && (
-                    <Text style={styles.entryNote} numberOfLines={2}>
-                      {e.note}
-                    </Text>
-                  )}
-                  {names.length > 0 && (
-                    <Text style={styles.entryProducts} numberOfLines={2}>
-                      🧴 {names.join(' · ')}
-                    </Text>
-                  )}
-                </View>
+          <Text style={styles.todayTitle}>Take today’s photo</Text>
+          <Text style={styles.todaySub}>Same spot, same light, every day. Watch your skin change.</Text>
+        </Pressable>
+      )}
+
+      {/* Progress */}
+      {first && latest && first.id !== latest.id && (
+        <View style={styles.compare}>
+          <Text style={styles.sectionTitle}>Progress · {daysBetween(first.date, latest.date)} days</Text>
+          <View style={styles.compareRow}>
+            {[first, latest].map((e, i) => (
+              <Pressable key={e.id} style={{ flex: 1 }} onPress={() => onOpen(e)}>
+                <Image source={{ uri: e.photoUri }} style={styles.compareImg} />
+                <Text style={styles.compareLabel}>
+                  {i === 0 ? 'Day 1' : 'Latest'} · {formatDate(e.date)}
+                </Text>
               </Pressable>
-            );
-          })
-        )}
-      </ScrollView>
-    </View>
+            ))}
+          </View>
+        </View>
+      )}
+
+      {/* Calendar */}
+      {months(entries).map((m) => (
+        <Month key={toKey(m)} start={m} days={days} onOpen={onOpen} onCapture={onCapture} />
+      ))}
+    </ScrollView>
   );
 }
 
-function Stat({ n, label }: { n: number; label: string }) {
+function Month({
+  start,
+  days,
+  onOpen,
+  onCapture,
+}: {
+  start: Date;
+  days: Map<string, JournalEntry>;
+  onOpen: (e: JournalEntry) => void;
+  onCapture: () => void;
+}) {
+  const t = today();
+  const count = new Date(start.getFullYear(), start.getMonth() + 1, 0).getDate();
+  const cells: (string | null)[] = Array(start.getDay()).fill(null);
+  for (let i = 1; i <= count; i++) cells.push(toKey(new Date(start.getFullYear(), start.getMonth(), i)));
+  while (cells.length % 7) cells.push(null);
+
   return (
-    <View style={styles.stat}>
-      <Text style={styles.statN}>{n}</Text>
-      <Text style={styles.statLabel}>{label}</Text>
+    <View style={styles.month}>
+      <Text style={styles.sectionTitle}>
+        {start.toLocaleDateString(undefined, { month: 'long', year: 'numeric' })}
+      </Text>
+      <View style={styles.week}>
+        {WEEKDAYS.map((d, i) => (
+          <Text key={i} style={styles.weekday}>
+            {d}
+          </Text>
+        ))}
+      </View>
+      {Array.from({ length: cells.length / 7 }, (_, w) => (
+      <View key={w} style={styles.week}>
+        {cells.slice(w * 7, w * 7 + 7).map((key, i) => {
+          if (!key) return <View key={i} style={styles.cell} />;
+          const e = days.get(key);
+          const isToday = key === t;
+          const future = key > t;
+          const day = Number(key.slice(8));
+          return (
+            <View key={key} style={styles.cell}>
+              <Pressable
+                disabled={future || (!e && !isToday)}
+                onPress={() => (e ? onOpen(e) : onCapture())}
+                style={[styles.day, isToday && styles.dayToday]}
+                accessibilityLabel={`${formatDate(key)}${e?.photoUri ? ', photo' : ''}`}
+              >
+                {e?.photoUri ? (
+                  <>
+                    <Image source={{ uri: e.photoUri }} style={StyleSheet.absoluteFill} />
+                    <Text style={styles.dayNumOnPhoto}>{day}</Text>
+                  </>
+                ) : (
+                  <>
+                    <Text style={[styles.dayNum, future && styles.dayFuture]}>{day}</Text>
+                    {e && <View style={styles.noteDot} />}
+                  </>
+                )}
+              </Pressable>
+            </View>
+          );
+        })}
+      </View>
+      ))}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  header: {
-    flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12,
-    borderBottomWidth: 1, borderBottomColor: colors.line,
-  },
-  link: { color: colors.rose, fontSize: 16, fontWeight: '600' },
   body: { padding: 20, paddingBottom: 40 },
-  kicker: { color: colors.rose, fontWeight: '700', letterSpacing: 1.5, fontSize: 12, marginBottom: 6 },
-  title: { fontSize: 26, fontWeight: '800', color: colors.ink, marginBottom: 14 },
-  stats: { flexDirection: 'row', gap: 10, marginBottom: 16 },
-  stat: { flex: 1, backgroundColor: colors.roseSoft, borderRadius: radius, padding: 12, alignItems: 'center' },
-  statN: { fontSize: 24, fontWeight: '800', color: colors.rose },
-  statLabel: { fontSize: 12, color: colors.ink, marginTop: 2 },
-  compare: { backgroundColor: colors.peach, borderRadius: radius, padding: 14, marginBottom: 16 },
-  compareTitle: { fontWeight: '700', color: colors.ink, fontSize: 16, marginBottom: 10 },
-  compareRow: { flexDirection: 'row', gap: 10 },
-  compareImg: { width: '100%', aspectRatio: 3 / 4, borderRadius: 12, backgroundColor: colors.line },
-  compareLabel: { fontWeight: '700', color: colors.ink, marginTop: 6 },
-  compareDate: { color: colors.muted, fontSize: 12 },
-  empty: { alignItems: 'center', backgroundColor: colors.card, borderRadius: radius, padding: 24, borderWidth: 1, borderColor: colors.line },
-  emptyTitle: { fontSize: 20, fontWeight: '800', color: colors.ink, marginTop: 6 },
-  emptyText: { color: colors.muted, textAlign: 'center', lineHeight: 21, marginVertical: 12 },
-  primaryBtn: { backgroundColor: colors.rose, borderRadius: 12, padding: 14, paddingHorizontal: 24, alignItems: 'center' },
-  primaryText: { color: '#fff', fontWeight: '700', fontSize: 16 },
-  entry: {
-    flexDirection: 'row', gap: 12, backgroundColor: colors.card, borderRadius: radius, padding: 12,
-    marginBottom: 10, borderWidth: 1, borderColor: colors.line,
+  headRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  title: { fontSize: 30, fontWeight: '800', color: colors.ink },
+  sub: { color: colors.muted, fontSize: 14, marginTop: 2 },
+  streak: { alignItems: 'center', backgroundColor: colors.ink, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8 },
+  streakN: { color: '#fff', fontSize: 22, fontWeight: '800' },
+  streakLabel: { color: '#fff', opacity: 0.7, fontSize: 11, fontWeight: '600' },
+
+  today: { borderRadius: radius + 4, overflow: 'hidden', aspectRatio: 3 / 4, marginBottom: 24, backgroundColor: colors.line },
+  todayImg: { width: '100%', height: '100%' },
+  todayBadge: {
+    position: 'absolute', top: 12, left: 12, backgroundColor: 'rgba(0,0,0,0.55)',
+    borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6,
   },
-  thumb: { width: 72, height: 96, borderRadius: 10, backgroundColor: colors.line },
-  thumbEmpty: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.roseSoft },
-  entryTop: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  entryDate: { fontWeight: '700', color: colors.ink, fontSize: 15 },
-  aiBadge: { fontSize: 11, fontWeight: '700', color: colors.rose, backgroundColor: colors.roseSoft, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, overflow: 'hidden' },
-  entryNote: { color: colors.ink, fontSize: 14, marginTop: 4, lineHeight: 19 },
-  entryProducts: { color: colors.muted, fontSize: 13, marginTop: 6, lineHeight: 18 },
+  todayBadgeText: { color: '#fff', fontWeight: '700', fontSize: 13 },
+  todayEmpty: {
+    aspectRatio: undefined, paddingVertical: 36, paddingHorizontal: 24, alignItems: 'center',
+    backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
+  },
+  shutter: {
+    width: 76, height: 76, borderRadius: 38, borderWidth: 4, borderColor: colors.ink,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 16,
+  },
+  shutterInner: { width: 60, height: 60, borderRadius: 30, backgroundColor: colors.rose },
+  todayTitle: { fontSize: 20, fontWeight: '800', color: colors.ink },
+  todaySub: { color: colors.muted, textAlign: 'center', marginTop: 6, lineHeight: 20 },
+
+  sectionTitle: { fontSize: 17, fontWeight: '800', color: colors.ink, marginBottom: 10 },
+  compare: { marginBottom: 24 },
+  compareRow: { flexDirection: 'row', gap: 8 },
+  compareImg: { width: '100%', aspectRatio: 3 / 4, borderRadius: 12, backgroundColor: colors.line },
+  compareLabel: { color: colors.muted, fontSize: 12, fontWeight: '600', marginTop: 6 },
+
+  month: { marginBottom: 24 },
+  week: { flexDirection: 'row' },
+  weekday: { flex: 1, textAlign: 'center', color: colors.muted, fontSize: 12, fontWeight: '700', marginBottom: 6 },
+  cell: { flex: 1, padding: 2 },
+  day: {
+    aspectRatio: 3 / 4, borderRadius: 8, overflow: 'hidden', alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.card,
+  },
+  dayToday: { borderWidth: 2, borderColor: colors.rose },
+  dayNum: { color: colors.ink, fontWeight: '600', fontSize: 14 },
+  dayFuture: { color: colors.line },
+  dayNumOnPhoto: {
+    position: 'absolute', bottom: 3, left: 5, color: '#fff', fontWeight: '800', fontSize: 12,
+    textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3,
+  },
+  noteDot: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.rose, marginTop: 3 },
 });

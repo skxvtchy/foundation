@@ -82,7 +82,7 @@ export function TryOnScreen({ profile, onSaveToJournal }: Props) {
         <Text style={styles.headerTitle}>Try on looks</Text>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
         {/* Photo */}
         {!selfie ? (
           <View style={styles.empty}>
