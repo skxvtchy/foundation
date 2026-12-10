@@ -22,7 +22,7 @@ export default function TabLayout() {
         />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="tryon">
-        <NativeTabs.Trigger.Label>Try on</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Label>Glam</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="wand.and.stars" md="auto_awesome" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="journal">

@@ -79,7 +79,7 @@ export function TryOnScreen({ profile, onSaveToJournal }: Props) {
   return (
     <View style={{ flex: 1 }}>
       <View style={styles.header}>
-        <Text style={styles.headerTitle}>Try on looks</Text>
+        <Text style={styles.headerTitle}>Glam</Text>
       </View>
 
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
