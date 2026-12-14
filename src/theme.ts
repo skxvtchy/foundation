@@ -11,6 +11,11 @@ export const colors = {
   goodSoft: '#E3F5EC',
   bad: '#C8414B',
   badSoft: '#FBE5E7',
+  /** iOS-style grouped background: white cards sit on it without borders. */
+  grouped: '#F6F1F2',
+  /** Hairline separators and the tertiary label tone (chevrons, empty states). */
+  separator: 'rgba(43,30,36,0.12)',
+  tertiary: '#B9ABB1',
 };
 
 export const radius = 16;

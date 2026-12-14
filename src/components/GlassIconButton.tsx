@@ -1,0 +1,49 @@
+import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'expo-glass-effect';
+import { SymbolView, SymbolViewProps } from 'expo-symbols';
+import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { colors } from '../theme';
+
+// Real Liquid Glass needs iOS 26; isGlassEffectAPIAvailable guards early betas that lack the API.
+const liquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
+
+type Props = {
+  icon: SymbolViewProps['name'];
+  onPress: () => void;
+  accessibilityLabel: string;
+  size?: number;
+};
+
+/** Round icon button: native Liquid Glass on iOS 26, a frosted translucent disc elsewhere. */
+export function GlassIconButton({ icon, onPress, accessibilityLabel, size = 44 }: Props) {
+  const shape = { width: size, height: size, borderRadius: size / 2 };
+  const glyph = <SymbolView name={icon} size={Math.round(size * 0.48)} tintColor={colors.ink} weight="medium" />;
+  return (
+    <Pressable
+      onPress={onPress}
+      hitSlop={8}
+      accessibilityRole="button"
+      accessibilityLabel={accessibilityLabel}
+      // Glass reacts to touch itself; Apple advises against fading glass, so only the fallback scales.
+      style={({ pressed }) => (!liquidGlass && pressed ? styles.pressed : null)}
+    >
+      {liquidGlass ? (
+        <GlassView isInteractive glassEffectStyle="regular" style={[styles.center, shape]}>
+          {glyph}
+        </GlassView>
+      ) : (
+        <View style={[styles.center, styles.frosted, shape]}>{glyph}</View>
+      )}
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  center: { alignItems: 'center', justifyContent: 'center' },
+  frosted: {
+    backgroundColor: 'rgba(255,255,255,0.62)',
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: 'rgba(255,255,255,0.9)',
+    boxShadow: '0 6px 18px rgba(43,30,36,0.10), inset 0 1px 1px rgba(255,255,255,0.95)',
+  },
+  pressed: { transform: [{ scale: 0.94 }] },
+});

@@ -5,6 +5,7 @@ import { useAuth } from '../../AuthContext';
 import { isSupabaseConfigured } from '../../lib/supabase';
 import { Screen } from '../../components/Screen';
 import { ProfileScreen } from '../../screens/ProfileScreen';
+import { colors } from '../../theme';
 
 export default function ProfileRoute() {
   const { profile, entries, ratings } = useApp();
@@ -20,7 +21,7 @@ export default function ProfileRoute() {
     ]);
   if (!profile) return null;
   return (
-    <Screen tab>
+    <Screen tab bg={colors.grouped}>
       <ProfileScreen
         profile={profile}
         entries={entries}

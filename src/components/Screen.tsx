@@ -8,10 +8,10 @@ const ALL: Edge[] = ['top', 'bottom', 'left', 'right'];
 // use contentInsetAdjustmentBehavior="automatic" so iOS insets the content.
 const TAB: Edge[] = ['top', 'left', 'right'];
 
-/** Safe-area wrapper for a route. Pass `tab` for screens inside the native tabs. */
-export function Screen({ children, tab }: { children: ReactNode; tab?: boolean }) {
+/** Safe-area wrapper for a route. Pass `tab` for screens inside the native tabs, `bg` to override the background. */
+export function Screen({ children, tab, bg }: { children: ReactNode; tab?: boolean; bg?: string }) {
   return (
-    <SafeAreaView style={styles.root} edges={tab ? TAB : ALL}>
+    <SafeAreaView style={[styles.root, bg ? { backgroundColor: bg } : null]} edges={tab ? TAB : ALL}>
       {children}
     </SafeAreaView>
   );

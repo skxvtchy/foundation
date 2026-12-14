@@ -1,12 +1,16 @@
+import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { Card, Heatmap, Leaderboard, Trophies, WeekStats, WeeklyBars } from '../components/ProfileCards';
+import { GlassIconButton } from '../components/GlassIconButton';
+import {
+  Card, Heatmap, Leaderboard, SectionHeader, Trophies, WeekStats, WeeklyBars, cardRadius,
+} from '../components/ProfileCards';
 import { MEMBERS } from '../data/leaderboard';
 import { Profile, TIER_LABEL } from '../data/products';
 import { addDays, today } from '../dates';
 import {
   currentStreak, last28, loggedDays, longestStreak, photoDays, trophies, weekStart, weekSummary, weeklyLogged,
 } from '../stats';
-import { colors, radius } from '../theme';
+import { colors } from '../theme';
 import { JournalEntry, Rating } from '../useAppData';
 import { CONCERN_LABEL, SKILL_LABEL, SKIN_LABEL } from './ProductsScreen';
 
@@ -35,44 +39,47 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onUndertone, 
 
   const monthPrefix = today().slice(0, 7);
   const daysThisMonth = [...loggedDays(entries)].filter((d) => d.startsWith(monthPrefix)).length;
-  const me = { user: handle, avatar: colors.ink, streak, days: daysThisMonth };
+  const me = { user: handle, avatar: colors.rose, streak, days: daysThisMonth };
 
   const awards = trophies(entries, ratings);
   const earned = awards.filter((t) => t.earned).length;
+  const month = last28(entries);
 
-  const tiles = [
+  const skin = [
     { label: 'Skin type', value: SKIN_LABEL[profile.skinType].replace(' skin', '') },
     { label: 'Undertone', value: cap(profile.undertone) },
     { label: 'Coverage', value: cap(profile.coverage) },
     { label: 'Budget', value: TIER_LABEL[profile.budget] },
+    ...(profile.concerns.length > 0
+      ? [{ label: 'Concerns', value: profile.concerns.map((c) => CONCERN_LABEL[c]).join(', ') }]
+      : []),
   ];
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
-      {/* Header */}
+      <View style={styles.topBar}>
+        <GlassIconButton icon={{ ios: 'gearshape', android: 'settings', web: 'settings' }} onPress={onEdit} accessibilityLabel="Edit profile" />
+      </View>
+
       <View style={styles.header}>
         <View style={styles.avatar}>
           <Text style={styles.avatarText}>{handle[0]?.toUpperCase() ?? 'B'}</Text>
         </View>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.handle}>{handle}</Text>
-          <Text style={styles.summary} numberOfLines={1}>
-            {SKIN_LABEL[profile.skinType]} · {cap(profile.undertone)} · {SKILL_LABEL[profile.skill]}
-          </Text>
-        </View>
-        <Pressable style={styles.editBtn} onPress={onEdit} hitSlop={6}>
-          <Text style={styles.editText}>Edit</Text>
-        </Pressable>
+        <Text style={styles.handle}>{handle}</Text>
+        <Text style={styles.summary} numberOfLines={1}>
+          {SKIN_LABEL[profile.skinType]} · {cap(profile.undertone)} · {SKILL_LABEL[profile.skill]}
+        </Text>
       </View>
 
       <View style={styles.headStats}>
         <HeadStat value={streak} label="Streak" accent />
-        <HeadStat value={best} label="Best streak" />
+        <View style={styles.vRule} />
+        <HeadStat value={best} label="Best" />
+        <View style={styles.vRule} />
         <HeadStat value={photoDays(entries).size} label="Photos" />
-        <HeadStat value={earned} label="Trophies" />
       </View>
 
-      <Card title="This week" right={<Text style={styles.meta}>vs last week</Text>}>
+      <Card title="This Week" right="vs last week">
         <WeekStats
           items={[
             { label: 'Days logged', value: now.days, prev: prev.days },
@@ -82,80 +89,62 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onUndertone, 
         />
       </Card>
 
-      <Card title="Consistency" right={<Text style={styles.meta}>last 12 weeks</Text>}>
+      <Card title="Consistency" right="12 weeks">
         <WeeklyBars weeks={weeklyLogged(entries, 12)} />
       </Card>
 
-      <Card title="Last 4 weeks" right={<Text style={styles.meta}>{last28(entries).filter((d) => d.logged).length}/28 days</Text>}>
-        <Heatmap days={last28(entries)} />
+      <Card title="Last 4 Weeks" right={`${month.filter((d) => d.logged).length} of 28 days`}>
+        <Heatmap days={month} />
       </Card>
 
-      <Card title="Leaderboard" right={<Text style={styles.meta}>sample community</Text>}>
+      <SectionHeader title="Skin Diary" right={<LinkText label="See All" onPress={onOpenDiary} />} />
+      {photos.length > 0 ? (
+        <View style={styles.grid}>
+          {photos.slice(0, 6).map((e) => (
+            <Pressable key={e.id} style={styles.gridCell} onPress={() => onOpenEntry(e)} accessibilityRole="imagebutton">
+              <Image source={{ uri: e.photoUri }} style={styles.gridImg} />
+            </Pressable>
+          ))}
+        </View>
+      ) : (
+        <Pressable style={styles.emptyCard} onPress={onOpenDiary}>
+          <SymbolView name={{ ios: 'camera', android: 'photo_camera', web: 'photo_camera' }} size={22} tintColor={colors.tertiary} />
+          <Text style={styles.empty}>Take today’s photo to start your streak.</Text>
+        </Pressable>
+      )}
+
+      <SectionHeader title="Trophies" right={`${earned} of ${awards.length}`} />
+      <Trophies items={awards} />
+
+      <Card title="Leaderboard" right="Sample community">
         <Leaderboard members={MEMBERS} me={me} />
       </Card>
 
-      <Card title="Trophies" right={<Text style={styles.meta}>{earned}/{awards.length}</Text>}>
-        <Trophies items={awards} />
-      </Card>
-
-      <Card
-        title="Skin diary"
-        right={
-          <Pressable onPress={onOpenDiary} hitSlop={10}>
-            <Text style={styles.link}>See all</Text>
-          </Pressable>
-        }
-      >
-        {photos.length > 0 ? (
-          <View style={styles.grid}>
-            {photos.slice(0, 6).map((e) => (
-              <Pressable key={e.id} style={styles.gridCell} onPress={() => onOpenEntry(e)}>
-                <Image source={{ uri: e.photoUri }} style={styles.gridImg} />
-              </Pressable>
-            ))}
-          </View>
-        ) : (
-          <Pressable onPress={onOpenDiary}>
-            <Text style={styles.empty}>No photos yet. Take today’s photo to start your streak.</Text>
-          </Pressable>
-        )}
-      </Card>
-
-      <Card
-        title="Your skin"
-        right={
-          <Pressable onPress={onEdit} hitSlop={10}>
-            <Text style={styles.link}>Edit</Text>
-          </Pressable>
-        }
-      >
-        <View style={styles.tiles}>
-          {tiles.map((t) => (
-            <View key={t.label} style={styles.tile}>
-              <Text style={styles.tileLabel}>{t.label}</Text>
-              <Text style={styles.tileValue}>{t.value}</Text>
-            </View>
-          ))}
-        </View>
-        {profile.concerns.length > 0 && (
-          <View style={styles.chips}>
-            {profile.concerns.map((c) => (
-              <View key={c} style={styles.chip}>
-                <Text style={styles.chipText}>{CONCERN_LABEL[c]}</Text>
-              </View>
-            ))}
-          </View>
-        )}
-      </Card>
-
+      <SectionHeader title="Your Skin" />
       <View style={styles.list}>
-        <Row label="Retake undertone quiz" onPress={onUndertone} />
-        <Row label="Redo skin questions" onPress={onEdit} last />
+        {skin.map((s, i) => (
+          <View key={s.label} style={[styles.row, i > 0 && styles.rowLine]}>
+            <Text style={styles.rowLabel}>{s.label}</Text>
+            <Text style={styles.rowValue} numberOfLines={1}>{s.value}</Text>
+          </View>
+        ))}
+      </View>
+
+      <View style={[styles.list, styles.listGap]}>
+        <Pressable style={({ pressed }) => [styles.row, pressed && styles.rowPressed]} onPress={onUndertone} accessibilityRole="button">
+          <View style={styles.rowIcon}>
+            <SymbolView name={{ ios: 'paintpalette.fill', android: 'palette', web: 'palette' }} size={16} tintColor="#fff" />
+          </View>
+          <Text style={styles.rowLabel}>Undertone Quiz</Text>
+          <Chevron />
+        </Pressable>
       </View>
 
       {onSignOut && (
-        <View style={styles.list}>
-          <Row label="Sign out" onPress={onSignOut} last />
+        <View style={[styles.list, styles.listGap]}>
+          <Pressable style={({ pressed }) => [styles.row, pressed && styles.rowPressed]} onPress={onSignOut} accessibilityRole="button">
+            <Text style={styles.signOut}>Sign Out</Text>
+          </Pressable>
         </View>
       )}
     </ScrollView>
@@ -171,59 +160,67 @@ function HeadStat({ value, label, accent }: { value: number; label: string; acce
   );
 }
 
-function Row({ label, onPress, last }: { label: string; onPress: () => void; last?: boolean }) {
+function LinkText({ label, onPress }: { label: string; onPress: () => void }) {
   return (
-    <Pressable style={[styles.row, !last && styles.rowLine]} onPress={onPress}>
-      <Text style={styles.rowLabel}>{label}</Text>
-      <Text style={styles.chevron}>›</Text>
+    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="link">
+      <Text style={styles.link}>{label}</Text>
     </Pressable>
   );
 }
 
-const styles = StyleSheet.create({
-  body: { paddingTop: 8, paddingBottom: 40 },
+const CHEVRON: SymbolViewProps['name'] = { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' };
 
-  header: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, marginBottom: 18 },
+function Chevron() {
+  return <SymbolView name={CHEVRON} size={13} weight="semibold" tintColor={colors.tertiary} />;
+}
+
+const styles = StyleSheet.create({
+  body: { paddingBottom: 48 },
+
+  topBar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingTop: 4 },
+
+  header: { alignItems: 'center', paddingHorizontal: 24, marginTop: -8 },
   avatar: {
-    width: 64, height: 64, borderRadius: 32, backgroundColor: colors.ink,
-    alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.rose,
+    width: 84, height: 84, borderRadius: 42, backgroundColor: colors.roseSoft,
+    alignItems: 'center', justifyContent: 'center', marginBottom: 12,
   },
-  avatarText: { color: '#fff', fontSize: 26, fontWeight: '800' },
-  handle: { fontSize: 22, fontWeight: '800', color: colors.ink },
-  summary: { fontSize: 13, color: colors.muted, marginTop: 2, fontWeight: '600' },
-  editBtn: { borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7 },
-  editText: { fontWeight: '700', color: colors.ink, fontSize: 13 },
+  avatarText: { color: colors.rose, fontSize: 34, fontWeight: '600' },
+  handle: { fontSize: 26, fontWeight: '700', color: colors.ink, letterSpacing: -0.4 },
+  summary: { fontSize: 15, color: colors.muted, marginTop: 4 },
 
   headStats: {
-    flexDirection: 'row', marginHorizontal: 16, marginBottom: 12, backgroundColor: colors.card,
-    borderRadius: radius, borderWidth: 1, borderColor: colors.line, paddingVertical: 14,
+    flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 24, paddingVertical: 16,
+    backgroundColor: colors.card, borderRadius: cardRadius, borderCurve: 'continuous',
   },
   headStat: { flex: 1, alignItems: 'center' },
-  headStatValue: { fontSize: 22, fontWeight: '800', color: colors.ink },
-  headStatLabel: { fontSize: 11, color: colors.muted, fontWeight: '600', marginTop: 2 },
+  headStatValue: { fontSize: 24, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
+  headStatLabel: { fontSize: 12, color: colors.muted, marginTop: 2 },
+  vRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: colors.separator, marginVertical: 4 },
 
-  meta: { fontSize: 12, color: colors.muted, fontWeight: '600' },
-  link: { color: colors.rose, fontSize: 13, fontWeight: '700' },
+  link: { color: colors.rose, fontSize: 15 },
 
-  grid: { flexDirection: 'row', flexWrap: 'wrap', margin: -2 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: 14 },
   gridCell: { width: '33.333%', padding: 2 },
-  gridImg: { width: '100%', aspectRatio: 3 / 4, borderRadius: 8, backgroundColor: colors.line },
-  empty: { fontSize: 14, color: colors.muted, lineHeight: 20 },
-
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', margin: -4 },
-  tile: { width: '50%', padding: 4 },
-  tileLabel: { fontSize: 12, color: colors.muted, fontWeight: '600' },
-  tileValue: { fontSize: 18, color: colors.ink, fontWeight: '800', marginTop: 2 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 12 },
-  chip: { backgroundColor: colors.roseSoft, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 },
-  chipText: { color: colors.rose, fontWeight: '700', fontSize: 13 },
+  gridImg: { width: '100%', aspectRatio: 3 / 4, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.line },
+  emptyCard: {
+    alignItems: 'center', gap: 8, marginHorizontal: 16, paddingVertical: 24, paddingHorizontal: 16,
+    backgroundColor: colors.card, borderRadius: cardRadius, borderCurve: 'continuous',
+  },
+  empty: { fontSize: 15, color: colors.muted, textAlign: 'center' },
 
   list: {
-    marginHorizontal: 16, marginTop: 4, backgroundColor: colors.card, borderRadius: radius,
-    borderWidth: 1, borderColor: colors.line, paddingHorizontal: 16,
+    marginHorizontal: 16, backgroundColor: colors.card, borderRadius: cardRadius, borderCurve: 'continuous',
+    overflow: 'hidden',
   },
-  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 14 },
-  rowLine: { borderBottomWidth: 1, borderBottomColor: colors.line },
-  rowLabel: { flex: 1, fontSize: 15, fontWeight: '600', color: colors.ink },
-  chevron: { fontSize: 22, color: colors.muted },
+  listGap: { marginTop: 20 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: 16 },
+  rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator },
+  rowPressed: { backgroundColor: colors.grouped },
+  rowIcon: {
+    width: 28, height: 28, borderRadius: 7, borderCurve: 'continuous', backgroundColor: colors.rose,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  rowLabel: { flex: 1, fontSize: 17, color: colors.ink },
+  rowValue: { flexShrink: 1, maxWidth: '60%', fontSize: 17, color: colors.muted, textAlign: 'right' },
+  signOut: { flex: 1, fontSize: 17, color: colors.bad, textAlign: 'center' },
 });
