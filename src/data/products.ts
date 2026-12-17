@@ -14,6 +14,8 @@ export type Profile = {
   concerns: Concern[];
   coverage: Coverage;
   budget: Tier;
+  /** Invite code entered during onboarding, if any. */
+  referredBy?: string;
 };
 
 export type Category =

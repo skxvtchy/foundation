@@ -1,6 +1,7 @@
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GlassIconButton } from '../components/GlassIconButton';
+import { InviteCard } from '../components/InviteCard';
 import {
   Card, Heatmap, Leaderboard, SectionHeader, Trophies, WeekStats, WeeklyBars, cardRadius,
 } from '../components/ProfileCards';
@@ -119,6 +120,8 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onUndertone, 
       <Card title="Leaderboard" right="Sample community">
         <Leaderboard members={MEMBERS} me={me} />
       </Card>
+
+      <InviteCard email={profile.email} />
 
       <SectionHeader title="Your Skin" />
       <View style={styles.list}>
