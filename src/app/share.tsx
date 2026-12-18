@@ -7,7 +7,8 @@ export default function ShareRoute() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const app = useApp();
   const entry = app.entries.find((e) => e.id === id);
-  const done = () => router.dismissTo('/journal');
+  // Back to wherever the log was started (the ➕, Home or Skincare History).
+  const done = () => router.back();
   if (!entry) return null;
   return (
     <Screen>

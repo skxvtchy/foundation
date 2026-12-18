@@ -10,6 +10,8 @@ export type PublicProfile = {
   is_public: boolean;
   display_name: string | null;
   avatar_url: string | null;
+  /** Short description shown on the profile. */
+  bio?: string | null;
   /** Reported and waiting for review: forced private until a moderator clears it. */
   under_review?: boolean;
 };
@@ -49,7 +51,7 @@ type Social = {
   deleteComment: (commentId: string) => Promise<void>;
   usernameAvailable: (username: string) => Promise<boolean>;
   /** Changes your username and/or display name. */
-  updateMe: (changes: { username?: string; display_name?: string | null }) => Promise<void>;
+  updateMe: (changes: { username?: string; display_name?: string | null; bio?: string | null }) => Promise<void>;
   /** Uploads a local image as your profile picture. */
   uploadAvatar: (localUri: string) => Promise<string>;
   /** Makes your account public (anyone can find and see you) or private (only your followers). */
@@ -65,7 +67,7 @@ type Social = {
 };
 
 const SocialContext = createContext<Social | null>(null);
-const FIELDS = 'id, username, avatar_color, is_public, display_name, avatar_url, under_review';
+const FIELDS = 'id, username, avatar_color, is_public, display_name, avatar_url, under_review, bio';
 
 // Read-only queries. Module-level so their identity never changes (safe in effect dependencies).
 async function counts(profileId: string) {

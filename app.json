@@ -11,7 +11,8 @@
       "usesAppleSignIn": true,
       "config": {
         "usesNonExemptEncryption": false
-      }
+      },
+      "bundleIdentifier": "com.baddies.app"
     },
     "android": {
       "adaptiveIcon": {

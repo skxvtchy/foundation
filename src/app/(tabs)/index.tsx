@@ -14,7 +14,7 @@ export default function HomeRoute() {
         opened={opened}
         onOpen={(name) =>
           name === 'myproducts'
-            ? router.navigate({ pathname: '/products', params: { view: 'tried' } })
+            ? router.navigate({ pathname: '/products', params: { view: 'using' } })
             : router.navigate('/tryon')
         }
         onNewEntry={() => router.push('/entry')}

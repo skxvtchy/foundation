@@ -11,6 +11,7 @@ import { JournalEntry } from '../useAppData';
 type Props = {
   entries: JournalEntry[];
   onCapture: () => void; // take today's photo
+  inTabs?: boolean; // shown inside the tab bar (default) vs. as its own page
   onOpen: (entry: JournalEntry) => void;
   customProducts: CustomProduct[];
 };
@@ -71,10 +72,10 @@ function bestStreak(days: Map<string, JournalEntry>) {
   return best;
 }
 
-export function JournalScreen({ entries, onCapture, onOpen, customProducts }: Props) {
+export function JournalScreen({ entries, onCapture, onOpen, customProducts, inTabs = true }: Props) {
   const [showCalendar, setShowCalendar] = useState(false);
   const insets = useSafeAreaInsets();
-  const recordBottom = insets.bottom + TAB_BAR + 12;
+  const recordBottom = insets.bottom + (inTabs ? TAB_BAR : 0) + 12;
   const strip = useRef<ComponentRef<typeof ScrollView>>(null);
   const days = byDay(entries);
   const t = today();

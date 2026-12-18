@@ -1,9 +1,11 @@
 import { router } from 'expo-router';
-import { useApp } from '../../AppDataContext';
-import { Screen } from '../../components/Screen';
-import { today } from '../../dates';
-import { PickedPhoto, pickPhoto, savePhoto } from '../../photos';
-import { JournalScreen } from '../../screens/JournalScreen';
+import { StyleSheet, View } from 'react-native';
+import { useApp } from '../AppDataContext';
+import { GlassIconButton } from '../components/GlassIconButton';
+import { Screen } from '../components/Screen';
+import { today } from '../dates';
+import { PickedPhoto, pickPhoto, savePhoto } from '../photos';
+import { JournalScreen } from '../screens/JournalScreen';
 
 /** Camera first, like BeReal. Simulators have no camera, so fall back to the library. */
 async function takeDailyPhoto(): Promise<PickedPhoto | null> {
@@ -14,7 +16,8 @@ async function takeDailyPhoto(): Promise<PickedPhoto | null> {
   }
 }
 
-export default function JournalRoute() {
+/** Your skincare history: day strip, streaks, calendar and timeline. Opened from the You page. */
+export default function HistoryRoute() {
   const { entries, saveEntry, customProducts } = useApp();
 
   const capture = async () => {
@@ -31,13 +34,21 @@ export default function JournalRoute() {
   };
 
   return (
-    <Screen tab>
+    <Screen>
+      <View style={styles.top}>
+        <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} onPress={() => router.back()} accessibilityLabel="Back" size={40} />
+      </View>
       <JournalScreen
         entries={entries}
         customProducts={customProducts}
         onCapture={capture}
         onOpen={(entry) => router.push({ pathname: '/entry', params: { id: entry.id } })}
+        inTabs={false}
       />
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  top: { paddingHorizontal: 16, paddingTop: 4 },
+});

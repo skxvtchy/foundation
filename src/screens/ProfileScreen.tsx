@@ -8,12 +8,15 @@ import { SuggestedPeople } from '../components/SuggestedPeople';
 import {
   Card, Heatmap, Leaderboard, SectionHeader, Trophies, WeekStats, WeeklyBars, cardRadius,
 } from '../components/ProfileCards';
+import { FEED } from '../data/feed';
 import { MEMBERS } from '../data/leaderboard';
 import { Profile, TIER_LABEL } from '../data/products';
 import { addDays, formatDate, today } from '../dates';
 import {
   currentStreak, last28, loggedDays, longestStreak, photoDays, trophies, weekStart, weekSummary, weeklyLogged,
 } from '../stats';
+import { useApp } from '../AppDataContext';
+import { openUser } from '../openUser';
 import { useSocial } from '../SocialContext';
 import { colors } from '../theme';
 import { JournalEntry, Rating } from '../useAppData';
@@ -39,8 +42,12 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile, onBack, onUndertone, onOpenEntry, onOpenDiary, onSignOut, onManageSubscription, onDeleteAccount, onOpenPeople }: Props) {
   const social = useSocial();
+  const { saved } = useApp();
+  // Saved sample posts, newest save first (real posts need the feed loaded, so they aren't listed yet).
+  const savedPosts = saved.map((id) => FEED.find((p) => p.id === id)).filter((p) => !!p);
   const handle = social.me?.username ?? profile.username ?? profile.email.split('@')[0];
   const displayName = social.me?.display_name ?? profile.displayName;
+  const bio = social.me?.bio ?? profile.bio;
   const avatarUri = profile.avatarUri ?? social.me?.avatar_url ?? undefined;
   const [counts, setCounts] = useState<{ followers: number; following: number } | null>(null);
   const { me, counts: loadCounts, version } = social;
@@ -121,6 +128,7 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
           </View>
         </View>
       </View>
+      {!!bio && <Text style={styles.bio}>{bio}</Text>}
 
       <View style={styles.actions}>
         <Pressable style={({ pressed }) => [styles.actionBtn, pressed && styles.rowPressed]} onPress={onEditProfile} accessibilityRole="button">
@@ -171,6 +179,22 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
             {e.photoUri && <Image source={{ uri: e.photoUri }} style={styles.activityImg} />}
           </Pressable>
         ))
+      )}
+
+      {/* Posts you've saved from the feed */}
+      <SectionHeader title="Saved" right={savedPosts.length > 0 ? <Text style={styles.savedCount}>{savedPosts.length}</Text> : undefined} />
+      {savedPosts.length === 0 ? (
+        <View style={styles.emptyCard}>
+          <Text style={styles.empty}>Tap the bookmark on a post to save it here.</Text>
+        </View>
+      ) : (
+        <View style={styles.grid}>
+          {savedPosts.map((p) => (
+            <Pressable key={p.id} style={styles.gridCell} onPress={() => openUser(p.user)} accessibilityRole="imagebutton" accessibilityLabel={`Saved post by @${p.user}`}>
+              {p.image ? <Image source={p.image} style={styles.gridImg} /> : <View style={styles.gridImg} />}
+            </Pressable>
+          ))}
+        </View>
       )}
 
       <Card title="This Week" right="vs last week">
@@ -310,6 +334,7 @@ const styles = StyleSheet.create({
   avatarText: { color: colors.rose, fontSize: 34, fontWeight: '600' },
   handle: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 },
   summary: { fontSize: 14, color: colors.muted, marginTop: 2 },
+  bio: { fontSize: 15, lineHeight: 21, color: colors.ink, paddingHorizontal: 20, marginTop: 12 },
 
   headStats: {
     flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 24, paddingVertical: 16,
@@ -321,6 +346,7 @@ const styles = StyleSheet.create({
   vRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: colors.separator, marginVertical: 4 },
 
   link: { color: colors.rose, fontSize: 15 },
+  savedCount: { color: colors.muted, fontSize: 15 },
 
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: 14 },
   gridCell: { width: '33.333%', padding: 2 },

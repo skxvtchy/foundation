@@ -63,7 +63,7 @@ export function SearchScreen({ onClose }: { onClose: () => void }) {
         <Text style={styles.empty}>Sign in to search for people.</Text>
       ) : !q ? (
         <View style={{ paddingTop: 8 }}>
-          <SuggestedPeople onSeeAll={() => {}} inset={16} />
+          <SuggestedPeople inset={16} />
         </View>
       ) : error ? (
         <Text style={[styles.empty, { color: colors.bad }]}>{error}</Text>

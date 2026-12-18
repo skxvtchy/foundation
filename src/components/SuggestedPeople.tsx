@@ -8,7 +8,7 @@ import { openUser } from '../openUser';
 import { FollowButton } from './FollowButton';
 
 /** Horizontal row of people you don't follow yet, each with a Follow button. */
-export function SuggestedPeople({ onSeeAll, inset = 20, exclude }: { onSeeAll: () => void; inset?: number; exclude?: string }) {
+export function SuggestedPeople({ onSeeAll, inset = 20, exclude }: { onSeeAll?: () => void; inset?: number; exclude?: string }) {
   const { me, byUsernames, isFollowing } = useSocial();
   const [found, setFound] = useState<Record<string, PublicProfile>>({});
 
@@ -30,9 +30,11 @@ export function SuggestedPeople({ onSeeAll, inset = 20, exclude }: { onSeeAll: (
     <View>
       <View style={[styles.head, { paddingHorizontal: inset }]}>
         <Text style={styles.title}>Suggested for you</Text>
-        <Pressable onPress={onSeeAll} hitSlop={8} accessibilityRole="button">
-          <Text style={styles.seeAll}>See all</Text>
-        </Pressable>
+        {onSeeAll && (
+          <Pressable onPress={onSeeAll} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.seeAll}>See all</Text>
+          </Pressable>
+        )}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, { paddingHorizontal: inset }]}>
         {people.map((m) => (
@@ -44,7 +46,7 @@ export function SuggestedPeople({ onSeeAll, inset = 20, exclude }: { onSeeAll: (
               </Text>
               <Text style={styles.meta}>🔥 {m.streak}-day streak</Text>
             </Pressable>
-            <FollowButton profileId={found[m.user]?.id} compact />
+            <FollowButton profileId={found[m.user]?.id} compact always wide />
           </View>
         ))}
       </ScrollView>

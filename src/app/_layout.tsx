@@ -45,9 +45,9 @@ function RootStack() {
         <Stack.Screen name="paywall" options={{ presentation: 'modal' }} />
         <Stack.Screen name="people" />
         {/* Search fades in over the feed. */}
-        <Stack.Screen name="search" options={{ animation: 'fade', gestureEnabled: false }} />
-        <Stack.Screen name="profile" />
+        <Stack.Screen name="search" options={{ animation: 'fade' }} />
         <Stack.Screen name="share" />
+        <Stack.Screen name="history" />
         <Stack.Screen name="user/[username]" />
         <Stack.Screen name="edit-profile" options={{ presentation: 'modal' }} />
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />

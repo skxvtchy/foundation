@@ -2,15 +2,25 @@ import { Alert, Pressable, StyleSheet, Text } from 'react-native';
 import { useSocial } from '../SocialContext';
 import { colors } from '../theme';
 
-/** Follow / Following toggle. Hidden for yourself and when you're not signed in. */
-export function FollowButton({ profileId, compact }: { profileId?: string; compact?: boolean }) {
+/**
+ * Follow / Following toggle. Hidden for yourself, and (unless `always`) when you're not signed in
+ * or the account can't be found yet. With `always` it still shows and explains why it can't follow.
+ */
+export function FollowButton({ profileId, compact, always, wide }: { profileId?: string; compact?: boolean; always?: boolean; wide?: boolean }) {
   const { me, isFollowing, toggleFollow } = useSocial();
-  if (!me || !profileId || profileId === me.id) return null;
-  const on = isFollowing(profileId);
+  if (me && profileId === me.id) return null;
+  const ready = !!me && !!profileId;
+  if (!ready && !always) return null;
+  const on = ready && isFollowing(profileId!);
+  const press = () => {
+    if (!me) return Alert.alert('Sign in to follow', 'Create an account or sign in to follow people.');
+    if (!profileId) return Alert.alert('Not available yet', 'This account isn’t on Baddies yet.');
+    toggleFollow(profileId).catch((e: Error) => Alert.alert('Something went wrong', e.message));
+  };
   return (
     <Pressable
-      onPress={() => toggleFollow(profileId).catch((e: Error) => Alert.alert('Something went wrong', e.message))}
-      style={({ pressed }) => [styles.btn, compact && styles.compact, on ? styles.on : styles.off, pressed && styles.pressed]}
+      onPress={press}
+      style={({ pressed }) => [styles.btn, compact && styles.compact, wide && styles.wide, on ? styles.on : styles.off, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
       hitSlop={6}
@@ -25,6 +35,7 @@ export function FollowButton({ profileId, compact }: { profileId?: string; compa
 const styles = StyleSheet.create({
   btn: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8, minWidth: 96, alignItems: 'center' },
   compact: { paddingHorizontal: 12, paddingVertical: 5, minWidth: 0 },
+  wide: { alignSelf: 'stretch', paddingVertical: 7 },
   off: { backgroundColor: colors.rose },
   on: { backgroundColor: '#F3EDEF' },
   pressed: { opacity: 0.8 },

@@ -9,6 +9,7 @@ import { JournalEntry } from '../useAppData';
 
 type Props = {
   entry?: JournalEntry; // editing an existing entry
+  initialPhotoUri?: string; // a new log started from the ➕ with a photo already taken
   profile: Profile;
   customProducts: CustomProduct[];
   onAddCustomProduct: (p: Omit<CustomProduct, 'id'>) => CustomProduct;
@@ -19,9 +20,9 @@ type Props = {
 
 const ALL_CATEGORIES = KIT_SECTIONS.flatMap((s) => s.categories);
 
-export function EntryScreen({ entry, profile, customProducts, onAddCustomProduct, onSave, onDelete, onBack }: Props) {
+export function EntryScreen({ entry, initialPhotoUri, profile, customProducts, onAddCustomProduct, onSave, onDelete, onBack }: Props) {
   const [date, setDate] = useState(entry?.date ?? today());
-  const [photoUri, setPhotoUri] = useState(entry?.photoUri);
+  const [photoUri, setPhotoUri] = useState(entry?.photoUri ?? initialPhotoUri);
   const [note, setNote] = useState(entry?.note ?? '');
   const [selected, setSelected] = useState<string[]>(entry?.productIds ?? []);
   const [query, setQuery] = useState('');

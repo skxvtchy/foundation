@@ -21,10 +21,11 @@ type Data = {
   opened: Record<string, string>; // productId → YYYY-MM-DD the current one was opened
   remindersOn: boolean; // expiry push reminders
   ranking: string[]; // product ids, your favourite first
+  saved: string[]; // feed post ids you've saved, newest first
 };
 
 const KEY = 'foundation.data.v2';
-const EMPTY: Data = { profile: null, entries: [], ratings: {}, customProducts: [], opened: {}, remindersOn: false, ranking: [] };
+const EMPTY: Data = { profile: null, entries: [], ratings: {}, customProducts: [], opened: {}, remindersOn: false, ranking: [], saved: [] };
 
 /** All app state, persisted on device. */
 export function useAppData() {
@@ -99,9 +100,14 @@ export function useAppData() {
 
   const setRemindersOn = useCallback((remindersOn: boolean) => setData((d) => ({ ...d, remindersOn })), []);
   const setRanking = useCallback((ranking: string[]) => setData((d) => ({ ...d, ranking })), []);
+  const toggleSaved = useCallback(
+    (postId: string) =>
+      setData((d) => ({ ...d, saved: d.saved.includes(postId) ? d.saved.filter((id) => id !== postId) : [postId, ...d.saved] })),
+    [],
+  );
 
   return {
-    loaded, ...data, setProfile, saveEntry, deleteEntry, rateProduct, addCustomProduct, setOpened, setRemindersOn, setRanking,
+    loaded, ...data, setProfile, saveEntry, deleteEntry, rateProduct, addCustomProduct, setOpened, setRemindersOn, setRanking, toggleSaved,
   };
 }
 

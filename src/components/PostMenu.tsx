@@ -1,3 +1,4 @@
+import { SymbolView } from 'expo-symbols';
 import { Alert, Pressable, StyleSheet, Text } from 'react-native';
 import { reportFlow } from '../reportFlow';
 import { colors } from '../theme';
@@ -15,12 +16,12 @@ export function PostMenu({ username, saved, onView, onTry, onToggleSave, onRepor
     ]);
   return (
     <Pressable onPress={open} hitSlop={10} style={styles.btn} accessibilityRole="button" accessibilityLabel="More options">
-      <Text style={styles.dots}>•••</Text>
+      <SymbolView name={{ ios: 'ellipsis', android: 'more_horiz', web: 'more_horiz' }} size={20} tintColor={colors.muted} fallback={<Text style={styles.dots}>•••</Text>} />
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
-  btn: { paddingHorizontal: 4, paddingVertical: 6 },
+  btn: { padding: 6 },
   dots: { fontSize: 15, fontWeight: '900', color: colors.muted, letterSpacing: 1.5 },
 });

@@ -243,47 +243,8 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
           ))}
         </View>
 
-        {/* Styles */}
+        {/* Styles: a two-column masonry grid */}
         <Text style={styles.section}>Choose a style</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
-          <Pressable
-            disabled={busy}
-            onPress={() => setLook(customLook(customText))}
-            style={[styles.lookCard, styles.customCard, isCustom && styles.lookCardOn]}
-            accessibilityRole="button"
-            accessibilityLabel="Describe your own style"
-          >
-            <Text style={styles.customPlus}>＋</Text>
-            <Text style={styles.customLabel}>Your own{'\n'}style</Text>
-          </Pressable>
-          {LOOKS.map((l) => {
-            const done =
-              mode === 'steps'
-                ? (tutorials[l.id]?.length ?? 0) === l.steps.length
-                : results.some((r) => r.look.id === l.id);
-            const on = l.id === look.id;
-            return (
-              <Pressable
-                key={l.id}
-                disabled={busy}
-                onPress={() => setLook(l)}
-                style={[styles.lookCard, on && styles.lookCardOn]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={l.name}
-              >
-                <Image source={LOOK_IMAGES[l.id]} style={styles.lookImg} />
-                <View style={styles.lookShade} />
-                {done && (
-                  <View style={styles.lookDoneBadge}>
-                    <Text style={styles.lookDoneText}>✓</Text>
-                  </View>
-                )}
-                <Text style={styles.lookCardName} numberOfLines={2}>{l.name}</Text>
-              </Pressable>
-            );
-          })}
-        </ScrollView>
         {isCustom ? (
           <TextInput
             value={customText}
@@ -301,6 +262,52 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
             {mode === 'steps' ? ` ${look.steps.length} steps.` : ''}
           </Text>
         )}
+
+        <View style={styles.masonry}>
+          {masonryColumns(LOOKS).map((col, ci) => (
+            <View key={ci} style={styles.masonryCol}>
+              {ci === 0 && (
+                <Pressable
+                  disabled={busy}
+                  onPress={() => setLook(customLook(customText))}
+                  style={[styles.lookCard, styles.customCard, { height: 120 }, isCustom && styles.lookCardOn]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Describe your own style"
+                >
+                  <Text style={styles.customPlus}>＋</Text>
+                  <Text style={styles.customLabel}>Your own{'\n'}style</Text>
+                </Pressable>
+              )}
+              {col.map(({ look: l, height }) => {
+                const done =
+                  mode === 'steps'
+                    ? (tutorials[l.id]?.length ?? 0) === l.steps.length
+                    : results.some((r) => r.look.id === l.id);
+                const on = l.id === look.id;
+                return (
+                  <Pressable
+                    key={l.id}
+                    disabled={busy}
+                    onPress={() => setLook(l)}
+                    style={[styles.lookCard, { height }, on && styles.lookCardOn]}
+                    accessibilityRole="button"
+                    accessibilityState={{ selected: on }}
+                    accessibilityLabel={l.name}
+                  >
+                    <Image source={LOOK_IMAGES[l.id]} style={styles.lookImg} />
+                    <View style={styles.lookShade} />
+                    {done && (
+                      <View style={styles.lookDoneBadge}>
+                        <Text style={styles.lookDoneText}>✓</Text>
+                      </View>
+                    )}
+                    <Text style={styles.lookCardName} numberOfLines={2}>{l.name}</Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          ))}
+        </View>
 
         {error && (
           <View style={styles.error}>
@@ -426,6 +433,22 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
   );
 }
 
+// Varied card heights give the grid its masonry look.
+const HEIGHTS = [220, 170, 250, 190, 160, 230];
+
+/** Splits looks into two columns, always adding to the shorter one (the left starts with the custom card). */
+function masonryColumns(looks: typeof LOOKS) {
+  const cols: { look: (typeof LOOKS)[number]; height: number }[][] = [[], []];
+  const used = [120 + 10, 0];
+  looks.forEach((look, i) => {
+    const height = HEIGHTS[i % HEIGHTS.length];
+    const c = used[0] <= used[1] ? 0 : 1;
+    cols[c].push({ look, height });
+    used[c] += height + 10;
+  });
+  return cols;
+}
+
 const styles = StyleSheet.create({
   header: {
     flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12,
@@ -454,8 +477,10 @@ const styles = StyleSheet.create({
   toggleOn: { backgroundColor: colors.rose },
   toggleText: { fontWeight: '700', color: colors.ink },
   section: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 22, marginBottom: 10 },
+  masonry: { flexDirection: 'row', gap: 10, marginTop: 12 },
+  masonryCol: { flex: 1, gap: 10 },
   lookCard: {
-    width: 104, height: 138, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.line,
+    width: '100%', height: 180, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.line,
     borderWidth: 3, borderColor: 'transparent', justifyContent: 'flex-end',
   },
   lookCardOn: { borderColor: colors.rose },

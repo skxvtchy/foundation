@@ -28,6 +28,8 @@ export type Profile = {
   username?: string;
   /** Name shown on your profile. */
   displayName?: string;
+  /** Short description shown on your profile. */
+  bio?: string;
   /** Profile picture saved in the app's documents folder. */
   avatarUri?: string;
   /** Face photo taken or chosen during onboarding, saved in the app's documents folder. */

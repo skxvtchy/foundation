@@ -40,7 +40,6 @@ function toPost(r: SharedPost): Post {
     productIds: r.product_ids,
     likes: 0,
     ago,
-    score: r.score === null ? null : Number(r.score),
     kind: r.kind,
     profileId: r.author!.id,
   };
@@ -124,20 +123,6 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
           accessibilityLabel="Search people"
         />
       </View>
-
-      {/* Quick actions */}
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll} contentContainerStyle={styles.chips}>
-        {[
-          { label: '✨ Try a look', onPress: () => onOpen('tryon') },
-          { label: '📸 Log today', onPress: onNewEntry },
-          { label: '👯 Find friends', onPress: onFindPeople },
-          { label: '💄 My kit', onPress: () => onOpen('myproducts') },
-        ].map((c) => (
-          <Pressable key={c.label} onPress={c.onPress} style={({ pressed }) => [styles.chip, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-            <Text style={styles.chipText}>{c.label}</Text>
-          </Pressable>
-        ))}
-      </ScrollView>
 
       {/* Suggested people */}
       <View style={styles.suggested}>
@@ -234,7 +219,7 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
         title="Post"
         header={(() => {
           const p = all.find((x) => x.id === openPost);
-          return p ? <PostDetail post={p} onLeave={() => setOpenPost(null)} /> : undefined;
+          return p ? <PostDetail post={p} comments={counts[p.id]} onLeave={() => setOpenPost(null)} /> : undefined;
         })()}
         onClose={() => setOpenPost(null)}
         onCount={(id, n) => setCounts((c) => ({ ...c, [id]: n }))}
@@ -252,10 +237,6 @@ const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   suggested: { marginHorizontal: -20, marginBottom: 24 },
   sectionMeta: { fontSize: 13, color: colors.muted },
-  chipsScroll: { marginHorizontal: -20, marginBottom: 22 },
-  chips: { paddingHorizontal: 20, gap: 8 },
-  chip: { backgroundColor: colors.card, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
-  chipText: { fontSize: 14, fontWeight: '700', color: colors.ink },
 
   activeScroll: { marginHorizontal: -20, marginBottom: 20 },
   activeRow: { paddingHorizontal: 20, gap: 10 },

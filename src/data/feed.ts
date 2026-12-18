@@ -14,8 +14,7 @@ export type Post = {
   productIds: string[]; // ids from PRODUCTS
   likes: number;
   ago: string;
-  /** Real posts: the poster's own 0–10 score (null = not rated) and what kind of post it is. */
-  score?: number | null;
+  /** Real posts: what kind of post it is. */
   kind?: 'skincare' | 'makeup';
   /** Real posts: the author's profile id. */
   profileId?: string;

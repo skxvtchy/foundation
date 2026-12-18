@@ -16,8 +16,8 @@ const VIEWS: { key: Segment; label: string }[] = [
   { key: 'ranked', label: 'Ranked' },
 ];
 
-/** One tab for products: recommendations and what you've tried. */
-export default function ProductsRoute() {
+/** Your kit: what you're using, recommendations, what you've tried and your ranking. */
+export default function KitRoute() {
   const app = useApp();
   const { view: param } = useLocalSearchParams<{ view?: string }>();
   const view: Segment = param === 'kit' || param === 'tried' || param === 'ranked' ? param : 'using';

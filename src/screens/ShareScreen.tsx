@@ -12,13 +12,11 @@ const KINDS: { id: PostKind; label: string }[] = [
   { id: 'skincare', label: '🧴 Skincare' },
   { id: 'makeup', label: '💄 Makeup' },
 ];
-const SCORES = [5, 6, 7, 8, 9, 10];
 
 /** Shown after you log a day: share it to the feed as a skincare routine or makeup look. */
 export function ShareScreen({ entry, customProducts, onDone }: Props) {
   const { me, createPost } = useSocial();
   const [kind, setKind] = useState<PostKind>(entry.lookId ? 'makeup' : 'skincare');
-  const [score, setScore] = useState<number | null>(null);
   const [caption, setCaption] = useState(entry.note);
   const [posting, setPosting] = useState(false);
   const products = entry.productIds.map((id) => ({ id, p: findProduct(id, customProducts) })).filter((x) => !!x.p);
@@ -26,7 +24,7 @@ export function ShareScreen({ entry, customProducts, onDone }: Props) {
   const post = async () => {
     setPosting(true);
     try {
-      await createPost({ kind, caption, productIds: entry.productIds, score, photoUri: entry.photoUri });
+      await createPost({ kind, caption, productIds: entry.productIds, score: null, photoUri: entry.photoUri });
       onDone();
     } catch (e) {
       Alert.alert('Couldn’t post', e instanceof Error ? e.message : String(e));
@@ -80,15 +78,6 @@ export function ShareScreen({ entry, customProducts, onDone }: Props) {
           ))}
         </View>
 
-        <Text style={styles.label}>Rate it</Text>
-        <View style={styles.row}>
-          {SCORES.map((n) => (
-            <Pressable key={n} onPress={() => setScore(score === n ? null : n)} style={[styles.score, score === n && styles.pillOn]} accessibilityRole="button" accessibilityLabel={`${n} out of 10`}>
-              <Text style={[styles.pillText, score === n && styles.pillTextOn]}>{n}</Text>
-            </Pressable>
-          ))}
-        </View>
-
         <Text style={styles.label}>Caption</Text>
         <TextInput
           value={caption}
@@ -124,7 +113,6 @@ const styles = StyleSheet.create({
   label: { fontSize: 13, color: colors.muted, fontWeight: '700', marginTop: 22, marginBottom: 8 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   pill: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
-  score: { width: 46, height: 46, borderRadius: 23, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
   pillOn: { backgroundColor: colors.ink, borderColor: colors.ink },
   pillText: { fontSize: 15, fontWeight: '700', color: colors.ink },
   pillTextOn: { color: '#fff' },

@@ -9,7 +9,6 @@ import { FEED } from '../data/feed';
 import { MEMBERS } from '../data/leaderboard';
 import { LOOKS } from '../data/looks';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { reportFlow } from '../reportFlow';
 import { PublicProfile, useSocial } from '../SocialContext';
 import { colors } from '../theme';
 
@@ -17,7 +16,7 @@ const CARD_RADIUS = 16;
 
 /** Someone else's profile, laid out like your own You page. */
 export function UserProfileScreen({ username, onBack }: { username: string; onBack: () => void }) {
-  const { me, byUsernames, counts, isFollowing, version, report } = useSocial();
+  const { me, byUsernames, counts, isFollowing, version } = useSocial();
   const [person, setPerson] = useState<PublicProfile | null | undefined>(undefined);
   const [stats, setStats] = useState<{ followers: number; following: number } | null>(null);
   const sample = MEMBERS.find((m) => m.user === username);
@@ -53,20 +52,11 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
   // Private accounts only show their activity to followers.
   const locked = !!person && !person.is_public && !isMe && !following;
   const name = person?.display_name || username;
-  const canReport = !!me && !!person && !isMe;
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
       <View style={styles.topBar}>
         <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} onPress={onBack} accessibilityLabel="Back" />
-        <View style={{ flex: 1 }} />
-        {canReport && (
-          <GlassIconButton
-            icon={{ ios: 'flag', android: 'flag', web: 'flag' }}
-            onPress={() => reportFlow(username, (reason) => report(person!.id, reason))}
-            accessibilityLabel={`Report @${username}`}
-          />
-        )}
       </View>
 
       {loading ? (
@@ -90,18 +80,17 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
               </View>
             </View>
           </View>
+          {!!person?.bio && <Text style={styles.bio}>{person.bio}</Text>}
 
           <View style={styles.actions}>
             {isMe ? (
               <Pressable style={styles.actionBtn} onPress={() => router.push('/edit-profile')} accessibilityRole="button">
                 <Text style={styles.actionText}>Edit profile</Text>
               </Pressable>
-            ) : me && person ? (
-              <View style={{ flex: 1 }}>
-                <FollowButton profileId={person.id} />
-              </View>
             ) : (
-              <Text style={styles.hint}>Sign in to follow people.</Text>
+              <View style={{ flex: 1 }}>
+                <FollowButton profileId={person?.id} always wide />
+              </View>
             )}
           </View>
 
@@ -193,13 +182,13 @@ const styles = StyleSheet.create({
   header: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, marginTop: 4 },
   name: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 },
   summary: { fontSize: 14, color: colors.muted, marginTop: 2 },
+  bio: { fontSize: 15, lineHeight: 21, color: colors.ink, marginTop: 12 },
   followRow: { flexDirection: 'row', gap: 24, marginTop: 10 },
   countNum: { fontSize: 18, fontWeight: '800', color: colors.ink },
   countLabel: { fontSize: 12, color: colors.muted },
   actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, marginTop: 18 },
   actionBtn: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 10, backgroundColor: colors.card },
   actionText: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  hint: { color: colors.muted, fontSize: 14 },
   suggested: { marginTop: 22 },
   headStats: {
     flexDirection: 'row', alignItems: 'center', marginHorizontal: 16, marginTop: 24, paddingVertical: 16,
