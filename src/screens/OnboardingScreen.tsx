@@ -10,6 +10,7 @@ import { BirthdayPicker } from '../components/BirthdayPicker';
 import { EdgeSwipeBack } from '../components/EdgeSwipeBack';
 import { FadeIn, PressableScale, Pulse } from '../components/Motion';
 import { isValidCode, normalizeCode } from '../referral';
+import { AFTER_PHOTO, BEFORE_PHOTO } from '../data/beforeAfter';
 import { Profile } from '../data/products';
 import { openLegal } from '../legal';
 import { pickPhoto, savePhoto } from '../photos';
@@ -183,6 +184,7 @@ type Step =
   | { kind: 'birthday' }
   | { kind: 'question'; q: Question }
   | { kind: 'note'; icon: Icon; title: string | ((a: Answers) => string); body: (a: Answers) => string }
+  | { kind: 'beforeAfter' }
   | { kind: 'thanks' }
   | { kind: 'rate' }
   | { kind: 'plan' }
@@ -222,6 +224,7 @@ function firstRunSteps(askEmail: boolean, askAccount: boolean): Step[] {
       body: () =>
         'Baddies shows every look on your own face first, with the shades that suit your skin, so you know it works before you buy a thing.',
     },
+    { kind: 'beforeAfter' },
     { kind: 'question', q: Q.goals },
     { kind: 'question', q: Q.skill },
     {
@@ -611,6 +614,19 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
             </View>
             {!oldEnough && <Text style={styles.error}>You need to be {MIN_AGE} or older to use Baddies.</Text>}
           </>
+        )}
+
+        {step.kind === 'beforeAfter' && (
+          <View style={styles.note}>
+            <View style={styles.baRow}>
+              <BeforeAfterCard label="Before" photo={BEFORE_PHOTO} delay={100} />
+              <BeforeAfterCard label="After" photo={AFTER_PHOTO} delay={350} after />
+            </View>
+            <Text style={[styles.title, styles.center]}>See the difference</Text>
+            <Text style={[styles.hint, styles.center, styles.noteBody]}>
+              Try each look on your own face, then follow it step by step to get the same result.
+            </Text>
+          </View>
         )}
 
         {step.kind === 'thanks' && (
@@ -1133,6 +1149,34 @@ const GUTTER = 24;
 const CARD_RADIUS = 20;
 const continuous = { borderCurve: 'continuous' } as const;
 
+/** One side of the before/after page; shows a placeholder until a real photo is set in data/beforeAfter. */
+function BeforeAfterCard({ label, photo, delay, after }: {
+  label: string; photo: ImageSourcePropType | null; delay: number; after?: boolean;
+}) {
+  const styles = useStyles();
+  const { colors } = useTheme();
+  return (
+    <FadeIn delay={delay} distance={12} style={styles.baCard}>
+      {photo ? (
+        <Image source={photo} style={styles.baPhoto} resizeMode="cover" />
+      ) : (
+        <View style={[styles.baPhoto, styles.baEmpty, after && styles.baEmptyAfter]}>
+          <SymbolView
+            name={after
+              ? { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }
+              : { ios: 'face.smiling', android: 'sentiment_satisfied', web: 'sentiment_satisfied' }}
+            size={40}
+            tintColor={after ? colors.rose : colors.muted}
+          />
+        </View>
+      )}
+      <View style={[styles.baTag, after && styles.baTagAfter]}>
+        <Text style={[styles.baTagText, after && styles.baTagTextAfter]}>{label}</Text>
+      </View>
+    </FadeIn>
+  );
+}
+
 const useStyles = createStyles((colors) => ({
   flex: { flex: 1 },
   center: { textAlign: 'center' },
@@ -1202,6 +1246,20 @@ const useStyles = createStyles((colors) => ({
     alignItems: 'center', justifyContent: 'center', marginBottom: 28,
   },
   noteBody: { fontSize: 17, lineHeight: 25, maxWidth: 340 },
+
+  // Before / after
+  baRow: { flexDirection: 'row', gap: 12, marginBottom: 32, alignSelf: 'stretch' },
+  baCard: { flex: 1 },
+  baPhoto: { width: '100%', aspectRatio: 3 / 4, borderRadius: 22, ...continuous, backgroundColor: colors.fill, overflow: 'hidden' },
+  baEmpty: { alignItems: 'center', justifyContent: 'center' },
+  baEmptyAfter: { backgroundColor: colors.roseSoft },
+  baTag: {
+    position: 'absolute', top: 10, left: 10, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999,
+    backgroundColor: colors.card,
+  },
+  baTagAfter: { backgroundColor: colors.rose },
+  baTagText: { fontSize: 13, fontWeight: '700', color: colors.ink },
+  baTagTextAfter: { color: '#fff' },
 
   // Permissions
   permIcon: {

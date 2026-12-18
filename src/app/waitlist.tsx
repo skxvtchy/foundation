@@ -1,4 +1,4 @@
-import { Head } from 'expo-router/head';
+import { WebHead } from '../components/WebHead';
 import { Screen } from '../components/Screen';
 import { WaitlistScreen } from '../screens/WaitlistScreen';
 
@@ -6,10 +6,10 @@ import { WaitlistScreen } from '../screens/WaitlistScreen';
 export default function WaitlistRoute() {
   return (
     <>
-      <Head>
+      <WebHead>
         <title>Baddies · Join the waitlist</title>
         <meta name="description" content="Makeup that actually suits you. Join the Baddies waitlist." />
-      </Head>
+      </WebHead>
       <Screen>
         <WaitlistScreen />
       </Screen>

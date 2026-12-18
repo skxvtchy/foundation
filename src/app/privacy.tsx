@@ -1,13 +1,13 @@
-import { Head } from 'expo-router/head';
+import { WebHead } from '../components/WebHead';
 import { LegalPage } from '../components/LegalPage';
 import { PRIVACY } from '../data/legal';
 
 export default function PrivacyRoute() {
   return (
     <>
-      <Head>
+      <WebHead>
         <title>Privacy Policy · Baddies</title>
-      </Head>
+      </WebHead>
       <LegalPage title="Privacy Policy" sections={PRIVACY} />
     </>
   );
