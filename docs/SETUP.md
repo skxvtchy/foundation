@@ -66,7 +66,14 @@ npx eas-cli@latest build --profile development --platform ios
 
 Install it on your iPhone, sign in, finish onboarding, and buy with your sandbox tester. Purchases are free in sandbox and renew quickly (a yearly plan renews every hour).
 
-## 7. AI try-on server (Higgsfield)
+## 7. AI try-on (Higgsfield)
 
-Put `HF_API_KEY_ID` and `HF_API_KEY_SECRET` from https://console.higgsfield.ai in `.env.local`, then run `npm run tryon-server`.
+Release builds call the `tryon` Supabase Edge Function. Upload the Higgsfield keys from https://console.higgsfield.ai as secrets and deploy it:
+
+```bash
+supabase secrets set HF_API_KEY_ID=... HF_API_KEY_SECRET=...
+supabase functions deploy tryon
+```
+
+For local development, put the same keys in `.env.local` and run `npm run tryon-server`. Details in [TRYON_SETUP.md](TRYON_SETUP.md).
 It powers the Glam tab: the final-look preview and the step-by-step mode, which makes a new image of the user's face for every makeup step.

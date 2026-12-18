@@ -1,4 +1,5 @@
 // Tiny proxy between the app and Higgsfield so the API secret never ships in the app.
+// Local development only: release builds use the `tryon` Supabase Edge Function (supabase/functions/tryon).
 // Run:  node server/tryon-server.mjs   (reads the root .env.local, then server/.env)
 //
 // POST /try-on  { imageBase64, mimeType, lookId, undertone, custom? }  ->  { url }  (custom: text for lookId "custom")
@@ -9,7 +10,7 @@
 
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { buildPrompt, buildStepPrompt, NEGATIVE_PROMPT } from './looks.mjs';
+import { buildPrompt, buildStepPrompt, NEGATIVE_PROMPT } from '../supabase/functions/_shared/looks.mjs';
 
 loadEnv(new URL('../.env.local', import.meta.url));
 loadEnv(new URL('./.env', import.meta.url));

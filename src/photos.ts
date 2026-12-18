@@ -46,7 +46,8 @@ export async function savePhoto(uri: string): Promise<string> {
 /** Download a remote image (e.g. an AI try-on result) into permanent app storage. */
 export async function downloadPhoto(url: string): Promise<string> {
   const dest = new File(journalDir(), `${Date.now()}.png`);
-  const file = await File.downloadFileAsync(url, dest);
+  // Drop any #fragment (try-on urls carry a signature there); it isn't part of the file.
+  const file = await File.downloadFileAsync(url.split('#')[0], dest);
   return file.uri;
 }
 

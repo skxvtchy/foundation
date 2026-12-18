@@ -11,7 +11,7 @@ npx expo start
 
 Scan the QR code with **Expo Go** (must support SDK 58), or press `i` for the iOS Simulator / `a` for Android.
 
-AI try-on needs the small proxy server too — see [docs/TRYON_SETUP.md](docs/TRYON_SETUP.md).
+AI try-on needs the local proxy server in development (release builds use a Supabase Edge Function) — see [docs/TRYON_SETUP.md](docs/TRYON_SETUP.md).
 
 ## Docs
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the app is put together

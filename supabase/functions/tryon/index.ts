@@ -1,0 +1,204 @@
+// Glam AI try-on: the hosted version of server/tryon-server.mjs, with the same routes and shapes.
+// The Higgsfield keys live only here, as Supabase secrets:
+//   supabase secrets set HF_API_KEY_ID=... HF_API_KEY_SECRET=...
+//
+// POST /functions/v1/tryon/try-on  { imageBase64, mimeType, lookId, undertone, custom? }  ->  { url }
+// POST /functions/v1/tryon/upload  { imageBase64, mimeType }                              ->  { url }
+// POST /functions/v1/tryon/step    { imageUrl, lookId, stepIndex, undertone, custom? }    ->  { url }
+// GET  /functions/v1/tryon/health                                                         ->  { ok, configured }
+//
+// Every POST needs a signed-in user with an active subscription (public.has_active_subscription(),
+// run with the caller's own JWT), so free users can't spend AI credits by calling this directly.
+//
+// /step only accepts images this function handed out to the same user. Function instances share no
+// memory, so instead of the local server's in-memory list, each returned url carries an HMAC in its
+// #fragment (keyed with HF_API_KEY_SECRET). The fragment is never sent when the image is loaded.
+
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { cors, HttpError, json } from '../_shared/apple.ts';
+import { buildPrompt, buildStepPrompt, NEGATIVE_PROMPT } from '../_shared/looks.mjs';
+
+const HF = 'https://api.higgsfield.ai';
+const MODEL = 'alibaba/qwen-image-3/edit';
+const KEY_ID = Deno.env.get('HF_API_KEY_ID');
+const KEY_SECRET = Deno.env.get('HF_API_KEY_SECRET');
+const configured = Boolean(KEY_ID && KEY_SECRET);
+const MAX_BASE64 = 15 * 1024 * 1024;
+const ALLOWED_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+// Edge functions are stopped after 150 s of wall time on the free plan, so give up on a job before that.
+const JOB_TIMEOUT_MS = 125_000;
+
+type Body = Record<string, unknown>;
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  const route = new URL(req.url).pathname.replace(/^.*?\/tryon(?=\/|$)/, '') || '/';
+  try {
+    if (req.method === 'GET' && route === '/health') return json(200, { ok: true, configured });
+    const routes: Record<string, (b: Body, userId: string) => Promise<{ url: string }>> = {
+      '/try-on': tryOn,
+      '/upload': upload,
+      '/step': step,
+    };
+    const handler = req.method === 'POST' ? routes[route] : undefined;
+    if (!handler) throw new HttpError(404, 'Not found');
+
+    const userId = await premiumCaller(req);
+    if (!configured) throw new HttpError(503, 'Try-on is not set up yet (missing HF_API_KEY_ID / HF_API_KEY_SECRET).');
+    const body = (await req.json().catch(() => null)) as Body | null;
+    if (!body || typeof body !== 'object') throw new HttpError(400, 'Expected a JSON body');
+    return json(200, await handler(body, userId));
+  } catch (e) {
+    const status = e instanceof HttpError ? e.status : 500;
+    if (status >= 500) console.error('[tryon]', route, e);
+    return json(status, { error: e instanceof Error ? e.message : 'Something went wrong' });
+  }
+});
+
+/** The caller's user id, if they're signed in and have an active subscription. */
+async function premiumCaller(req: Request): Promise<string> {
+  const authorization = req.headers.get('Authorization') ?? '';
+  const jwt = authorization.replace(/^Bearer /, '');
+  if (!jwt) throw new HttpError(401, 'Sign in to use Glam.');
+  const anonKey = Deno.env.get('SUPABASE_ANON_KEY') ?? Deno.env.get('SUPABASE_PUBLISHABLE_KEY') ?? '';
+  // A client that acts as the caller, so auth.uid() inside the SQL function is them.
+  const asUser = createClient(Deno.env.get('SUPABASE_URL')!, anonKey, {
+    global: { headers: { Authorization: authorization } },
+    auth: { persistSession: false },
+  });
+  const { data: user, error: userError } = await asUser.auth.getUser(jwt);
+  if (userError || !user.user) throw new HttpError(401, 'Sign in to use Glam.');
+  const { data: active, error } = await asUser.rpc('has_active_subscription');
+  if (error) throw new HttpError(500, `Subscription check failed: ${error.message}`);
+  if (active !== true) throw new HttpError(403, 'Glam is a Premium feature. Subscribe to try looks on.');
+  return user.user.id;
+}
+
+async function tryOn(b: Body, userId: string) {
+  const prompt = buildPrompt(b.lookId, b.undertone, b.custom);
+  if (!prompt) throw new HttpError(400, `Unknown look "${b.lookId}"`);
+  const selfie = await uploadSelfie(b.imageBase64, b.mimeType);
+  return { url: await sign(await runEdit(selfie, prompt), userId) };
+}
+
+async function upload(b: Body, userId: string) {
+  return { url: await sign(await uploadSelfie(b.imageBase64, b.mimeType), userId) };
+}
+
+async function step(b: Body, userId: string) {
+  const stepIndex = Number(b.stepIndex);
+  const prompt = buildStepPrompt(b.lookId, stepIndex, b.undertone, b.custom);
+  if (!prompt) throw new HttpError(400, `Unknown step ${b.stepIndex} of look "${b.lookId}"`);
+  const imageUrl = await verify(b.imageUrl, userId);
+  return { url: await sign(await runEdit(imageUrl, prompt), userId) };
+}
+
+// ── Higgsfield ──
+
+async function hf(path: string, init: RequestInit = {}) {
+  const res = await fetch(path.startsWith('http') ? path : HF + path, {
+    ...init,
+    headers: { Authorization: `Key ${KEY_ID}:${KEY_SECRET}`, 'Content-Type': 'application/json', ...(init.headers ?? {}) },
+  });
+  const text = await res.text();
+  let body: Record<string, any> = {};
+  try {
+    body = text ? JSON.parse(text) : {};
+  } catch {
+    // non-JSON error page
+  }
+  if (!res.ok) throw new HttpError(res.status === 401 ? 500 : 502, `Higgsfield ${res.status}: ${body.detail ?? text.slice(0, 200)}`);
+  return body;
+}
+
+async function uploadSelfie(imageBase64: unknown, mimeType: unknown): Promise<string> {
+  if (typeof imageBase64 !== 'string' || !imageBase64) throw new HttpError(400, 'Missing imageBase64');
+  if (imageBase64.length > MAX_BASE64) throw new HttpError(413, 'Photo too large');
+  let bytes: Uint8Array<ArrayBuffer>;
+  try {
+    bytes = Uint8Array.from(atob(imageBase64), (c) => c.charCodeAt(0));
+  } catch {
+    throw new HttpError(400, 'imageBase64 is not valid base64');
+  }
+  const contentType = typeof mimeType === 'string' && ALLOWED_TYPES.has(mimeType) ? mimeType : 'image/jpeg';
+  const { public_url, upload_url, upload_headers } = await hf('/files/generate-upload-url', {
+    method: 'POST',
+    body: JSON.stringify({ content_type: contentType }),
+  });
+  // Presigned URL: send only the headers Higgsfield gave us, never our credentials.
+  const put = await fetch(upload_url, { method: 'PUT', headers: upload_headers, body: bytes });
+  if (!put.ok) throw new HttpError(502, `Upload failed (${put.status})`);
+  return public_url as string;
+}
+
+async function runEdit(imageUrl: string, prompt: string): Promise<string> {
+  const job = await hf(`/${MODEL}`, {
+    method: 'POST',
+    body: JSON.stringify({
+      prompt,
+      negative_prompt: NEGATIVE_PROMPT,
+      image_urls: [imageUrl],
+      resolution: '1k',
+      aspect_ratio: '3:4',
+    }),
+  });
+  const deadline = Date.now() + JOB_TIMEOUT_MS;
+  let delay = 2000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, delay));
+    delay = Math.min(delay * 1.3, 5000);
+    const s = await hf(job.status_url);
+    if (s.status === 'completed') {
+      const url = s.images?.[0]?.url;
+      if (!url) throw new HttpError(502, 'Higgsfield returned no image');
+      return url as string;
+    }
+    if (s.status === 'nsfw') throw new HttpError(422, 'The photo was rejected by content moderation. Try a different selfie.');
+    if (s.status === 'failed' || s.status === 'canceled') throw new HttpError(502, `Generation ${s.status}${s.error ? `: ${s.error}` : ''}`);
+  }
+  throw new HttpError(504, 'Timed out waiting for Higgsfield. Please try again.');
+}
+
+// ── Issued-image signatures ──
+
+let hmacKey: Promise<CryptoKey> | undefined;
+function key() {
+  hmacKey ??= crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(`tryon-issued:${KEY_SECRET}`),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify'],
+  );
+  return hmacKey;
+}
+
+const toB64Url = (buf: ArrayBuffer) =>
+  btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+
+async function mac(url: string, userId: string) {
+  return toB64Url(await crypto.subtle.sign('HMAC', await key(), new TextEncoder().encode(`${userId}\n${url}`)));
+}
+
+async function sign(url: string, userId: string) {
+  return `${url.split('#')[0]}#t=${await mac(url.split('#')[0], userId)}`;
+}
+
+/** Returns the bare url if it was issued to this user, else throws. */
+async function verify(imageUrl: unknown, userId: string): Promise<string> {
+  if (typeof imageUrl !== 'string') throw new HttpError(400, 'Missing imageUrl');
+  const [url, fragment = ''] = imageUrl.split('#');
+  const given = new URLSearchParams(fragment).get('t') ?? '';
+  const expected = await mac(url, userId);
+  if (!url.startsWith('https://') || !timingSafeEqual(given, expected)) {
+    throw new HttpError(400, 'Unknown imageUrl. Upload the photo with /upload first.');
+  }
+  return url;
+}
+
+function timingSafeEqual(a: string, b: string) {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}

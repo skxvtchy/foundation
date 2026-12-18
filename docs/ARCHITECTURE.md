@@ -16,5 +16,5 @@
 | `MyProductsScreen` | Products tried, usage counts, ratings |
 | `UndertoneScreen` | Undertone quiz that updates the profile |
 
-## Try-on server (`server/`)
-A tiny Node server that holds the Higgsfield API keys and calls Higgsfield on the app's behalf (Higgsfield doesn't allow calling its API directly from mobile apps). Look prompts live in `server/looks.mjs` so the app can't send arbitrary prompts. See [TRYON_SETUP.md](TRYON_SETUP.md).
+## Try-on proxy (`supabase/functions/tryon`, `server/`)
+The Higgsfield API keys stay server-side; a proxy calls Higgsfield on the app's behalf (Higgsfield doesn't allow calling its API directly from mobile apps). Release builds use the `tryon` Supabase Edge Function, which also requires a signed-in user with an active subscription; development uses the tiny Node server in `server/`. Look prompts live in `supabase/functions/_shared/looks.mjs` so the app can't send arbitrary prompts. See [TRYON_SETUP.md](TRYON_SETUP.md).
