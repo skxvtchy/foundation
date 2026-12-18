@@ -8,12 +8,13 @@ import { FEED } from '../data/feed';
 import { MEMBERS } from '../data/leaderboard';
 import { LOOKS } from '../data/looks';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { reportFlow } from '../reportFlow';
 import { PublicProfile, useSocial } from '../SocialContext';
 import { colors, radius } from '../theme';
 
 /** Someone else's profile: picture, counts, Follow button and their looks. */
 export function UserProfileScreen({ username, onBack }: { username: string; onBack: () => void }) {
-  const { me, byUsernames, counts, isFollowing, version } = useSocial();
+  const { me, byUsernames, counts, isFollowing, version, report } = useSocial();
   const [person, setPerson] = useState<PublicProfile | null | undefined>(undefined);
   const [stats, setStats] = useState<{ followers: number; following: number } | null>(null);
   const sample = MEMBERS.find((m) => m.user === username);
@@ -57,7 +58,19 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
           <SymbolView name="chevron.left" size={16} weight="semibold" tintColor={colors.ink} fallback={<Text style={styles.backText}>‹</Text>} />
         </Pressable>
         <Text style={styles.topTitle} numberOfLines={1}>@{username}</Text>
-        <View style={styles.back} />
+        {me && person && person.id !== me.id ? (
+          <Pressable
+            onPress={() => reportFlow(username, (reason) => report(person.id, reason))}
+            style={styles.back}
+            hitSlop={8}
+            accessibilityRole="button"
+            accessibilityLabel={`Report @${username}`}
+          >
+            <SymbolView name="flag" size={15} tintColor={colors.ink} fallback={<Text style={styles.backText}>⚑</Text>} />
+          </Pressable>
+        ) : (
+          <View style={styles.back} />
+        )}
       </View>
 
       {loading ? (

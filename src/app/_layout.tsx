@@ -28,7 +28,15 @@ function RootStack() {
   const signedIn = !!session || devSkipped;
   return (
     <>
-    <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
+    <Stack
+      screenOptions={{
+        headerShown: false,
+        contentStyle: { backgroundColor: colors.bg },
+        // Swipe from the left edge to go back on every pushed page; Android slides the same way.
+        gestureEnabled: true,
+        animation: 'slide_from_right',
+      }}
+    >
       <Stack.Protected guard={signedIn}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
@@ -37,6 +45,7 @@ function RootStack() {
         <Stack.Screen name="paywall" options={{ gestureEnabled: false }} />
         <Stack.Screen name="people" />
         <Stack.Screen name="profile" />
+        <Stack.Screen name="share" />
         <Stack.Screen name="user/[username]" />
         <Stack.Screen name="edit-profile" options={{ presentation: 'modal' }} />
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />

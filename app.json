@@ -8,7 +8,10 @@
     "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": true,
-      "usesAppleSignIn": true
+      "usesAppleSignIn": true,
+      "config": {
+        "usesNonExemptEncryption": false
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -58,7 +61,8 @@
             "deploymentTarget": "16.4"
           }
         }
-      ]
+      ],
+      "expo-status-bar"
     ],
     "scheme": "foundation"
   }

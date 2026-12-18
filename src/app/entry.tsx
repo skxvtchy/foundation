@@ -19,7 +19,9 @@ export default function EntryRoute() {
         onAddCustomProduct={app.addCustomProduct}
         onSave={(e) => {
           app.saveEntry(e);
-          router.dismissTo('/journal');
+          // After logging a new day, offer to share it as a skincare or makeup post.
+          if (!entry) router.replace({ pathname: '/share', params: { id: e.id } });
+          else router.dismissTo('/journal');
         }}
         onDelete={(e) => {
           deletePhoto(e.photoUri);

@@ -178,7 +178,7 @@ export function EntryScreen({ entry, profile, customProducts, onAddCustomProduct
             </Pressable>
           );
         })}
-        {q && visible.length === 0 && <Text style={styles.hint}>No matches — add it below.</Text>}
+        {!!q && visible.length === 0 && <Text style={styles.hint}>No matches — add it below.</Text>}
 
         {adding ? (
           <View style={styles.addBox}>

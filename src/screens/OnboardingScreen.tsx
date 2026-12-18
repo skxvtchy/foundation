@@ -1,11 +1,12 @@
 import * as ImagePicker from 'expo-image-picker';
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Animated, Easing, Image, ImageSourcePropType, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { cleanUsername } from '../components/Avatar';
+import { EdgeSwipeBack } from '../components/EdgeSwipeBack';
 import { isValidCode, normalizeCode } from '../referral';
 import { Profile } from '../data/products';
 import { PRIVACY_URL, TERMS_URL } from '../iap';
@@ -325,6 +326,8 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail }: Pr
     }
   };
 
+  const goBack = useCallback(() => (idx > 0 ? setIdx(idx - 1) : onCancel?.()), [idx, onCancel]);
+
   const next = () => {
     if (step.kind === 'email' && !emailOk) return setTouched(true);
     if (!canContinue || asking) return;
@@ -357,6 +360,8 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail }: Pr
 
   return (
     <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+      {/* Swipe from the left edge to go back a step (or cancel when editing). */}
+      <EdgeSwipeBack enabled={idx > 0 || !!onCancel} onBack={goBack} />
       <View style={styles.header}>
         {idx > 0 || onCancel ? (
           <Pressable

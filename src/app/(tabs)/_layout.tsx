@@ -1,6 +1,6 @@
-import { Redirect } from 'expo-router';
+import { router } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { useApp } from '../../AppDataContext';
 import { MoreMenu } from '../../components/MoreMenu';
@@ -15,8 +15,13 @@ export default function TabLayout() {
   const menuTab = Platform.OS !== 'web';
   // The web tab bar can't draw SF Symbols / Material icons, so it keeps its text labels.
   const iconsOnly = Platform.OS !== 'web';
-  if (!profile?.email) return <Redirect href="/onboarding" />;
-  if (!active) return <Redirect href="/paywall" />;
+  // Send people who haven't finished onboarding or subscribed to those screens.
+  // (A <Redirect> rendered here stopped navigating on web with expo-router 58.1, leaving a blank screen.)
+  const gate = !profile?.email ? '/onboarding' : !active ? '/paywall' : null;
+  useEffect(() => {
+    if (gate) router.replace(gate);
+  }, [gate]);
+  if (gate) return null;
 
   // Icon-only tabs: hidden labels are still read out by VoiceOver / TalkBack.
   return (
@@ -46,8 +51,8 @@ export default function TabLayout() {
         */}
         <NativeTabs.Trigger
           name="more"
-          role="search"
-          prominent
+          role={menuTab ? 'search' : undefined}
+          prominent={menuTab}
           disabled={menuTab}
           listeners={menuTab ? { tabPress: () => setMenuOpen(true) } : undefined}
         >

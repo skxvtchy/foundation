@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View,
+  ActivityIndicator, Alert, Animated, Dimensions, PanResponder, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openUser } from '../openUser';
@@ -24,6 +24,38 @@ type Props = { postId: string | null; onClose: () => void; onCount?: (postId: st
 export function CommentsSheet({ postId, onClose, onCount }: Props) {
   const { me, comments, addComment, deleteComment } = useSocial();
   const insets = useSafeAreaInsets();
+  // Bottom sheet: slides up over a dimmed backdrop; drag the handle down (or tap outside) to close.
+  const sheetH = Math.round(Dimensions.get('window').height * 0.72);
+  const [y] = useState(() => new Animated.Value(sheetH));
+  const open = !!postId;
+  const [shown, setShown] = useState(open);
+  if (open && !shown) setShown(true);
+  useEffect(() => {
+    if (!open) return;
+    y.setValue(sheetH);
+    Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 0, speed: 14 }).start();
+  }, [open, sheetH, y]);
+  const close = useMemo(
+    () => () =>
+      Animated.timing(y, { toValue: sheetH, duration: 200, useNativeDriver: true }).start(() => {
+        setShown(false);
+        onClose();
+      }),
+    [y, sheetH, onClose],
+  );
+  const drag = useMemo(
+    () =>
+      PanResponder.create({
+        onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
+        onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)),
+        onPanResponderRelease: (_, g) => {
+          if (g.dy > 120 || g.vy > 0.8) close();
+          else Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+        },
+      }),
+    [y, close],
+  );
+  const backdrop = y.interpolate({ inputRange: [0, sheetH], outputRange: [0.4, 0], extrapolate: 'clamp' });
   const [list, setList] = useState<Comment[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [text, setText] = useState('');
@@ -76,14 +108,15 @@ export function CommentsSheet({ postId, onClose, onCount }: Props) {
     ]);
 
   return (
-    <Modal visible={!!postId} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose} transparent={Platform.OS === 'web'}>
-      <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={styles.header}>
-          <View style={{ width: 60 }} />
+    <Modal visible={open || shown} animationType="none" transparent statusBarTranslucent onRequestClose={close}>
+      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: backdrop }]}>
+        <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close comments" />
+      </Animated.View>
+      <KeyboardAvoidingView style={styles.wrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none">
+      <Animated.View style={[styles.root, { height: sheetH, transform: [{ translateY: y }] }]}>
+        <View style={styles.header} {...drag.panHandlers}>
+          <View style={styles.grabber} />
           <Text style={styles.title}>Comments</Text>
-          <Pressable onPress={onClose} hitSlop={8} style={{ width: 60 }} accessibilityRole="button">
-            <Text style={styles.done}>Done</Text>
-          </Pressable>
         </View>
 
         {!me ? (
@@ -103,7 +136,7 @@ export function CommentsSheet({ postId, onClose, onCount }: Props) {
                 <Pressable
                   onPress={() => {
                     if (!item.author) return;
-                    onClose();
+                    close();
                     openUser(item.author.username);
                   }}
                   accessibilityRole="link"
@@ -163,15 +196,21 @@ export function CommentsSheet({ postId, onClose, onCount }: Props) {
             </View>
           </View>
         )}
+      </Animated.View>
       </KeyboardAvoidingView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.bg },
+  wrap: { flex: 1, justifyContent: 'flex-end' },
+  root: {
+    backgroundColor: colors.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: 'hidden',
+    shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 20, elevation: 12,
+  },
+  grabber: { width: 38, height: 5, borderRadius: 3, backgroundColor: colors.line, marginBottom: 10 },
   header: {
-    flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 14,
+    alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator,
   },
   title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.ink },

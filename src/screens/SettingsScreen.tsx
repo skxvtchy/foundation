@@ -44,8 +44,19 @@ export function SettingsScreen({
         <Group title="Account">
           <Row icon="envelope.fill" label="Email" value={profile.email} />
           {me && (
-            <Row icon={me.is_public ? 'globe' : 'lock.fill'} label="Public account" sub={me.is_public ? 'Anyone can find and follow you' : 'Hidden from search; only followers see you'}>
+            <Row
+              icon={me.is_public ? 'globe' : 'lock.fill'}
+              label="Public account"
+              sub={
+                me.under_review
+                  ? 'Under review after a report: private until we’ve checked it'
+                  : me.is_public
+                    ? 'Anyone can find and follow you'
+                    : 'Hidden from search; only followers see you'
+              }
+            >
               <Switch
+                disabled={!!me.under_review}
                 value={me.is_public}
                 onValueChange={(v) => setPublic(v).catch((e: Error) => Alert.alert('Something went wrong', e.message))}
                 trackColor={{ true: colors.rose }}

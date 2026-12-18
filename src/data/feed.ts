@@ -9,11 +9,16 @@ export type Post = {
   user: string;
   avatar: string; // background colour for the initial
   lookId: string; // matches LOOKS in looks.ts
-  image: ImageSourcePropType;
+  image?: ImageSourcePropType; // posts without a photo show products only
   caption: string;
   productIds: string[]; // ids from PRODUCTS
   likes: number;
   ago: string;
+  /** Real posts: the poster's own 0–10 score (null = not rated) and what kind of post it is. */
+  score?: number | null;
+  kind?: 'skincare' | 'makeup';
+  /** Real posts: the author's profile id. */
+  profileId?: string;
 };
 
 const IMG: Record<string, ImageSourcePropType> = {

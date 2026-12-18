@@ -10,9 +10,24 @@ export type PublicProfile = {
   is_public: boolean;
   display_name: string | null;
   avatar_url: string | null;
+  /** Reported and waiting for review: forced private until a moderator clears it. */
+  under_review?: boolean;
 };
 
 export type FollowList = 'followers' | 'following';
+
+export type PostKind = 'skincare' | 'makeup';
+export type SharedPost = {
+  id: string;
+  kind: PostKind;
+  caption: string;
+  product_ids: string[];
+  score: number | null;
+  photo_url: string | null;
+  created_at: string;
+  author: PublicProfile | null;
+};
+export type NewPost = { kind: PostKind; caption: string; productIds: string[]; score: number | null; photoUri?: string };
 
 export type Comment = { id: string; post_id: string; body: string; created_at: string; author: PublicProfile | null };
 
@@ -39,12 +54,18 @@ type Social = {
   uploadAvatar: (localUri: string) => Promise<string>;
   /** Makes your account public (anyone can find and see you) or private (only your followers). */
   setPublic: (isPublic: boolean) => Promise<void>;
+  /** Recent posts you're allowed to see, newest first. */
+  feedPosts: () => Promise<SharedPost[]>;
+  /** Shares a skincare routine or makeup look to the feed. */
+  createPost: (post: NewPost) => Promise<void>;
+  /** Reports an account (optionally one of its posts); the account goes private until reviewed. */
+  report: (profileId: string, reason: string, postId?: string) => Promise<void>;
   /** Bumps whenever you follow or unfollow, so screens can refresh counts. */
   version: number;
 };
 
 const SocialContext = createContext<Social | null>(null);
-const FIELDS = 'id, username, avatar_color, is_public, display_name, avatar_url';
+const FIELDS = 'id, username, avatar_color, is_public, display_name, avatar_url, under_review';
 
 // Read-only queries. Module-level so their identity never changes (safe in effect dependencies).
 async function counts(profileId: string) {
@@ -109,6 +130,16 @@ async function byUsernames(usernames: string[]) {
   const { data, error } = await supabase.from('profiles').select(FIELDS).in('username', usernames);
   if (error) throw error;
   return Object.fromEntries(((data ?? []) as PublicProfile[]).map((p) => [p.username, p]));
+}
+
+async function feedPosts(): Promise<SharedPost[]> {
+  const { data, error } = await supabase
+    .from('posts')
+    .select(`id, kind, caption, product_ids, score, photo_url, created_at, author:profiles(${FIELDS})` as '*')
+    .order('created_at', { ascending: false })
+    .limit(40);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as unknown as SharedPost[];
 }
 
 export function SocialProvider({ children }: { children: ReactNode }) {
@@ -193,6 +224,28 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       setMe({ ...me, avatar_url: url });
       return url;
     },
+    feedPosts,
+    createPost: async ({ kind, caption, productIds, score, photoUri }) => {
+      if (!me || !userId) throw new Error('Sign in to post.');
+      let photo_url: string | null = null;
+      if (photoUri) {
+        const body = await (await fetch(photoUri)).arrayBuffer();
+        const path = `${userId}/post-${Date.now()}.jpg`;
+        const up = await supabase.storage.from('posts').upload(path, body, { contentType: 'image/jpeg' });
+        if (up.error) throw new Error(`Couldn’t upload your photo: ${up.error.message}`);
+        photo_url = supabase.storage.from('posts').getPublicUrl(path).data.publicUrl;
+      }
+      const { error } = await supabase.from('posts').insert({
+        profile_id: me.id,
+        kind,
+        caption: caption.trim().slice(0, 500),
+        product_ids: productIds,
+        score,
+        photo_url,
+      });
+      if (error) throw new Error(`Couldn’t post: ${error.message}`);
+      setVersion((v) => v + 1);
+    },
     comments,
     commentCounts,
     addComment: async (postId, body) => {
@@ -211,8 +264,14 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       const { error } = await supabase.from('comments').delete().eq('id', commentId);
       if (error) throw new Error(`Couldn’t delete the comment: ${error.message}`);
     },
+    report: async (profileId, reason, postId) => {
+      if (!me) throw new Error('Sign in to report.');
+      const { error } = await supabase.rpc('report_profile', { p_profile: profileId, p_reason: reason, p_post: postId ?? null });
+      if (error) throw new Error(`Couldn’t send the report: ${error.message}`);
+    },
     setPublic: async (isPublic) => {
       if (!me) throw new Error('Sign in first.');
+      if (me.under_review && isPublic) throw new Error('Your account is under review, so it stays private until we’ve checked it.');
       const before = me;
       setMe({ ...me, is_public: isPublic });
       const { error } = await supabase.from('profiles').update({ is_public: isPublic }).eq('id', me.id);

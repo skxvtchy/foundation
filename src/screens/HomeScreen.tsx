@@ -1,11 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CommentsSheet } from '../components/CommentsSheet';
-import { GlassIconButton } from '../components/GlassIconButton';
 import { SuggestedPeople } from '../components/SuggestedPeople';
-import { useSocial } from '../SocialContext';
+import { SharedPost, useSocial } from '../SocialContext';
 import { FeedPost } from '../components/FeedPost';
-import { FEED } from '../data/feed';
+import { FEED, Post } from '../data/feed';
 import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
 import { addDays, fromKey, today } from '../dates';
 import { expiryInfo, expiryLabel } from '../expiry';
@@ -25,6 +24,26 @@ const shortDate = (key: string) =>
   key === today() ? 'today' : fromKey(key).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
 /** Products logged in the last 14 days, most-used first. */
+/** A Supabase post in the shape the feed cards use. */
+function toPost(r: SharedPost): Post {
+  const mins = Math.max(1, Math.round((Date.now() - new Date(r.created_at).getTime()) / 60000));
+  const ago = mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.round(mins / 60)}h` : `${Math.round(mins / 1440)}d`;
+  return {
+    id: r.id,
+    user: r.author!.username,
+    avatar: r.author!.avatar_color,
+    lookId: '',
+    image: r.photo_url ? { uri: r.photo_url } : undefined,
+    caption: r.caption,
+    productIds: r.product_ids,
+    likes: 0,
+    ago,
+    score: r.score === null ? null : Number(r.score),
+    kind: r.kind,
+    profileId: r.author!.id,
+  };
+}
+
 function activeProducts(entries: JournalEntry[], custom: CustomProduct[]) {
   const since = addDays(today(), -13);
   const recent = entries.filter((e) => e.date >= since);
@@ -52,7 +71,7 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
   const expiredCount = expiring.filter((x) => x.exp.status === 'expired').length;
 
   // Feed: posts from people you follow; if you follow none of them yet, everyone's public posts.
-  const { me, byUsernames, isFollowing, commentCounts } = useSocial();
+  const { me, byUsernames, isFollowing, commentCounts, feedPosts, version } = useSocial();
   const [openPost, setOpenPost] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   useEffect(() => {
@@ -76,19 +95,46 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
       live = false;
     };
   }, [me, byUsernames]);
-  const fromFriends = FEED.filter((p) => creators[p.user] && isFollowing(creators[p.user]));
-  const feed = fromFriends.length > 0 ? { following: true, posts: fromFriends } : { following: false, posts: FEED };
+  // Real posts from Supabase, shown ahead of the sample ones.
+  const [shared, setShared] = useState<Post[]>([]);
+  useEffect(() => {
+    if (!me) return;
+    let live = true;
+    feedPosts()
+      .then((rows) => live && setShared(rows.filter((r) => r.author).map(toPost)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [me, feedPosts, version]);
+  const all = [...shared, ...FEED];
+  const idOf = (p: Post) => p.profileId ?? creators[p.user];
+  const fromFriends = all.filter((p) => idOf(p) && (isFollowing(idOf(p)!) || idOf(p) === me?.id));
+  const feed = fromFriends.length > 0 ? { following: true, posts: fromFriends } : { following: false, posts: all };
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
       <View style={styles.topRow}>
         <Text style={styles.logo}>Baddies</Text>
-        <GlassIconButton
-          icon={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
-          onPress={onFindPeople}
-          accessibilityLabel="Search people"
-        />
       </View>
+
+      {/* Beli-style search bar and quick actions */}
+      <Pressable style={styles.search} onPress={onFindPeople} accessibilityRole="search" accessibilityLabel="Search members">
+        <Text style={styles.searchIcon}>⌕</Text>
+        <Text style={styles.searchText}>Search members, looks…</Text>
+      </Pressable>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll} contentContainerStyle={styles.chips}>
+        {[
+          { label: '✨ Try a look', onPress: () => onOpen('tryon') },
+          { label: '📸 Log today', onPress: onNewEntry },
+          { label: '👯 Find friends', onPress: onFindPeople },
+          { label: '💄 My kit', onPress: () => onOpen('myproducts') },
+        ].map((c) => (
+          <Pressable key={c.label} onPress={c.onPress} style={({ pressed }) => [styles.chip, pressed && { opacity: 0.7 }]} accessibilityRole="button">
+            <Text style={styles.chipText}>{c.label}</Text>
+          </Pressable>
+        ))}
+      </ScrollView>
 
       {/* Suggested people */}
       <View style={styles.suggested}>
@@ -173,7 +219,7 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
         <FeedPost
           key={p.id}
           post={p}
-          profileId={creators[p.user]}
+          profileId={idOf(p)}
           onTry={() => onOpen('tryon')}
           comments={counts[p.id]}
           onComments={() => setOpenPost(p.id)}
@@ -197,6 +243,16 @@ const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   suggested: { marginHorizontal: -20, marginBottom: 24 },
   sectionMeta: { fontSize: 13, color: colors.muted },
+  search: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.card, borderRadius: 12,
+    borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, height: 44, marginBottom: 12,
+  },
+  searchIcon: { fontSize: 20, color: colors.muted, marginTop: -2 },
+  searchText: { fontSize: 15, color: colors.muted },
+  chipsScroll: { marginHorizontal: -20, marginBottom: 22 },
+  chips: { paddingHorizontal: 20, gap: 8 },
+  chip: { backgroundColor: colors.card, borderRadius: 999, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, paddingVertical: 8 },
+  chipText: { fontSize: 14, fontWeight: '700', color: colors.ink },
 
   activeScroll: { marginHorizontal: -20, marginBottom: 20 },
   activeRow: { paddingHorizontal: 20, gap: 10 },
