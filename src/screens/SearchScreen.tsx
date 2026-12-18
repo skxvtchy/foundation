@@ -1,15 +1,17 @@
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { Avatar } from '../components/Avatar';
 import { FollowButton } from '../components/FollowButton';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { openUser } from '../openUser';
 import { PublicProfile, useSocial } from '../SocialContext';
-import { colors } from '../theme';
+import { createStyles, useTheme } from '../theme';
 
 /** Full-screen search for other members. */
 export function SearchScreen({ onClose }: { onClose: () => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { me, search } = useSocial();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<{ q: string; people: PublicProfile[] } | null>(null);
@@ -94,7 +96,7 @@ export function SearchScreen({ onClose }: { onClose: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   bar: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 10 },
   field: {
     flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, height: 40, borderRadius: 12,
@@ -108,4 +110,4 @@ const styles = StyleSheet.create({
   name: { fontSize: 16, fontWeight: '700', color: colors.ink },
   handle: { fontSize: 14, color: colors.muted },
   empty: { textAlign: 'center', color: colors.muted, fontSize: 15, marginTop: 40, paddingHorizontal: 32 },
-});
+}));

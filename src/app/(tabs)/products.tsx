@@ -1,6 +1,6 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useApp } from '../../AppDataContext';
 import { AddProductSheet } from '../../components/AddProductSheet';
 import { GlassIconButton } from '../../components/GlassIconButton';
@@ -15,7 +15,7 @@ import { UsingScreen } from '../../screens/UsingScreen';
 import { useSocial } from '../../SocialContext';
 import { useSubscription } from '../../SubscriptionContext';
 import { currentStreak, loggedDays } from '../../stats';
-import { colors } from '../../theme';
+import { createStyles, useTheme } from '../../theme';
 import { productUsage } from '../../useAppData';
 
 type Segment = 'ranked' | 'using' | 'tried' | 'kit';
@@ -28,6 +28,8 @@ const VIEWS: { key: Segment; label: string }[] = [
 
 /** Your products: your ranking (Beli-style scores), what you're using, what you've tried and picks for you. */
 export default function ProductsRoute() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const app = useApp();
   const { me } = useSocial();
   const { active } = useSubscription();
@@ -147,14 +149,14 @@ export default function ProductsRoute() {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   head: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 14 },
   titleRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   title: { fontSize: 30, fontWeight: '800', color: colors.ink },
   sub: { fontSize: 14, color: colors.muted, marginTop: 2 },
   pills: { gap: 8, marginTop: 16 },
   pill: { paddingHorizontal: 16, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.card },
-  pillOn: { backgroundColor: colors.ink },
+  pillOn: { backgroundColor: colors.inverse },
   pillText: { fontSize: 14, fontWeight: '700', color: colors.muted },
   pillTextOn: { color: '#fff' },
-});
+}));

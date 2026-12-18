@@ -1,13 +1,17 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { Text, View } from 'react-native';
 import { useApp } from '../../AppDataContext';
+import { FadeIn, PressableScale, Pulse } from '../../components/Motion';
 import { Screen } from '../../components/Screen';
 import { TryOnScreen } from '../../screens/TryOnScreen';
 import { useSubscription } from '../../SubscriptionContext';
-import { colors } from '../../theme';
+import { createStyles, useTheme } from '../../theme';
 
 export default function TryOnRoute() {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { profile, saveEntry, setProfile } = useApp();
   const { active } = useSubscription();
   // Glam is a subscription feature: each time it's opened without one, offer the subscription.
@@ -29,12 +33,19 @@ export default function TryOnRoute() {
     return (
       <Screen tab>
         <View style={styles.locked}>
-          <Text style={styles.emoji}>✨</Text>
-          <Text style={styles.title}>Glam is part of Baddies Premium</Text>
-          <Text style={styles.sub}>Try any look on your own face, step by step.</Text>
-          <Pressable style={styles.btn} onPress={() => router.push('/paywall')} accessibilityRole="button">
-            <Text style={styles.btnText}>Unlock Glam</Text>
-          </Pressable>
+          <FadeIn style={styles.hero}>
+            <Pulse style={styles.heroIcon}>
+              <SymbolView name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }} size={34} tintColor={colors.rose} fallback={null} />
+            </Pulse>
+            <Text style={styles.title}>Glam is part of Baddies Premium</Text>
+            <Text style={styles.sub}>Try any look on your own face, step by step.</Text>
+          </FadeIn>
+          <FadeIn delay={100}>
+            <PressableScale style={styles.btn} onPress={() => router.push('/paywall')} accessibilityRole="button">
+              <SymbolView name={{ ios: 'lock.open.fill', android: 'lock_open', web: 'lock_open' }} size={16} tintColor="#fff" fallback={null} />
+              <Text style={styles.btnText}>Unlock Glam</Text>
+            </PressableScale>
+          </FadeIn>
         </View>
       </Screen>
     );
@@ -50,11 +61,18 @@ export default function TryOnRoute() {
   );
 }
 
-const styles = StyleSheet.create({
-  locked: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 8 },
-  emoji: { fontSize: 44 },
-  title: { fontSize: 22, fontWeight: '800', color: colors.ink, textAlign: 'center' },
-  sub: { fontSize: 15, color: colors.muted, textAlign: 'center' },
-  btn: { marginTop: 16, backgroundColor: colors.ink, borderRadius: 999, paddingHorizontal: 28, paddingVertical: 14 },
+const useStyles = createStyles((colors) => ({
+  locked: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingVertical: 32 },
+  hero: { alignItems: 'center' },
+  heroIcon: {
+    width: 80, height: 80, borderRadius: 40, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.roseSoft, marginBottom: 20,
+  },
+  title: { fontSize: 22, fontWeight: '800', color: colors.ink, textAlign: 'center', letterSpacing: -0.3 },
+  sub: { fontSize: 15, color: colors.muted, textAlign: 'center', marginTop: 8, lineHeight: 21 },
+  btn: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 24, backgroundColor: colors.inverse,
+    borderRadius: 999, paddingHorizontal: 28, paddingVertical: 15,
+  },
   btnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
-});
+}));

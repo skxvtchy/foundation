@@ -1,13 +1,14 @@
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text } from 'react-native';
-import { colors, scriptFont } from '../theme';
+import { scriptFont, createStyles } from '../theme';
 
 /**
  * Picks up where the native splash (same rose background) leaves off:
  * the wordmark pops in, holds, then the whole overlay fades away.
  */
 export function AnimatedSplash({ onDone }: { onDone: () => void }) {
+  const styles = useStyles();
   const [logo] = useState(() => new Animated.Value(0));
   const [tagline] = useState(() => new Animated.Value(0));
   const [overlay] = useState(() => new Animated.Value(1));
@@ -39,8 +40,8 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   root: { backgroundColor: colors.rose, alignItems: 'center', justifyContent: 'center' },
   logo: { fontFamily: scriptFont, fontSize: 64, lineHeight: 110, color: '#fff' },
   tagline: { color: '#fff', opacity: 0.85, fontSize: 15, fontWeight: '600', letterSpacing: 3, textTransform: 'uppercase' },
-});
+}));

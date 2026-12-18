@@ -5,7 +5,7 @@ import { Avatar, cleanUsername } from '../components/Avatar';
 import { Profile } from '../data/products';
 import { pickPhoto, savePhoto } from '../photos';
 import { useSocial } from '../SocialContext';
-import { colors } from '../theme';
+import { createStyles, useTheme } from '../theme';
 import { USERNAME_MESSAGE, useUsernameCheck } from '../useUsernameCheck';
 
 type Props = { profile: Profile; onSave: (profile: Profile) => void; onClose: () => void };
@@ -14,6 +14,8 @@ const BIO_MAX = 150;
 
 /** Profile picture, username and description. */
 export function EditProfileScreen({ profile, onSave, onClose }: Props) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const social = useSocial();
   const me = social.me;
   const startUsername = me?.username ?? profile.username ?? '';
@@ -139,7 +141,7 @@ export function EditProfileScreen({ profile, onSave, onClose }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
   side: { width: 70 },
   title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.ink },
@@ -165,4 +167,4 @@ const styles = StyleSheet.create({
   status: { flex: 1, fontSize: 13, color: colors.muted },
   count: { fontSize: 13, color: colors.tertiary },
   note: { fontSize: 13, color: colors.muted, marginTop: 18, lineHeight: 18, paddingHorizontal: 16 },
-});
+}));

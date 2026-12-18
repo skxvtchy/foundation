@@ -1,8 +1,10 @@
-import { Image, StyleSheet, Text, View } from 'react-native';
-import { colors } from '../theme';
+import { Image, Text, View } from 'react-native';
+import { createStyles, useTheme } from '../theme';
 
 /** Profile picture, or the first letter of the name on a coloured circle. */
 export function Avatar({ uri, name, color, size = 44 }: { uri?: string | null; name: string; color?: string; size?: number }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const shape = { width: size, height: size, borderRadius: size / 2 };
   if (uri) return <Image source={{ uri }} style={[shape, styles.img]} accessibilityIgnoresInvertColors />;
   return (
@@ -16,8 +18,8 @@ export function Avatar({ uri, name, color, size = 44 }: { uri?: string | null; n
 export const USERNAME_RE = /^[a-z0-9._]{3,24}$/;
 export const cleanUsername = (s: string) => s.trim().toLowerCase().replace(/^@/, '').replace(/[^a-z0-9._]/g, '');
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   img: { backgroundColor: colors.line },
   circle: { alignItems: 'center', justifyContent: 'center' },
   letter: { color: '#fff', fontWeight: '800' },
-});
+}));

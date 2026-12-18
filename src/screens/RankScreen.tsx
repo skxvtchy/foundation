@@ -4,7 +4,7 @@ import { ProductThumb } from '../components/ProductThumb';
 import { MEMBERS, Member } from '../data/leaderboard';
 import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
 import { bucketOf, ranked, scores } from '../ranking';
-import { colors, radius } from '../theme';
+import { radius, createStyles } from '../theme';
 import { JournalEntry, Rating, productUsage } from '../useAppData';
 
 type Props = {
@@ -21,6 +21,7 @@ type Props = {
 
 /** Beli-style list: every rated product with its score out of 10, then products waiting for a rating. */
 export function RankScreen({ entries, ratings, opened, customProducts, ranking, onRate, me }: Props) {
+  const styles = useStyles();
   const usage = productUsage(entries);
   const score = scores(ranking, ratings);
   const list = ranked(ranking, ratings)
@@ -100,7 +101,7 @@ export function RankScreen({ entries, ratings, opened, customProducts, ranking, 
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   body: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 48 },
   list: { backgroundColor: colors.card, borderRadius: radius, paddingHorizontal: 14 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
@@ -116,4 +117,4 @@ const styles = StyleSheet.create({
   empty: { backgroundColor: colors.card, borderRadius: radius, padding: 22, alignItems: 'center', gap: 6 },
   emptyTitle: { fontSize: 17, fontWeight: '800', color: colors.ink },
   emptyText: { color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: 'center' },
-});
+}));

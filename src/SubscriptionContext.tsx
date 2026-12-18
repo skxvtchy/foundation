@@ -2,7 +2,7 @@ import { getAvailablePurchases, initConnection } from 'expo-iap';
 import { createContext, ReactNode, use, useCallback, useEffect, useState } from 'react';
 import { AppState } from 'react-native';
 import { useAuth } from './AuthContext';
-import { iapAvailable, SUBSCRIPTION_SKUS } from './iap';
+import { ALL_SKUS, iapAvailable } from './iap';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 
 type Subscription = {
@@ -57,7 +57,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       try {
         await initConnection();
         const owned = (await getAvailablePurchases())
-          .filter((p) => SUBSCRIPTION_SKUS.includes(p.productId))
+          .filter((p) => ALL_SKUS.includes(p.productId))
           .sort((a, b) => (b.transactionDate ?? 0) - (a.transactionDate ?? 0));
         if (!owned[0]) return;
         const { data } = await supabase.functions.invoke('verify-purchase', { body: { transactionId: owned[0].id, auto: true } });

@@ -1,8 +1,8 @@
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { ProductCard } from '../components/ProductCard';
 import { KIT_SECTIONS, Profile, TIER_LABEL } from '../data/products';
 import { recommend } from '../recommend';
-import { colors } from '../theme';
+import { createStyles } from '../theme';
 
 export const SKIN_LABEL = { oily: 'Oily skin', dry: 'Dry skin', combo: 'Combination skin', normal: 'Normal skin' };
 export const SKILL_LABEL = { new: 'Beginner', some: 'Some experience', confident: 'Confident' };
@@ -15,6 +15,7 @@ type Props = {
 };
 
 export function ProductsScreen({ profile }: Props) {
+  const styles = useStyles();
   const tags = [
     SKILL_LABEL[profile.skill],
     SKIN_LABEL[profile.skinType],
@@ -55,7 +56,7 @@ export function ProductsScreen({ profile }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   body: { padding: 20, paddingTop: 4, paddingBottom: 40 },
   title: { fontSize: 22, fontWeight: '800', color: colors.ink, marginBottom: 12 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
@@ -63,4 +64,4 @@ const styles = StyleSheet.create({
   tagText: { color: colors.rose, fontSize: 12, fontWeight: '600' },
   section: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 24, marginBottom: 10 },
   disclaimer: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 12 },
-});
+}));

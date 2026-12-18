@@ -1,15 +1,18 @@
+import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { CUSTOM_ID, LOOK_IMAGES, LOOKS, Look, customLook } from '../data/looks';
 import { CATEGORY_LABEL, Profile } from '../data/products';
 import { File } from 'expo-file-system';
 import { PickedPhoto, downloadPhoto, pickPhoto } from '../photos';
 import { recommend } from '../recommend';
-import { colors, radius } from '../theme';
+import { radius, createStyles, useTheme } from '../theme';
 import { ensureAiConsent } from '../aiConsent';
 import { MAX_REFERENCES, applyStep, tryOnLook, uploadSelfie } from '../tryOn';
 import { JournalEntry } from '../useAppData';
 import { today } from '../dates';
+import { GeneratingOverlay } from '../components/GeneratingOverlay';
+import { FadeIn, PressableScale } from '../components/Motion';
 
 type Props = {
   profile: Profile;
@@ -24,7 +27,40 @@ const newEntryId = () => String(Date.now());
 /** Generated step images per look id; index i is the face after step i. */
 type Tutorials = Record<string, string[]>;
 
+/** A generation that hasn't answered by now is treated as failed, so the screen never spins forever. */
+const GENERATION_TIMEOUT_MS = 120_000;
+
+/** Rejects with a friendly message if `p` takes longer than `ms`. */
+function withTimeout<T>(p: Promise<T>, ms = GENERATION_TIMEOUT_MS): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(
+      () => reject(new Error('This is taking much longer than it should. Check your connection and try again.')),
+      ms,
+    );
+  });
+  return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+}
+
+type IconName = SymbolViewProps['name'];
+const ICON = {
+  camera: { ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' },
+  sparkles: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' },
+  check: { ios: 'checkmark', android: 'check', web: 'check' },
+  checkCircle: { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' },
+  plus: { ios: 'plus', android: 'add', web: 'add' },
+  close: { ios: 'xmark', android: 'close', web: 'close' },
+  refresh: { ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' },
+  wait: { ios: 'hourglass', android: 'hourglass_empty', web: 'hourglass_empty' },
+} satisfies Record<string, IconName>;
+
+function Icon({ name, size = 18, color }: { name: IconName; size?: number; color: string }) {
+  return <SymbolView name={name} size={size} tintColor={color} />;
+}
+
 export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   /** Runs fn only once the person has agreed to send their photo to Higgsfield (asks the first time). */
   const withAiConsent = (fn: () => void) => {
     if (profile.aiPhotoConsent) return fn();
@@ -58,7 +94,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
   const customOk = customText.trim().length >= 3 || refs.length > 0;
   /** A new description or set of references throws away results made from the old one. */
   const resetCustom = () => {
-    runId.current++;
+    abandonRuns();
     setResults((r) => r.filter((x) => x.look.id !== CUSTOM_ID));
     setTutorials((t) => ({ ...t, [CUSTOM_ID]: [] }));
   };
@@ -100,7 +136,13 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
   const [tutorials, setTutorials] = useState<Tutorials>({});
   const [stepBusy, setStepBusy] = useState<number | null>(null);
   const selfieUrl = useRef<string | null>(null);
+  /** Bumped to abandon whatever is generating: a run only touches state while its id is still current. */
   const runId = useRef(0);
+  const abandonRuns = () => {
+    runId.current++;
+    setBusy(false);
+    setStepBusy(null);
+  };
 
   const latest = results.find((r) => r.look.id === look.id);
   const afterUrl = mode === 'preview' ? latest?.url : tutorials[look.id]?.at(-1);
@@ -108,13 +150,11 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
   const choose = async (source: 'camera' | 'library') => {
     const p = await pickPhoto(source, true, true);
     if (p) {
-      runId.current++; // abandon any tutorial still generating for the old photo
+      abandonRuns(); // drop anything still generating for the old photo
       selfieUrl.current = null;
       setSelfie(p);
       setResults([]);
       setTutorials({});
-      setStepBusy(null);
-      setBusy(false);
       setError(null);
     }
   };
@@ -123,23 +163,30 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
     if (!selfie) return;
     if (isCustom && !customOk) return setError('Describe the look or add a reference photo first.');
     if (!(await ensureAiConsent())) return;
+    const id = ++runId.current;
+    const target = look;
     setBusy(true);
     setError(null);
     try {
-      const url = await tryOnLook({
-        custom: isCustom ? customText : undefined,
-        referenceUrls: await referenceUrls(look.id),
-        imageBase64: await selfieBase64(selfie),
-        mimeType: selfie.mimeType,
-        lookId: look.id,
-        undertone: profile.undertone,
-      });
-      setResults((r) => [{ look, url }, ...r.filter((x) => x.look.id !== look.id)]);
+      const url = await withTimeout(
+        (async () =>
+          tryOnLook({
+            custom: isCustom ? customText : undefined,
+            referenceUrls: await referenceUrls(target.id),
+            imageBase64: await selfieBase64(selfie),
+            mimeType: selfie.mimeType,
+            lookId: target.id,
+            undertone: profile.undertone,
+          }))(),
+      );
+      if (runId.current !== id) return;
+      setResults((r) => [{ look: target, url }, ...r.filter((x) => x.look.id !== target.id)]);
       setShowing('after');
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (runId.current === id) setError(e instanceof Error ? e.message : String(e));
     } finally {
-      setBusy(false);
+      // Whoever bumped runId already cleared busy; otherwise this run owns it.
+      if (runId.current === id) setBusy(false);
     }
   };
 
@@ -156,20 +203,27 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
     setBusy(true);
     setError(null);
     try {
-      selfieUrl.current ??= await uploadSelfie({ imageBase64: await selfieBase64(selfie), mimeType: selfie.mimeType });
-      const refsForRun = await referenceUrls(target.id);
+      const selfieIn = selfieUrl.current ?? (await withTimeout(
+        (async () => uploadSelfie({ imageBase64: await selfieBase64(selfie), mimeType: selfie.mimeType }))(),
+      ));
+      if (runId.current !== id) return;
+      selfieUrl.current = selfieIn;
+      const refsForRun = await withTimeout(referenceUrls(target.id));
+      if (runId.current !== id) return;
       const done = [...(tutorials[target.id] ?? [])];
       for (let i = done.length; i < target.steps.length; i++) {
         if (runId.current !== id) return;
         setStepBusy(i);
-        const url = await applyStep({
-          custom: target.id === CUSTOM_ID ? target.description : undefined,
-          referenceUrls: refsForRun,
-          imageUrl: i === 0 ? selfieUrl.current : done[i - 1],
-          lookId: target.id,
-          stepIndex: i,
-          undertone: profile.undertone,
-        });
+        const url = await withTimeout(
+          applyStep({
+            custom: target.id === CUSTOM_ID ? target.description : undefined,
+            referenceUrls: refsForRun,
+            imageUrl: i === 0 ? selfieIn : done[i - 1],
+            lookId: target.id,
+            stepIndex: i,
+            undertone: profile.undertone,
+          }),
+        );
         if (runId.current !== id) return;
         done.push(url);
         setTutorials((t) => ({ ...t, [target.id]: [...done] }));
@@ -217,21 +271,27 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
         {/* Photo */}
         {!selfie ? (
-          <View style={styles.empty}>
-            <Text style={styles.bigEmoji}>🤳</Text>
+          <FadeIn style={styles.empty}>
+            <View style={styles.emptyIcon}>
+              <Icon name={ICON.camera} size={30} color={colors.rose} />
+            </View>
             <Text style={styles.title}>See yourself in any look</Text>
             <Text style={styles.paragraph}>
               Take a front-facing selfie in good light, hair off your face. AI will show you in different makeup styles.
             </Text>
             <View style={styles.row}>
-              <Pressable style={[styles.primaryBtn, { flex: 1 }]} onPress={() => choose('camera')}>
-                <Text style={styles.primaryText}>Take selfie</Text>
-              </Pressable>
-              <Pressable style={[styles.secondaryBtn, { flex: 1 }]} onPress={() => choose('library')}>
-                <Text style={styles.secondaryText}>Choose photo</Text>
-              </Pressable>
+              <View style={{ flex: 1 }}>
+                <PressableScale style={styles.primaryBtn} onPress={() => choose('camera')} accessibilityRole="button">
+                  <Text style={styles.primaryText}>Take selfie</Text>
+                </PressableScale>
+              </View>
+              <View style={{ flex: 1 }}>
+                <PressableScale style={styles.secondaryBtn} onPress={() => choose('library')} accessibilityRole="button">
+                  <Text style={styles.secondaryText}>Choose photo</Text>
+                </PressableScale>
+              </View>
             </View>
-          </View>
+          </FadeIn>
         ) : (
           <>
             <View style={styles.photoWrap}>
@@ -240,12 +300,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
                 style={styles.photo}
                 resizeMode="cover"
               />
-              {busy && mode === 'preview' && (
-                <View style={styles.overlay}>
-                  <ActivityIndicator color="#fff" size="large" />
-                  <Text style={styles.overlayText}>Applying {look.name}…{'\n'}this takes about 30–60 seconds</Text>
-                </View>
-              )}
+              {busy && mode === 'preview' && <GeneratingOverlay title={`Applying ${look.name}`} />}
               {afterUrl && !busy && (
                 <View style={styles.toggle}>
                   {(['before', 'after'] as const).map((k) => (
@@ -258,7 +313,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
                 </View>
               )}
             </View>
-            <Pressable onPress={() => choose('library')} style={{ alignSelf: 'center', padding: 8 }}>
+            <Pressable onPress={() => choose('library')} style={styles.linkBtn} hitSlop={6}>
               <Text style={styles.link}>Change photo</Text>
             </Pressable>
           </>
@@ -307,7 +362,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
                       accessibilityRole="button"
                       accessibilityLabel={`Remove reference photo ${i + 1}`}
                     >
-                      <Text style={styles.refRemoveText}>×</Text>
+                      <Icon name={ICON.close} size={11} color="#fff" />
                     </Pressable>
                   </View>
                 ))}
@@ -319,7 +374,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
                     accessibilityRole="button"
                     accessibilityLabel="Add a reference photo"
                   >
-                    <Text style={styles.customPlus}>＋</Text>
+                    <Icon name={ICON.plus} size={20} color={colors.rose} />
                     <Text style={styles.refAddText}>Photo</Text>
                   </Pressable>
                 )}
@@ -347,7 +402,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
                   accessibilityRole="button"
                   accessibilityLabel="Describe your own style"
                 >
-                  <Text style={styles.customPlus}>＋</Text>
+                  <Icon name={ICON.plus} size={26} color={colors.rose} />
                   <Text style={styles.customLabel}>Your own{'\n'}style</Text>
                 </Pressable>
               )}
@@ -371,7 +426,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
                     <View style={styles.lookShade} />
                     {done && (
                       <View style={styles.lookDoneBadge}>
-                        <Text style={styles.lookDoneText}>✓</Text>
+                        <Icon name={ICON.check} size={12} color="#fff" />
                       </View>
                     )}
                     <Text style={styles.lookCardName} numberOfLines={2}>{l.name}</Text>
@@ -383,32 +438,40 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
         </View>
 
         {error && (
-          <View style={styles.error}>
+          <FadeIn style={styles.error}>
             <Text style={styles.errorText}>{error}</Text>
-          </View>
+          </FadeIn>
         )}
 
         {mode === 'steps' && (
           <>
-            <Pressable
-              style={[styles.primaryBtn, { marginTop: 16 }, (!selfie || busy || tutorialDone) && { opacity: 0.4 }]}
+            <PressableScale
+              style={[styles.primaryBtn, styles.cta, (!selfie || busy || tutorialDone) && styles.dim]}
               disabled={!selfie || busy || tutorialDone}
               onPress={() => withAiConsent(runSteps)}
+              accessibilityRole="button"
             >
-              <Text style={styles.primaryText}>
+              {selfie && (
+                <Icon
+                  name={busy ? ICON.wait : tutorialDone ? ICON.checkCircle : ICON.sparkles}
+                  color="#fff"
+                />
+              )}
+              <Text style={styles.primaryText} numberOfLines={1}>
                 {!selfie
                   ? 'Add a photo first'
                   : busy
                     ? `Doing step ${(stepBusy ?? 0) + 1} of ${look.steps.length}…`
                     : tutorialDone
-                      ? 'All steps done ✓'
+                      ? 'All steps done'
                       : tutorial.length
                         ? `Continue from step ${tutorial.length + 1}`
-                        : `Show me how to do ${look.name} ✨`}
+                        : `Show me how to do ${look.name}`}
               </Text>
-            </Pressable>
+            </PressableScale>
             {tutorialDone && !busy && (
-              <Pressable onPress={restartSteps} style={{ alignSelf: 'center', padding: 8 }}>
+              <Pressable onPress={restartSteps} style={[styles.linkBtn, styles.linkRow]} hitSlop={6}>
+                <Icon name={ICON.refresh} size={14} color={colors.rose} />
                 <Text style={styles.link}>Redo steps</Text>
               </Pressable>
             )}
@@ -417,11 +480,13 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
               <>
                 <Text style={styles.section}>How to do it</Text>
                 <View style={styles.stepCard}>
-                  <View style={styles.stepHead}>
+                  <View style={[styles.stepHead, { marginBottom: 10 }]}>
                     <Text style={styles.stepNum}>Start</Text>
                     <Text style={styles.stepTitle}>Clean, bare face</Text>
                   </View>
-                  <Image source={{ uri: selfie.uri }} style={styles.stepPhoto} resizeMode="cover" />
+                  <View style={styles.stepPhotoWrap}>
+                    <Image source={{ uri: selfie.uri }} style={styles.stepPhoto} resizeMode="cover" />
+                  </View>
                 </View>
                 {look.steps.map((s, i) => {
                   const url = tutorial[i];
@@ -431,21 +496,28 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
                       <View style={styles.stepHead}>
                         <Text style={styles.stepNum}>Step {i + 1}</Text>
                         <Text style={styles.stepTitle}>{s.title}</Text>
+                        {url && <Icon name={ICON.checkCircle} size={18} color={colors.good} />}
                       </View>
                       <Text style={styles.stepTip}>{s.tip}</Text>
                       <View style={styles.stepPhotoWrap}>
                         {url ? (
-                          <Image source={{ uri: url }} style={styles.stepPhoto} resizeMode="cover" />
+                          <FadeIn distance={0}>
+                            <Image source={{ uri: url }} style={styles.stepPhoto} resizeMode="cover" />
+                          </FadeIn>
+                        ) : working ? (
+                          <>
+                            {/* The face so far, under the overlay, so the step looks like it's being worked on. */}
+                            <Image
+                              source={{ uri: (i === 0 ? selfie.uri : tutorial[i - 1]) ?? selfie.uri }}
+                              style={styles.stepPhoto}
+                              resizeMode="cover"
+                            />
+                            <GeneratingOverlay compact />
+                          </>
                         ) : (
                           <View style={styles.stepPending}>
-                            {working ? (
-                              <>
-                                <ActivityIndicator color={colors.rose} />
-                                <Text style={styles.stepPendingText}>Applying… about 30–60 s</Text>
-                              </>
-                            ) : (
-                              <Text style={styles.stepPendingText}>{busy ? 'Up next' : 'Not generated yet'}</Text>
-                            )}
+                            <Icon name={busy ? ICON.wait : ICON.sparkles} size={22} color={colors.tertiary} />
+                            <Text style={styles.stepPendingText}>{busy ? 'Up next' : 'Not generated yet'}</Text>
                           </View>
                         )}
                       </View>
@@ -458,28 +530,38 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
         )}
 
         {mode === 'preview' && (
-        <Pressable
-          style={[styles.primaryBtn, { marginTop: 16 }, (!selfie || busy) && { opacity: 0.4 }]}
-          disabled={!selfie || busy}
-          onPress={() => withAiConsent(generate)}
-        >
-          <Text style={styles.primaryText}>
-            {!selfie ? 'Add a photo first' : latest ? `Regenerate ${look.name}` : `Try ${look.name} ✨`}
-          </Text>
-        </Pressable>
+          <PressableScale
+            style={[styles.primaryBtn, styles.cta, (!selfie || busy) && styles.dim]}
+            disabled={!selfie || busy}
+            onPress={() => withAiConsent(generate)}
+            accessibilityRole="button"
+          >
+            {selfie && <Icon name={busy ? ICON.wait : latest ? ICON.refresh : ICON.sparkles} color="#fff" />}
+            <Text style={styles.primaryText} numberOfLines={1}>
+              {!selfie
+                ? 'Add a photo first'
+                : busy
+                  ? `Applying ${look.name}…`
+                  : latest
+                    ? `Regenerate ${look.name}`
+                    : `Try ${look.name}`}
+            </Text>
+          </PressableScale>
         )}
 
         {mode === 'preview' && latest && (
           <>
-            <Pressable
-              style={[styles.secondaryBtn, { marginTop: 10 }, saved.includes(latest.look.id) && { opacity: 0.5 }]}
-              disabled={saved.includes(latest.look.id)}
+            <PressableScale
+              style={[styles.secondaryBtn, { marginTop: 10 }, saved.includes(latest.look.id) && { opacity: 0.6 }]}
+              disabled={saved.includes(latest.look.id) || busy}
               onPress={() => save(latest)}
+              accessibilityRole="button"
             >
+              {saved.includes(latest.look.id) && <Icon name={ICON.checkCircle} color={colors.good} />}
               <Text style={styles.secondaryText}>
-                {saved.includes(latest.look.id) ? '✓ Saved to journal' : 'Save to progress journal'}
+                {saved.includes(latest.look.id) ? 'Saved to journal' : 'Save to progress journal'}
               </Text>
-            </Pressable>
+            </PressableScale>
 
             <Text style={styles.section}>Get this look with your kit</Text>
             {latest.look.categories.map((c) => {
@@ -522,7 +604,7 @@ function masonryColumns(looks: typeof LOOKS) {
   return cols;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   header: {
     flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 20, paddingVertical: 12,
     borderBottomWidth: 1, borderBottomColor: colors.line,
@@ -530,18 +612,18 @@ const styles = StyleSheet.create({
   headerTitle: { flex: 1, textAlign: 'center', fontWeight: '600', color: colors.ink, fontSize: 15 },
   link: { color: colors.rose, fontSize: 16, fontWeight: '600' },
   body: { padding: 20, paddingBottom: 40 },
-  empty: { backgroundColor: colors.roseSoft, borderRadius: radius, padding: 20, alignItems: 'center' },
-  bigEmoji: { fontSize: 48, marginBottom: 6 },
+  empty: { backgroundColor: colors.roseSoft, borderRadius: radius + 4, padding: 24, alignItems: 'center' },
+  emptyIcon: {
+    width: 64, height: 64, borderRadius: 32, backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center',
+    marginBottom: 12,
+  },
   title: { fontSize: 22, fontWeight: '800', color: colors.ink, marginBottom: 6, textAlign: 'center' },
   paragraph: { fontSize: 15, lineHeight: 22, color: colors.ink, textAlign: 'center', marginBottom: 16 },
-  row: { flexDirection: 'row', gap: 10, alignSelf: 'stretch' },
+  row: { flexDirection: 'row', gap: 10, alignSelf: 'stretch', justifyContent: 'center' },
   photoWrap: { borderRadius: radius, overflow: 'hidden', backgroundColor: colors.line, aspectRatio: 3 / 4 },
   photo: { width: '100%', height: '100%' },
-  overlay: {
-    position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(43,30,36,0.55)', alignItems: 'center',
-    justifyContent: 'center', gap: 12,
-  },
-  overlayText: { color: '#fff', fontWeight: '600', textAlign: 'center', lineHeight: 21 },
+  linkBtn: { alignSelf: 'center', paddingVertical: 10, paddingHorizontal: 12 },
+  linkRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   toggle: {
     position: 'absolute', bottom: 12, alignSelf: 'center', flexDirection: 'row',
     backgroundColor: 'rgba(255,255,255,0.9)', borderRadius: 999, padding: 4,
@@ -567,12 +649,10 @@ const styles = StyleSheet.create({
     position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11,
     backgroundColor: colors.good, alignItems: 'center', justifyContent: 'center',
   },
-  lookDoneText: { color: '#fff', fontWeight: '800', fontSize: 12 },
   customCard: {
     backgroundColor: colors.roseSoft, alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed',
     borderColor: colors.rose, borderWidth: 2,
   },
-  customPlus: { fontSize: 30, color: colors.rose, fontWeight: '300' },
   customLabel: { color: colors.rose, fontWeight: '800', fontSize: 13, textAlign: 'center', marginTop: 4 },
   customInput: {
     marginTop: 10, minHeight: 64, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,
@@ -584,21 +664,25 @@ const styles = StyleSheet.create({
     alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderStyle: 'dashed', borderColor: colors.rose,
     backgroundColor: colors.roseSoft,
   },
-  refAddText: { color: colors.rose, fontWeight: '700', fontSize: 11, marginTop: -2 },
+  refAddText: { color: colors.rose, fontWeight: '700', fontSize: 11, marginTop: 2 },
   refRemove: {
     position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.ink,
     alignItems: 'center', justifyContent: 'center',
   },
-  refRemoveText: { color: '#fff', fontWeight: '800', fontSize: 14, lineHeight: 16 },
   refHint: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 8 },
   lookDesc: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 10 },
   error: { backgroundColor: colors.badSoft, borderRadius: 12, padding: 12, marginTop: 14 },
   errorText: { color: colors.bad, fontSize: 14, lineHeight: 20 },
-  primaryBtn: { backgroundColor: colors.rose, borderRadius: 12, padding: 16, alignItems: 'center' },
-  primaryText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+  primaryBtn: {
+    flexDirection: 'row', gap: 8, backgroundColor: colors.rose, borderRadius: 14, paddingVertical: 16,
+    paddingHorizontal: 18, alignItems: 'center', justifyContent: 'center',
+  },
+  cta: { marginTop: 20 },
+  dim: { opacity: 0.45 },
+  primaryText: { color: '#fff', fontWeight: '700', fontSize: 16, flexShrink: 1 },
   secondaryBtn: {
-    borderRadius: 12, padding: 16, alignItems: 'center', borderWidth: 1, borderColor: colors.line,
-    backgroundColor: colors.card,
+    flexDirection: 'row', gap: 8, borderRadius: 14, paddingVertical: 16, paddingHorizontal: 18, alignItems: 'center',
+    justifyContent: 'center', borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,
   },
   secondaryText: { color: colors.ink, fontWeight: '600', fontSize: 16 },
   kitRow: {
@@ -617,16 +701,16 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card, borderRadius: radius, padding: 14, marginBottom: 12,
     borderWidth: 1, borderColor: colors.line,
   },
-  stepHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 6 },
+  stepHead: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 6 },
   stepNum: { color: colors.rose, fontWeight: '800', fontSize: 13, textTransform: 'uppercase' },
   stepTitle: { color: colors.ink, fontWeight: '700', fontSize: 17, flex: 1 },
   stepTip: { color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 10 },
   stepPhotoWrap: { borderRadius: 12, overflow: 'hidden', backgroundColor: colors.line, aspectRatio: 3 / 4 },
-  stepPhoto: { width: '100%', aspectRatio: 3 / 4, borderRadius: 12 },
-  stepPending: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  stepPhoto: { width: '100%', aspectRatio: 3 / 4 },
+  stepPending: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8, backgroundColor: colors.fill },
   stepPendingText: { color: colors.muted, fontWeight: '600' },
   disclaimer: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 20 },
-});
+}));
 
 /** The onboarding photo is saved as a file, so read its bytes when it's first sent. */
 async function selfieBase64(p: PickedPhoto): Promise<string> {

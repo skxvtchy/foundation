@@ -1,10 +1,11 @@
 import { SymbolView } from 'expo-symbols';
 import { ReactNode } from 'react';
-import { Alert, Linking, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Coverage, Concern, Profile, Skill, SkinType, Tier, TIER_LABEL } from '../data/products';
 import { Undertone } from '../data/undertone';
+import { openLegal } from '../legal';
 import { useSocial } from '../SocialContext';
-import { colors } from '../theme';
+import { AppearancePreference, createStyles, useTheme } from '../theme';
 import { CONCERN_LABEL, SKIN_LABEL } from './ProductsScreen';
 
 type Props = {
@@ -16,16 +17,16 @@ type Props = {
   onSignOut: () => void;
   onDeleteAccount?: () => void;
   onDeactivateAccount?: () => void;
-  termsUrl: string;
-  privacyUrl?: string;
 };
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** Edit your account and skin details in place, without going back through onboarding. */
 export function SettingsScreen({
-  profile, onChange, onClose, onFindUndertone, onManageSubscription, onSignOut, onDeleteAccount, onDeactivateAccount, termsUrl, privacyUrl,
+  profile, onChange, onClose, onFindUndertone, onManageSubscription, onSignOut, onDeleteAccount, onDeactivateAccount,
 }: Props) {
+  const { colors, preference, setPreference } = useTheme();
+  const styles = useStyles();
   const { me, setPublic } = useSocial();
   const set = <K extends keyof Profile>(key: K, value: Profile[K]) => onChange({ ...profile, [key]: value });
   const toggleConcern = (c: Concern) =>
@@ -64,6 +65,16 @@ export function SettingsScreen({
               />
             </Row>
           )}
+        </Group>
+
+        <Group title="Appearance" footer="System follows your phone’s light or dark setting.">
+          <Choice<AppearancePreference>
+            label="Theme"
+            options={['system', 'light', 'dark']}
+            value={preference}
+            text={(v) => ({ system: 'System', light: 'Light', dark: 'Dark' })[v]}
+            onPick={setPreference}
+          />
         </Group>
 
         <Group title="Your skin" footer="Your Kit picks and try-on shades update as soon as you change these.">
@@ -130,8 +141,8 @@ export function SettingsScreen({
 
         <Group title="About">
           {onManageSubscription && <Row icon="creditcard.fill" label="Manage subscription" onPress={onManageSubscription} />}
-          <Row icon="doc.text.fill" label="Terms of Use" onPress={() => Linking.openURL(termsUrl)} />
-          {privacyUrl ? <Row icon="hand.raised.fill" label="Privacy Policy" onPress={() => Linking.openURL(privacyUrl)} /> : null}
+          <Row icon="doc.text.fill" label="Terms of Use" onPress={() => openLegal('terms')} />
+          <Row icon="hand.raised.fill" label="Privacy Policy" onPress={() => openLegal('privacy')} />
         </Group>
 
         <View style={styles.group}>
@@ -155,6 +166,7 @@ export function SettingsScreen({
 }
 
 function Group({ title, footer, children }: { title: string; footer?: string; children: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.groupWrap}>
       <Text style={styles.groupTitle}>{title.toUpperCase()}</Text>
@@ -167,6 +179,8 @@ function Group({ title, footer, children }: { title: string; footer?: string; ch
 function Row({
   icon, label, sub, value, onPress, children,
 }: { icon: string; label: string; sub?: string; value?: string; onPress?: () => void; children?: ReactNode }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <Pressable disabled={!onPress} onPress={onPress} style={({ pressed }) => [styles.row, pressed && onPress && styles.pressed]}>
       <View style={styles.rowIcon}>
@@ -186,6 +200,7 @@ function Row({
 function Choice<T extends string | number>({
   label, options, value, text, onPick, extra,
 }: { label: string; options: T[]; value: T; text: (v: T) => string; onPick: (v: T) => void; extra?: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.choice}>
       <Text style={styles.choiceLabel}>{label}</Text>
@@ -205,6 +220,7 @@ function Choice<T extends string | number>({
 }
 
 function LinkBtn({ label, onPress }: { label: string; onPress: () => void }) {
+  const styles = useStyles();
   return (
     <Pressable onPress={onPress} hitSlop={6} style={{ marginTop: 8 }} accessibilityRole="link">
       <Text style={styles.link}>{label}</Text>
@@ -212,7 +228,7 @@ function LinkBtn({ label, onPress }: { label: string; onPress: () => void }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
   side: { width: 60 },
   title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.ink },
@@ -226,14 +242,14 @@ const styles = StyleSheet.create({
     flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11, minHeight: 48,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator,
   },
-  pressed: { backgroundColor: '#F3EDEF' },
+  pressed: { backgroundColor: colors.fill },
   rowIcon: { width: 28, height: 28, borderRadius: 7, backgroundColor: colors.rose, alignItems: 'center', justifyContent: 'center' },
   rowLabel: { fontSize: 16, color: colors.ink },
   rowSub: { fontSize: 12, color: colors.muted, marginTop: 1 },
   rowValue: { fontSize: 15, color: colors.muted, maxWidth: '55%' },
   choice: { paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator },
   choiceLabel: { fontSize: 13, color: colors.muted, fontWeight: '600', marginBottom: 8 },
-  segment: { flexDirection: 'row', backgroundColor: '#F3EDEF', borderRadius: 10, padding: 3 },
+  segment: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 10, padding: 3 },
   seg: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
   segOn: { backgroundColor: colors.card, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
   segText: { fontSize: 13, color: colors.muted, fontWeight: '600' },
@@ -249,4 +265,4 @@ const styles = StyleSheet.create({
   delete: { alignSelf: 'center', marginTop: 18, padding: 6 },
   deleteText: { color: colors.muted, fontSize: 14, textDecorationLine: 'underline' },
   deactivateText: { color: colors.muted, fontSize: 15, fontWeight: '600', textAlign: 'center' },
-});
+}));

@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Linking, Pressable, Text, View } from 'react-native';
 import { ReminderPermission, getReminderPermission, remindersSupported, requestReminderPermission } from '../reminders';
-import { colors, radius } from '../theme';
+import { radius, createStyles } from '../theme';
 
 type Props = { on: boolean; onChange: (on: boolean) => void };
 
 /** Turns expiry push reminders on or off, asking for notification permission when needed. */
 export function ReminderToggle({ on, onChange }: Props) {
+  const styles = useStyles();
   const [permission, setPermission] = useState<ReminderPermission | null>(null);
 
   useEffect(() => {
@@ -52,7 +53,7 @@ export function ReminderToggle({ on, onChange }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   card: { backgroundColor: colors.roseSoft, borderRadius: radius, padding: 14, marginBottom: 16 },
   title: { color: colors.ink, fontSize: 15, fontWeight: '800' },
   sub: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 4 },
@@ -61,4 +62,4 @@ const styles = StyleSheet.create({
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 16 },
   rowText: { flex: 1, color: colors.muted, fontSize: 13, lineHeight: 18 },
   link: { color: colors.rose, fontWeight: '700', fontSize: 13 },
-});
+}));

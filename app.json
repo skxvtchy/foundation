@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": false,
       "usesAppleSignIn": true,
@@ -16,7 +16,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#E6F4FE",
+        "backgroundColor": "#D9507A",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -65,6 +65,12 @@
       ],
       "expo-status-bar"
     ],
-    "scheme": "foundation"
+    "scheme": "foundation",
+    "extra": {
+      "eas": {
+        "projectId": "0558d98c-d167-4a09-b21e-2c9f7e0c3d5c"
+      }
+    },
+    "owner": "skxvtchy"
   }
 }

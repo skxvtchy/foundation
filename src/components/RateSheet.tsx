@@ -3,7 +3,7 @@ import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
 import { BUCKETS, groups } from '../ranking';
-import { colors } from '../theme';
+import { createStyles } from '../theme';
 import { Rating } from '../useAppData';
 import { ProductThumb } from './ProductThumb';
 
@@ -21,6 +21,7 @@ type Props = {
 
 /** Beli-style rating: "How was it?", then "Which do you prefer?" until the product finds its place. */
 export function RateSheet(props: Props) {
+  const styles = useStyles();
   const { productId, onClose } = props;
   return (
     <Modal visible={!!productId} transparent animationType="slide" onRequestClose={onClose}>
@@ -32,6 +33,7 @@ export function RateSheet(props: Props) {
 }
 
 function Sheet({ productId, ratings, ranking, customProducts, onDone, onRemove, onClose }: Props & { productId: string }) {
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const product = findProduct(productId, customProducts);
   const [bucket, setBucket] = useState<Rating | null>(null);
@@ -114,6 +116,7 @@ function Sheet({ productId, ratings, ranking, customProducts, onDone, onRemove, 
 }
 
 function Choice({ product, onPress }: { product: { name: string; brand: string; category: Parameters<typeof ProductThumb>[0]['category'] }; onPress: () => void }) {
+  const styles = useStyles();
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [styles.choice, pressed && styles.choicePressed]} accessibilityRole="button" accessibilityLabel={`${product.brand} ${product.name}`}>
       <ProductThumb category={product.category} size={64} />
@@ -129,7 +132,7 @@ function omit(r: Record<string, Rating>, id: string) {
   return copy;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.35)' },
   sheet: {
     position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg,
@@ -159,4 +162,4 @@ const styles = StyleSheet.create({
   footerText: { color: colors.muted, fontWeight: '700', fontSize: 14 },
   cancel: { alignSelf: 'center', marginTop: 18, padding: 8 },
   cancelText: { color: colors.muted, fontSize: 15, fontWeight: '600' },
-});
+}));

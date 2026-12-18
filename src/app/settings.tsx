@@ -4,13 +4,14 @@ import { Alert } from 'react-native';
 import { useApp } from '../AppDataContext';
 import { useAuth } from '../AuthContext';
 import { Screen } from '../components/Screen';
-import { iapAvailable, PRIVACY_URL, TERMS_URL } from '../iap';
+import { iapAvailable } from '../iap';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { useSocial } from '../SocialContext';
 import { SettingsScreen } from '../screens/SettingsScreen';
-import { colors } from '../theme';
+import { useTheme } from '../theme';
 
 export default function SettingsRoute() {
+  const { colors } = useTheme();
   const { profile, setProfile } = useApp();
   const { signOut, deleteAccount } = useAuth();
   const social = useSocial();
@@ -71,8 +72,6 @@ export default function SettingsRoute() {
         onSignOut={confirmSignOut}
         onDeleteAccount={isSupabaseConfigured ? confirmDelete : undefined}
         onDeactivateAccount={social.me ? confirmDeactivate : undefined}
-        termsUrl={TERMS_URL}
-        privacyUrl={PRIVACY_URL}
       />
     </Screen>
   );

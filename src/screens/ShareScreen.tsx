@@ -1,20 +1,24 @@
+import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FadeIn } from '../components/Motion';
 import { ProductThumb } from '../components/ProductThumb';
 import { CustomProduct, findProduct } from '../data/products';
 import { PostKind, useSocial } from '../SocialContext';
-import { colors, radius } from '../theme';
+import { radius, createStyles, useTheme } from '../theme';
 import { JournalEntry } from '../useAppData';
 
 type Props = { entry: JournalEntry; customProducts: CustomProduct[]; onDone: () => void };
 
-const KINDS: { id: PostKind; label: string }[] = [
-  { id: 'skincare', label: '🧴 Skincare' },
-  { id: 'makeup', label: '💄 Makeup' },
+const KINDS: { id: PostKind; label: string; icon: SymbolViewProps['name'] }[] = [
+  { id: 'skincare', label: 'Skincare', icon: { ios: 'drop.fill', android: 'water_drop', web: 'water_drop' } },
+  { id: 'makeup', label: 'Makeup', icon: { ios: 'paintbrush.pointed.fill', android: 'brush', web: 'brush' } },
 ];
 
 /** Shown after you log a day: share it to the feed as a skincare routine or makeup look. */
 export function ShareScreen({ entry, customProducts, onDone }: Props) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { me, createPost } = useSocial();
   const [kind, setKind] = useState<PostKind>(entry.lookId ? 'makeup' : 'skincare');
   const [caption, setCaption] = useState(entry.note);
@@ -46,9 +50,12 @@ export function ShareScreen({ entry, customProducts, onDone }: Props) {
       </View>
 
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        <Text style={styles.saved}>✓ Saved to your Skincare History</Text>
+        <FadeIn style={styles.saved}>
+          <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} size={16} tintColor={colors.good} fallback={null} />
+          <Text style={styles.savedText}>Saved to your Skincare History</Text>
+        </FadeIn>
 
-        <View style={styles.media}>
+        <FadeIn delay={60} style={styles.media}>
           {entry.photoUri ? (
             <Image source={{ uri: entry.photoUri }} style={styles.photo} />
           ) : (
@@ -67,15 +74,19 @@ export function ShareScreen({ entry, customProducts, onDone }: Props) {
             ))}
             {products.length === 0 && <Text style={styles.muted}>No products logged.</Text>}
           </View>
-        </View>
+        </FadeIn>
 
         <Text style={styles.label}>What is it?</Text>
         <View style={styles.row}>
-          {KINDS.map((k) => (
-            <Pressable key={k.id} onPress={() => setKind(k.id)} style={[styles.pill, kind === k.id && styles.pillOn]} accessibilityRole="button" accessibilityState={{ selected: kind === k.id }}>
-              <Text style={[styles.pillText, kind === k.id && styles.pillTextOn]}>{k.label}</Text>
-            </Pressable>
-          ))}
+          {KINDS.map((k) => {
+            const on = kind === k.id;
+            return (
+              <Pressable key={k.id} onPress={() => setKind(k.id)} style={[styles.pill, on && styles.pillOn]} accessibilityRole="button" accessibilityState={{ selected: on }}>
+                <SymbolView name={k.icon} size={15} tintColor={on ? '#fff' : colors.rose} fallback={null} />
+                <Text style={[styles.pillText, on && styles.pillTextOn]}>{k.label}</Text>
+              </Pressable>
+            );
+          })}
         </View>
 
         <Text style={styles.label}>Caption</Text>
@@ -95,16 +106,20 @@ export function ShareScreen({ entry, customProducts, onDone }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
   side: { width: 80 },
   title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.ink },
   skip: { fontSize: 16, color: colors.muted },
   post: { fontSize: 17, color: colors.rose, fontWeight: '800', textAlign: 'right' },
-  body: { padding: 20, paddingBottom: 48 },
-  saved: { color: colors.good, fontWeight: '700', fontSize: 14, marginBottom: 16 },
+  body: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 48 },
+  saved: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, alignSelf: 'flex-start', backgroundColor: colors.goodSoft,
+    borderRadius: 999, paddingHorizontal: 12, paddingVertical: 7, marginBottom: 18,
+  },
+  savedText: { color: colors.good, fontWeight: '700', fontSize: 14 },
   media: { flexDirection: 'row', gap: 14 },
-  photo: { width: 120, height: 150, borderRadius: 12, backgroundColor: colors.line },
+  photo: { width: 120, height: 150, borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.line },
   noPhoto: { alignItems: 'center', justifyContent: 'center' },
   noPhotoText: { color: colors.muted, fontSize: 13 },
   productRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
@@ -112,8 +127,8 @@ const styles = StyleSheet.create({
   muted: { color: colors.muted, fontSize: 13 },
   label: { fontSize: 13, color: colors.muted, fontWeight: '700', marginTop: 22, marginBottom: 8 },
   row: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pill: { paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
-  pillOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  pill: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
+  pillOn: { backgroundColor: colors.inverse, borderColor: colors.inverse },
   pillText: { fontSize: 15, fontWeight: '700', color: colors.ink },
   pillTextOn: { color: '#fff' },
   input: {
@@ -121,4 +136,4 @@ const styles = StyleSheet.create({
     padding: 14, fontSize: 15, color: colors.ink, textAlignVertical: 'top',
   },
   note: { fontSize: 13, color: colors.muted, marginTop: 16, lineHeight: 18 },
-});
+}));

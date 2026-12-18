@@ -1,12 +1,14 @@
+import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { FadeIn } from '../components/Motion';
 import { ReminderToggle } from '../components/ReminderToggle';
 import { CATEGORY_LABEL, Category, CustomProduct, KIT_SECTIONS, Profile, findProduct } from '../data/products';
 import { addMonths, formatDate, fromKey, today } from '../dates';
 import { ExpiryInfo, ExpiryStatus, SHELF_LIFE_MONTHS, expiryInfo, expiryLabel } from '../expiry';
 import { bucketOf, scores } from '../ranking';
 import { recommend } from '../recommend';
-import { colors, radius } from '../theme';
+import { radius, createStyles, Palette, useTheme } from '../theme';
 import { JournalEntry, Rating, productUsage } from '../useAppData';
 
 type Props = {
@@ -34,16 +36,18 @@ const OPENED_CHOICES: { label: string; months: number }[] = [
   { label: '1 yr ago', months: 12 },
 ];
 
-const STATUS_STYLE: Record<ExpiryStatus, { bg: string; fg: string }> = {
+const statusStyle = (colors: Palette): Record<ExpiryStatus, { bg: string; fg: string }> => ({
   fresh: { bg: colors.goodSoft, fg: colors.good },
-  soon: { bg: colors.peach, fg: '#B4572A' },
+  soon: { bg: colors.peach, fg: colors.warn },
   expired: { bg: colors.badSoft, fg: colors.bad },
-};
+});
 
 const monthDay = (key: string) =>
   fromKey(key).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
 export function MyProductsScreen({ profile, entries, ratings, ranking, customProducts, onRate, opened, onSetOpened, remindersOn, onSetReminders, premium, onUnlock }: Props) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [editing, setEditing] = useState<string | null>(null);
   const usage = productUsage(entries);
   const score = scores(ranking, ratings);
@@ -76,23 +80,26 @@ export function MyProductsScreen({ profile, entries, ratings, ranking, customPro
         {premium && Object.keys(opened).length > 0 && <ReminderToggle on={remindersOn} onChange={onSetReminders} />}
 
         {premium && attention.length > 0 && (
-          <View style={styles.alert}>
-            <Text style={styles.alertTitle}>
-              {attention.some((t) => t.exp!.status === 'expired') ? 'Time to toss' : 'Running out of time'}
-            </Text>
+          <FadeIn style={styles.alert}>
+            <View style={styles.alertHead}>
+              <SymbolView name={{ ios: 'exclamationmark.triangle.fill', android: 'warning', web: 'warning' }} size={16} tintColor={colors.bad} fallback={null} />
+              <Text style={styles.alertTitle}>
+                {attention.some((t) => t.exp!.status === 'expired') ? 'Time to toss' : 'Running out of time'}
+              </Text>
+            </View>
             {attention.map(({ id, p, exp }) => (
               <View key={id} style={styles.alertRow}>
                 <Text style={styles.alertName} numberOfLines={1}>
                   {p!.brand ? `${p!.brand} ` : ''}
                   {p!.name}
                 </Text>
-                <Text style={[styles.alertWhen, { color: STATUS_STYLE[exp!.status].fg }]}>{expiryLabel(exp!)}</Text>
+                <Text style={[styles.alertWhen, { color: statusStyle(colors)[exp!.status].fg }]}>{expiryLabel(exp!)}</Text>
               </View>
             ))}
             <Text style={styles.alertHint}>
               Old products can harbor bacteria and irritate skin and eyes. Tap “New one” on a product once you replace it.
             </Text>
-          </View>
+          </FadeIn>
         )}
 
         {tried.length === 0 && (
@@ -103,8 +110,8 @@ export function MyProductsScreen({ profile, entries, ratings, ranking, customPro
           </View>
         )}
 
-        {tried.map(({ id, p, u, exp }) => (
-          <View key={id} style={styles.card}>
+        {tried.map(({ id, p, u, exp }, i) => (
+          <FadeIn key={id} delay={i < 10 ? Math.min(i * 50, 400) : 0} duration={i < 10 ? 420 : 0} style={styles.card}>
             <Text style={styles.cat}>{CATEGORY_LABEL[p!.category].toUpperCase()}</Text>
             <Text style={styles.name}>
               {p!.brand ? `${p!.brand} ` : ''}
@@ -132,7 +139,8 @@ export function MyProductsScreen({ profile, entries, ratings, ranking, customPro
             />
             ) : (
               <Pressable onPress={onUnlock} style={styles.locked} accessibilityRole="button">
-                <Text style={styles.lockedText}>🔒 Track when it expires · Premium</Text>
+                <SymbolView name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }} size={13} tintColor={colors.rose} fallback={null} />
+                <Text style={styles.lockedText}>Track when it expires · Premium</Text>
               </Pressable>
             )}
             <Pressable
@@ -145,7 +153,7 @@ export function MyProductsScreen({ profile, entries, ratings, ranking, customPro
                 {ratings[id] ? `${score[id]?.toFixed(1)} · ${bucketOf(ratings[id]).label}` : 'Rate it'}
               </Text>
             </Pressable>
-          </View>
+          </FadeIn>
         ))}
 
         {notTried.length > 0 && (
@@ -181,13 +189,15 @@ function ExpiryRow({
   onEdit: () => void;
   onStop: () => void;
 }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const life = SHELF_LIFE_MONTHS[category];
   return (
     <View style={styles.expiry}>
       {exp && (
         <View style={styles.expiryHead}>
-          <View style={[styles.pill, { backgroundColor: STATUS_STYLE[exp.status].bg }]}>
-            <Text style={[styles.pillText, { color: STATUS_STYLE[exp.status].fg }]}>{expiryLabel(exp)}</Text>
+          <View style={[styles.pill, { backgroundColor: statusStyle(colors)[exp.status].bg }]}>
+            <Text style={[styles.pillText, { color: statusStyle(colors)[exp.status].fg }]}>{expiryLabel(exp)}</Text>
           </View>
           <Pressable onPress={onEdit} hitSlop={8} style={{ flex: 1 }} accessibilityRole="button">
             <Text style={styles.expiryMeta}>
@@ -229,8 +239,11 @@ function ExpiryRow({
   );
 }
 
-const styles = StyleSheet.create({
-  locked: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.line },
+const useStyles = createStyles((colors) => ({
+  locked: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12, paddingTop: 12,
+    borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator,
+  },
   lockedText: { color: colors.rose, fontSize: 13, fontWeight: '700' },
   rateRow: {
     marginTop: 12, alignSelf: 'flex-start', borderWidth: 1.5, borderColor: colors.rose, borderRadius: 999,
@@ -244,12 +257,12 @@ const styles = StyleSheet.create({
   link: { color: colors.rose, fontSize: 16, fontWeight: '600' },
   body: { padding: 20, paddingTop: 4, paddingBottom: 40 },
   kicker: { color: colors.rose, fontWeight: '700', letterSpacing: 1.5, fontSize: 12, marginBottom: 6 },
-  title: { fontSize: 22, fontWeight: '800', color: colors.ink },
+  title: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.3 },
   sub: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 6, marginBottom: 16 },
   empty: { backgroundColor: colors.roseSoft, borderRadius: radius, padding: 16 },
   emptyText: { color: colors.ink, lineHeight: 21 },
   card: {
-    backgroundColor: colors.card, borderRadius: radius, padding: 14, marginBottom: 10, borderWidth: 1,
+    backgroundColor: colors.card, borderRadius: radius, borderCurve: 'continuous', padding: 16, marginBottom: 12, borderWidth: 1,
     borderColor: colors.line,
   },
   cat: { color: colors.rose, fontSize: 11, fontWeight: '700', letterSpacing: 1.5 },
@@ -259,13 +272,14 @@ const styles = StyleSheet.create({
   rateBtn: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.bg, borderWidth: 1, borderColor: colors.line },
   rateOn: { backgroundColor: colors.rose, borderColor: colors.rose },
   rateText: { fontSize: 13, fontWeight: '600', color: colors.ink },
-  alert: { backgroundColor: colors.badSoft, borderRadius: radius, padding: 14, marginBottom: 16 },
-  alertTitle: { color: colors.bad, fontSize: 16, fontWeight: '800', marginBottom: 8 },
+  alert: { backgroundColor: colors.badSoft, borderRadius: radius, borderCurve: 'continuous', padding: 16, marginBottom: 16 },
+  alertHead: { flexDirection: 'row', alignItems: 'center', gap: 6, marginBottom: 8 },
+  alertTitle: { color: colors.bad, fontSize: 16, fontWeight: '800' },
   alertRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 10, paddingVertical: 4 },
   alertName: { flex: 1, color: colors.ink, fontSize: 14, fontWeight: '600' },
   alertWhen: { fontSize: 13, fontWeight: '700' },
   alertHint: { color: colors.muted, fontSize: 12, lineHeight: 17, marginTop: 8 },
-  expiry: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.line },
+  expiry: { marginTop: 12, paddingTop: 12, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator },
   expiryHead: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   pill: { borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4 },
   pillText: { fontSize: 12, fontWeight: '700' },
@@ -284,6 +298,6 @@ const styles = StyleSheet.create({
   },
   todoCat: { color: colors.rose, fontSize: 12, fontWeight: '700' },
   todoName: { color: colors.ink, fontSize: 15, marginTop: 2 },
-  triedBtn: { backgroundColor: colors.goodSoft, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 },
+  triedBtn: { backgroundColor: colors.goodSoft, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999 },
   triedText: { color: colors.good, fontWeight: '700', fontSize: 13 },
-});
+}));

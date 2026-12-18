@@ -1,11 +1,13 @@
 import { SymbolView } from 'expo-symbols';
-import { Alert, Pressable, StyleSheet, Text } from 'react-native';
+import { Alert, Pressable, Text } from 'react-native';
 import { reportFlow } from '../reportFlow';
-import { colors } from '../theme';
+import { createStyles, useTheme } from '../theme';
 import { PostMenuProps } from './PostMenu.types';
 
 /** Android and web: the same options in a system alert. iOS uses the native menu (PostMenu.ios.tsx). */
 export function PostMenu({ username, saved, onView, onTry, onToggleSave, onReport, onBlock }: PostMenuProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const open = () =>
     Alert.alert(`@${username}`, undefined, [
       { text: 'View profile', onPress: onView },
@@ -22,7 +24,7 @@ export function PostMenu({ username, saved, onView, onTry, onToggleSave, onRepor
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   btn: { padding: 6 },
   dots: { fontSize: 15, fontWeight: '900', color: colors.muted, letterSpacing: 1.5 },
-});
+}));

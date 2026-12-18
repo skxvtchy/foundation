@@ -1,13 +1,17 @@
 import { router } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
-import { useEffect } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Platform } from 'react-native';
 import { useApp } from '../../AppDataContext';
+import { useAuth } from '../../AuthContext';
+import { fetchOnboardedProfile, saveOnboarding } from '../../onboardingSync';
 import { startRecord } from '../../recordFlow';
-import { colors } from '../../theme';
+import { useTheme } from '../../theme';
 
 export default function TabLayout() {
-  const { profile } = useApp();
+  const { colors } = useTheme();
+  const { profile, setProfile } = useApp();
+  const { session } = useAuth();
   // On iOS/Android the ➕ is drawn as a separate bubble on the right and acts as a button.
   const nativeBubble = Platform.OS !== 'web';
   // The web tab bar can't draw SF Symbols / Material icons, so it keeps its text labels.
@@ -15,11 +19,40 @@ export default function TabLayout() {
   // Send people who haven't finished onboarding there.
   // (A <Redirect> rendered here stopped navigating on web with expo-router 58.1, leaving a blank screen.)
   // The app is free; Glam (AI try-on) is what the subscription unlocks.
-  const gate = !profile?.email ? '/onboarding' : null;
+  // Before sending a signed-in account there, check the server: if it already onboarded (on another
+  // phone, or before reinstalling), restore its answers instead of asking again.
+  const email = session?.user.email;
+  const needsProfile = !profile?.email;
+  const [checked, setChecked] = useState<string | null>(null);
+  const checking = needsProfile && !!email && checked !== email;
+  useEffect(() => {
+    if (!needsProfile || !email || checked === email) return;
+    let live = true;
+    fetchOnboardedProfile(email)
+      .then((restored) => {
+        if (live && restored) setProfile(restored);
+      })
+      .catch(() => {}) // Offline: fall through to onboarding, which will save over it.
+      .finally(() => {
+        if (live) setChecked(email);
+      });
+    return () => {
+      live = false;
+    };
+  }, [needsProfile, email, checked, setProfile]);
+  // Accounts that onboarded before the server kept track: record it once per launch (also keeps
+  // answers edited in Settings in step).
+  const synced = useRef<string | null>(null);
+  useEffect(() => {
+    if (!profile?.email || !email || synced.current === email) return;
+    synced.current = email;
+    void saveOnboarding(profile);
+  }, [profile, email]);
+  const gate = needsProfile && !checking ? '/onboarding' : null;
   useEffect(() => {
     if (gate) router.replace(gate);
   }, [gate]);
-  if (gate) return null;
+  if (needsProfile) return null;
 
   // Icon-only tabs: hidden labels are still read out by VoiceOver / TalkBack.
   return (

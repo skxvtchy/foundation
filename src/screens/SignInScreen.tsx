@@ -1,18 +1,21 @@
 import * as AppleAuthentication from 'expo-apple-authentication';
-import { SymbolView } from 'expo-symbols';
+import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { ComponentRef, useEffect, useRef, useState } from 'react';
 import {
   AccessibilityInfo, ActivityIndicator, Alert, Animated, Easing, ImageSourcePropType, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
-  useWindowDimensions,
+  ViewStyle, useWindowDimensions,
 } from 'react-native';
+import { router } from 'expo-router';
 import { useApp } from '../AppDataContext';
+import { FadeIn, PressableScale, Pulse } from '../components/Motion';
 import { useAuth } from '../AuthContext';
 import { Profile } from '../data/products';
-import { colors, scriptFont } from '../theme';
+import { openLegal } from '../legal';
+import { scriptFont, createStyles, useTheme } from '../theme';
 
 /**
- * landing → "Create an account" → signup (Apple / Google / email) → email → code
- *         → "Sign in"           → email → code
+ * landing → "Get started" → onboarding, which ends with this screen in `signup` mode
+ *         → "Sign in"     → signin (Apple / Google / email) → email → code
  */
 type Mode = 'landing' | 'signup' | 'email' | 'code';
 
@@ -41,10 +44,17 @@ const DEV_PROFILE: Profile = {
 
 const isValidEmail = (e: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e.trim());
 
-export function SignInScreen() {
+type Props = {
+  /** Shown as the last onboarding step: starts at the account options, Back leaves to onboarding. */
+  embedded?: { onBack: () => void };
+};
+
+export function SignInScreen({ embedded }: Props = {}) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const auth = useAuth();
   const { setProfile } = useApp();
-  const [mode, setMode] = useState<Mode>('landing');
+  const [mode, setMode] = useState<Mode>(embedded ? 'signup' : 'landing');
   const [intent, setIntent] = useState<Intent>('signup');
   const [email, setEmail] = useState('');
   const [code, setCode] = useState('');
@@ -73,7 +83,8 @@ export function SignInScreen() {
 
   const back = () => {
     if (mode === 'code') go('email');
-    else if (mode === 'email' && intent === 'signup') go('signup');
+    else if (mode === 'email') go('signup');
+    else if (embedded) embedded.onBack();
     else go('landing');
   };
 
@@ -117,22 +128,21 @@ export function SignInScreen() {
           <HeroCard source={HERO[2]} w={photoW} h={photoH} x={shift} y={14} rotate={9} scale={0.86} delay={400} period={3600} />
           <HeroCard source={HERO[1]} w={photoW} h={photoH} x={0} y={0} rotate={0} scale={1} delay={0} period={2800} />
         </View>
-        <FadeIn delay={500} style={styles.landingTop}>
+        <FadeIn delay={500} distance={16} duration={600} style={styles.landingTop}>
           <Text style={styles.landingLogo}>Baddies</Text>
           <Text style={styles.landingTitle}>Makeup that{'\n'}actually suits you</Text>
           <Text style={styles.landingSub}>
             Shades matched to your skin, looks tried on your own face, and step-by-step guides.
           </Text>
         </FadeIn>
-        <View style={styles.landingBottom}>
-          <PrimaryButton label="Create an account" onPress={() => go('signup', 'signup')} />
-          <Pressable
-            style={({ pressed }) => [styles.secondaryBtn, pressed && styles.pressed]}
-            onPress={() => go('email', 'signin')}
-            accessibilityRole="button"
-          >
-            <Text style={styles.secondaryText}>Sign in</Text>
-          </Pressable>
+        <FadeIn delay={700} distance={16} duration={600} style={styles.landingBottom}>
+          <PrimaryButton label="Get started" onPress={() => router.push('/onboarding')} style={styles.noMargin} />
+          <View style={styles.switchRow}>
+            <Text style={styles.switchText}>Already have an account?</Text>
+            <Pressable hitSlop={8} onPress={() => go('signup', 'signin')} accessibilityRole="button">
+              <Text style={styles.link}>Sign in</Text>
+            </Pressable>
+          </View>
           {auth.skipForDev && (
             <View style={styles.devBox}>
               <Text style={styles.devLabel}>DEVELOPMENT ONLY</Text>
@@ -153,7 +163,7 @@ export function SignInScreen() {
               </View>
             </View>
           )}
-        </View>
+        </FadeIn>
       </View>
     );
   }
@@ -162,22 +172,28 @@ export function SignInScreen() {
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.header}>
         <Pressable style={styles.backBtn} onPress={back} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <SymbolView name="chevron.left" size={16} weight="semibold" tintColor={colors.ink} fallback={<Text style={styles.backText}>‹</Text>} />
+          <SymbolView name={BACK_ICON} size={16} weight="semibold" tintColor={colors.ink} fallback={<Text style={styles.backText}>‹</Text>} />
         </Pressable>
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        {/* Keyed on the mode so each screen fades in. */}
+        <FadeIn key={mode} style={styles.grow}>
         {mode === 'signup' && (
           <>
-            <Text style={styles.title}>Create your account</Text>
-            <Text style={styles.subtitle}>Save your kit, looks and progress, and pick up on any phone.</Text>
+            <Text style={styles.title}>{intent === 'signup' ? 'Save your plan' : 'Welcome back'}</Text>
+            <Text style={styles.subtitle}>
+              {intent === 'signup'
+                ? 'Create your account to keep your plan, looks and progress, and pick up on any phone.'
+                : 'Sign in to pick up where you left off.'}
+            </Text>
             <View style={styles.social}>
               {appleAvailable && (
-                <View>
+                <FadeIn delay={80}>
                   <AppleAuthentication.AppleAuthenticationButton
-                    buttonType={AppleAuthentication.AppleAuthenticationButtonType.SIGN_UP}
+                    buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
                     buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-                    cornerRadius={14}
+                    cornerRadius={RADIUS}
                     style={styles.appleBtn}
                     onPress={() => run('apple', auth.logInWithApple)}
                   />
@@ -186,40 +202,47 @@ export function SignInScreen() {
                       <ActivityIndicator color="#fff" />
                     </View>
                   )}
-                </View>
+                </FadeIn>
               )}
-              <Pressable
-                style={({ pressed }) => [styles.socialBtn, pressed && styles.pressed]}
+              <FadeIn delay={130}>
+              <PressableScale
+                scaleTo={0.98}
+                style={styles.socialBtn}
                 onPress={() => run('google', auth.logInWithGoogle)}
                 accessibilityRole="button"
-                accessibilityLabel="Sign up with Google"
+                accessibilityLabel="Continue with Google"
               >
                 {busy === 'google' ? (
                   <ActivityIndicator color={colors.ink} />
                 ) : (
                   <>
                     <Text style={styles.gMark}>G</Text>
-                    <Text style={styles.socialText}>Sign up with Google</Text>
+                    <Text style={styles.socialText}>Continue with Google</Text>
                   </>
                 )}
-              </Pressable>
-              <Pressable
-                style={({ pressed }) => [styles.socialBtn, pressed && styles.pressed]}
-                onPress={() => go('email', 'signup')}
-                accessibilityRole="button"
-              >
-                <SymbolView name="envelope.fill" size={18} tintColor={colors.ink} fallback={<Text>✉️</Text>} />
-                <Text style={styles.socialText}>Sign up with email</Text>
-              </Pressable>
+              </PressableScale>
+              </FadeIn>
+              <FadeIn delay={180}>
+              <PressableScale scaleTo={0.98} style={styles.socialBtn} onPress={() => go('email')} accessibilityRole="button">
+                <SymbolView name={{ ios: 'envelope.fill', android: 'mail', web: 'mail' }} size={18} tintColor={colors.ink} />
+                <Text style={styles.socialText}>Continue with email</Text>
+              </PressableScale>
+              </FadeIn>
             </View>
             {error && <Text style={styles.error}>{error}</Text>}
-            <View style={styles.switchRow}>
-              <Text style={styles.switchText}>Already have an account?</Text>
-              <Pressable hitSlop={8} onPress={() => go('email', 'signin')}>
-                <Text style={styles.link}>Sign in</Text>
-              </Pressable>
-            </View>
-            <Text style={styles.legal}>By continuing you agree to our Terms of Use and Privacy Policy.</Text>
+            {!embedded && intent === 'signin' && (
+              <View style={styles.switchRow}>
+                <Text style={styles.switchText}>New to Baddies?</Text>
+                <Pressable hitSlop={8} onPress={() => router.push('/onboarding')}>
+                  <Text style={styles.link}>Get started</Text>
+                </Pressable>
+              </View>
+            )}
+            <Text style={styles.legal}>
+              By continuing you agree to our{' '}
+              <Text style={styles.link} onPress={() => openLegal('terms')}>Terms of Use</Text> and{' '}
+              <Text style={styles.link} onPress={() => openLegal('privacy')}>Privacy Policy</Text>.
+            </Text>
           </>
         )}
 
@@ -249,22 +272,14 @@ export function SignInScreen() {
             />
             {error && <Text style={styles.error}>{error}</Text>}
             <PrimaryButton label="Send code" onPress={sendCode} disabled={!isValidEmail(email)} busy={busy === 'email'} />
-            {intent === 'signin' && (
-              <View style={styles.switchRow}>
-                <Text style={styles.switchText}>New to Baddies?</Text>
-                <Pressable hitSlop={8} onPress={() => go('signup', 'signup')}>
-                  <Text style={styles.link}>Create an account</Text>
-                </Pressable>
-              </View>
-            )}
           </>
         )}
 
         {mode === 'code' && (
           <>
-            <View style={styles.mailBadge}>
-              <Text style={styles.mailEmoji}>💌</Text>
-            </View>
+            <Pulse min={0.94} style={styles.mailBadge}>
+              <SymbolView name={{ ios: 'envelope.open.fill', android: 'drafts', web: 'drafts' }} size={38} tintColor={colors.rose} />
+            </Pulse>
             <Text style={[styles.title, styles.center]}>Check your email</Text>
             <Text style={[styles.subtitle, styles.center]}>
               Enter the 6-digit code we sent to{'\n'}
@@ -320,6 +335,7 @@ export function SignInScreen() {
             </View>
           </>
         )}
+        </FadeIn>
       </ScrollView>
     </KeyboardAvoidingView>
   );
@@ -332,6 +348,7 @@ function HeroCard({
   source: ImageSourcePropType; w: number; h: number; x: number; y: number; rotate: number; scale: number;
   delay: number; period: number;
 }) {
+  const styles = useStyles();
   const [enter] = useState(() => new Animated.Value(0));
   const [float] = useState(() => new Animated.Value(0));
 
@@ -378,104 +395,91 @@ function HeroCard({
   );
 }
 
-/** Fades and slides its children up once, after `delay` ms. */
-function FadeIn({ delay, style, children }: { delay: number; style: object; children: React.ReactNode }) {
-  const [v] = useState(() => new Animated.Value(0));
-  useEffect(() => {
-    const a = Animated.timing(v, { toValue: 1, duration: 600, delay, easing: Easing.out(Easing.cubic), useNativeDriver: true });
-    a.start();
-    return () => a.stop();
-  }, [v, delay]);
-  return (
-    <Animated.View
-      style={[style, { opacity: v, transform: [{ translateY: v.interpolate({ inputRange: [0, 1], outputRange: [16, 0] }) }] }]}
-    >
-      {children}
-    </Animated.View>
-  );
-}
+const BACK_ICON: SymbolViewProps['name'] = { ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' };
 
 function PrimaryButton({
-  label, onPress, disabled = false, busy = false,
-}: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean }) {
+  label, onPress, disabled = false, busy = false, style,
+}: { label: string; onPress: () => void; disabled?: boolean; busy?: boolean; style?: ViewStyle }) {
+  const styles = useStyles();
   return (
-    <Pressable
-      style={({ pressed }) => [styles.button, (disabled || busy) && styles.buttonOff, pressed && styles.pressed]}
+    <PressableScale
+      style={[styles.button, (disabled || busy) && styles.buttonOff, style]}
       onPress={onPress}
       disabled={disabled || busy}
       accessibilityRole="button"
+      accessibilityState={{ disabled: disabled || busy, busy }}
     >
       {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.buttonText}>{label}</Text>}
-    </Pressable>
+    </PressableScale>
   );
 }
 
-const styles = StyleSheet.create({
+const GUTTER = 24;
+const RADIUS = 16;
+
+const useStyles = createStyles((colors) => ({
   root: { flex: 1 },
+  grow: { flexGrow: 1 },
   center: { textAlign: 'center' },
-  pressed: { opacity: 0.8, transform: [{ scale: 0.99 }] },
+  noMargin: { marginTop: 0 },
 
   // Landing
   collage: { alignItems: 'center', justifyContent: 'center', marginTop: 16 },
   photo: {
-    position: 'absolute', borderRadius: 22, borderWidth: 4, borderColor: '#fff',
-    backgroundColor: colors.roseSoft, shadowColor: '#2B1E24', shadowOpacity: 0.18, shadowRadius: 16,
+    position: 'absolute', borderRadius: 22, borderWidth: 4, borderColor: colors.card,
+    backgroundColor: colors.roseSoft, shadowColor: colors.shadow, shadowOpacity: 0.18, shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 }, elevation: 6,
   },
-  landingTop: { flex: 1, justifyContent: 'center', paddingHorizontal: 28, paddingBottom: 12 },
+  landingTop: { flex: 1, justifyContent: 'center', paddingHorizontal: GUTTER, paddingBottom: 12 },
   landingLogo: { fontFamily: scriptFont, fontSize: 40, lineHeight: 64, color: colors.rose },
   landingTitle: { fontSize: 34, lineHeight: 40, fontWeight: '800', color: colors.ink, letterSpacing: -1, marginTop: 2 },
   landingSub: { fontSize: 17, lineHeight: 24, color: colors.muted, marginTop: 12 },
-  landingBottom: { paddingHorizontal: 24, paddingBottom: 20, gap: 12 },
-  secondaryBtn: {
-    height: 56, borderRadius: 999, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5,
-    borderColor: colors.separator, backgroundColor: colors.card,
-  },
-  secondaryText: { fontSize: 17, fontWeight: '700', color: colors.ink },
+  landingBottom: { paddingHorizontal: GUTTER, paddingBottom: 16, gap: 4 },
   devBox: {
-    borderWidth: 1, borderStyle: 'dashed', borderColor: colors.tertiary, borderRadius: 14, padding: 10, gap: 8,
+    borderWidth: 1, borderStyle: 'dashed', borderColor: colors.tertiary, borderRadius: 16, padding: 10, gap: 8, marginTop: 12,
   },
   devLabel: { color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1, textAlign: 'center' },
   devRow: { flexDirection: 'row', gap: 8 },
-  devBtn: { flex: 1, borderRadius: 10, backgroundColor: '#F3EDEF', paddingVertical: 8, alignItems: 'center' },
+  devBtn: { flex: 1, borderRadius: 10, backgroundColor: colors.fill, paddingVertical: 8, alignItems: 'center' },
   devBtnText: { color: colors.ink, fontSize: 12, fontWeight: '600', textAlign: 'center' },
 
   // Header
-  header: { paddingHorizontal: 20, paddingTop: 8 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F3EDEF', alignItems: 'center', justifyContent: 'center' },
+  header: { paddingHorizontal: GUTTER, paddingTop: 8, paddingBottom: 8 },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 22, color: colors.ink, fontWeight: '600' },
 
-  scroll: { flexGrow: 1, paddingHorizontal: 24, paddingTop: 20, paddingBottom: 32 },
-  title: { fontSize: 30, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
-  subtitle: { fontSize: 16, color: colors.muted, lineHeight: 22, marginTop: 8, marginBottom: 24 },
+  scroll: { flexGrow: 1, paddingHorizontal: GUTTER, paddingTop: 24, paddingBottom: 24 },
+  title: { fontSize: 30, lineHeight: 36, fontWeight: '800', color: colors.ink, letterSpacing: -0.6 },
+  subtitle: { fontSize: 16, color: colors.muted, lineHeight: 23, marginTop: 10, marginBottom: 28 },
   strong: { color: colors.ink, fontWeight: '700' },
 
   social: { gap: 12 },
   appleBtn: { width: '100%', height: 54 },
   socialBusy: {
-    ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: 14,
+    ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: RADIUS, borderCurve: 'continuous',
     alignItems: 'center', justifyContent: 'center',
   },
   socialBtn: {
-    height: 54, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.separator,
+    height: 54, borderRadius: RADIUS, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: 1,
+    borderColor: colors.separator,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
   },
   gMark: { fontSize: 20, fontWeight: '800', color: '#4285F4' },
   socialText: { fontSize: 17, fontWeight: '600', color: colors.ink },
 
   input: {
-    height: 54, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.card, borderRadius: 14,
-    paddingHorizontal: 16, fontSize: 17, color: colors.ink,
+    height: 56, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.card, borderRadius: RADIUS,
+    borderCurve: 'continuous', paddingHorizontal: 18, fontSize: 17, color: colors.ink,
   },
   link: { color: colors.rose, fontSize: 15, fontWeight: '700' },
   error: {
-    color: colors.bad, backgroundColor: colors.badSoft, borderRadius: 12, padding: 12, marginTop: 16,
+    color: colors.bad, backgroundColor: colors.badSoft, borderRadius: 12, borderCurve: 'continuous', padding: 12, marginTop: 16,
     fontSize: 14, lineHeight: 20, overflow: 'hidden',
   },
 
   button: {
     height: 56, backgroundColor: colors.rose, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
-    marginTop: 22, shadowColor: colors.rose, shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 },
+    marginTop: 24, shadowColor: colors.rose, shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 },
   },
   buttonOff: { opacity: 0.45, shadowOpacity: 0 },
   buttonText: { color: '#fff', fontSize: 17, fontWeight: '800' },
@@ -485,18 +489,18 @@ const styles = StyleSheet.create({
   legal: { color: colors.tertiary, fontSize: 12, lineHeight: 17, textAlign: 'center', marginTop: 'auto', paddingTop: 24 },
 
   mailBadge: {
-    width: 84, height: 84, borderRadius: 42, backgroundColor: colors.roseSoft, alignSelf: 'center',
-    alignItems: 'center', justifyContent: 'center', marginTop: 12, marginBottom: 20,
+    width: 88, height: 88, borderRadius: 26, borderCurve: 'continuous', backgroundColor: colors.roseSoft, alignSelf: 'center',
+    alignItems: 'center', justifyContent: 'center', marginTop: 12, marginBottom: 24,
   },
-  mailEmoji: { fontSize: 40 },
+  // Boxes share the row so six always fit, even on the narrowest phones.
   codeRow: { flexDirection: 'row', justifyContent: 'center', gap: 8 },
   codeBox: {
-    width: 48, height: 58, borderRadius: 14, borderWidth: 1.5, borderColor: colors.line, backgroundColor: colors.card,
-    alignItems: 'center', justifyContent: 'center',
+    flex: 1, maxWidth: 52, height: 60, borderRadius: 14, borderCurve: 'continuous', borderWidth: 1.5, borderColor: colors.line,
+    backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center',
   },
   codeBoxActive: { borderColor: colors.rose },
   codeDigit: { fontSize: 26, fontWeight: '800', color: colors.ink },
   hiddenInput: { position: 'absolute', width: 1, height: 1, opacity: 0 },
   verifyLinks: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 20 },
   dot: { color: colors.tertiary },
-});
+}));

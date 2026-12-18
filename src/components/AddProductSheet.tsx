@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CATEGORY_LABEL, Category, KIT_SECTIONS } from '../data/products';
-import { colors } from '../theme';
+import { createStyles, useTheme } from '../theme';
 import { ProductThumb } from './ProductThumb';
 
 type Props = {
@@ -14,6 +14,7 @@ type Props = {
 
 /** Add a product that isn't in the catalog: name, brand and what kind it is. */
 export function AddProductSheet({ open, onAdd, onClose }: Props) {
+  const styles = useStyles();
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
       <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
@@ -23,6 +24,8 @@ export function AddProductSheet({ open, onAdd, onClose }: Props) {
 }
 
 function Form({ onAdd, onClose }: Omit<Props, 'open'>) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const insets = useSafeAreaInsets();
   const [name, setName] = useState('');
   const [brand, setBrand] = useState('');
@@ -94,7 +97,7 @@ function Form({ onAdd, onClose }: Omit<Props, 'open'>) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.35)' },
   wrap: { flex: 1, justifyContent: 'flex-end' },
   sheet: { backgroundColor: colors.grouped, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 10 },
@@ -115,4 +118,4 @@ const styles = StyleSheet.create({
   catOn: { borderColor: colors.rose, backgroundColor: colors.roseSoft },
   catText: { fontSize: 14, fontWeight: '600', color: colors.ink },
   catTextOn: { color: colors.rose, fontWeight: '800' },
-});
+}));

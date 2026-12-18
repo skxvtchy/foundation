@@ -2,9 +2,10 @@ import { router } from 'expo-router';
 import { useApp } from '../../AppDataContext';
 import { Screen } from '../../components/Screen';
 import { ProfileScreen } from '../../screens/ProfileScreen';
-import { colors } from '../../theme';
+import { useTheme } from '../../theme';
 
 export default function YouRoute() {
+  const { colors } = useTheme();
   const { profile, entries, ratings } = useApp();
   if (!profile) return null;
   return (

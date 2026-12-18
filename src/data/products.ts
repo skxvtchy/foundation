@@ -20,6 +20,16 @@ export type Profile = {
   goals?: string[];
   /** How often they wear makeup (onboarding). */
   frequency?: string;
+  /** First name, for greetings. Kept on this phone only. */
+  firstName?: string;
+  /** Onboarding answer. Kept on this phone only. */
+  gender?: string;
+  /** Birthday as YYYY-MM-DD. Kept on this phone only. */
+  birthDate?: string;
+  /** Where they heard about Baddies (onboarding). */
+  heardFrom?: string;
+  /** Whether they've used other beauty apps before (onboarding). */
+  triedOtherApps?: string;
   /** When they agreed to the Terms and Privacy Policy (ISO timestamp). */
   termsAcceptedAt?: string;
   /** Whether they allowed their photos to be sent to Higgsfield for AI try-on. Ask again if unset. */

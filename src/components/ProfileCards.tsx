@@ -1,14 +1,17 @@
+import { SymbolView } from 'expo-symbols';
 import { ReactNode, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Member } from '../data/leaderboard';
 import { fromKey, today } from '../dates';
 import { Trophy } from '../stats';
-import { colors } from '../theme';
+import { createStyles, useTheme } from '../theme';
+import { FadeIn } from './Motion';
 
 export const cardRadius = 22;
 
 /** Section heading that sits above its content, like Health and Fitness. */
 export function SectionHeader({ title, right }: { title: string; right?: ReactNode }) {
+  const styles = useStyles();
   return (
     <View style={styles.sectionHead}>
       <Text style={styles.sectionTitle}>{title}</Text>
@@ -19,6 +22,7 @@ export function SectionHeader({ title, right }: { title: string; right?: ReactNo
 
 /** A titled section with its content in a borderless white card. */
 export function Card({ title, right, children }: { title: string; right?: ReactNode; children: ReactNode }) {
+  const styles = useStyles();
   return (
     <View>
       <SectionHeader title={title} right={right} />
@@ -29,6 +33,8 @@ export function Card({ title, right, children }: { title: string; right?: ReactN
 
 /** Big-number stat with a delta vs last week. */
 export function WeekStats({ items }: { items: { label: string; value: number; prev: number }[] }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.weekRow}>
       {items.map((it) => {
@@ -37,9 +43,20 @@ export function WeekStats({ items }: { items: { label: string; value: number; pr
           <View key={it.label} style={styles.weekItem}>
             <Text style={styles.weekValue}>{it.value}</Text>
             <Text style={styles.weekLabel}>{it.label}</Text>
-            <Text style={[styles.delta, diff > 0 ? styles.up : diff < 0 ? styles.down : null]}>
-              {diff > 0 ? `↑ ${diff}` : diff < 0 ? `↓ ${-diff}` : 'Same'}
-            </Text>
+            <View style={styles.deltaRow}>
+              {diff !== 0 && (
+                <SymbolView
+                  name={diff > 0 ? { ios: 'arrow.up', android: 'arrow_upward', web: 'arrow_upward' } : { ios: 'arrow.down', android: 'arrow_downward', web: 'arrow_downward' }}
+                  size={11}
+                  weight="bold"
+                  tintColor={diff > 0 ? colors.good : colors.bad}
+                  fallback={null}
+                />
+              )}
+              <Text style={[styles.delta, diff > 0 ? styles.up : diff < 0 ? styles.down : null]}>
+                {diff > 0 ? diff : diff < 0 ? -diff : 'Same'}
+              </Text>
+            </View>
           </View>
         );
       })}
@@ -49,6 +66,7 @@ export function WeekStats({ items }: { items: { label: string; value: number; pr
 
 /** Days logged per week as bars on a full-height track (0–7 days). */
 export function WeeklyBars({ weeks }: { weeks: { start: string; count: number }[] }) {
+  const styles = useStyles();
   const H = 88;
   const total = weeks.reduce((s, w) => s + w.count, 0);
   const avg = total / (weeks.length || 1);
@@ -82,6 +100,7 @@ export function WeeklyBars({ weeks }: { weeks: { start: string; count: number }[
 }
 
 function FootStat({ value, label }: { value: number | string; label: string }) {
+  const styles = useStyles();
   return (
     <View>
       <Text style={styles.footValue}>{value}</Text>
@@ -92,6 +111,7 @@ function FootStat({ value, label }: { value: number | string; label: string }) {
 
 /** 4 rows × 7 squares, like a contribution graph. */
 export function Heatmap({ days }: { days: { key: string; logged: boolean; photo: boolean }[] }) {
+  const styles = useStyles();
   const t = today();
   return (
     <View>
@@ -119,6 +139,7 @@ export function Heatmap({ days }: { days: { key: string; logged: boolean; photo:
 }
 
 function Legend({ swatch, label }: { swatch: object | null; label: string }) {
+  const styles = useStyles();
   return (
     <View style={styles.legendItem}>
       <View style={[styles.legendSwatch, swatch]} />
@@ -135,6 +156,8 @@ const BOARDS: { key: Board; label: string }[] = [
 
 /** Ranked list of sample members with you slotted in. */
 export function Leaderboard({ members, me }: { members: Member[]; me: Member }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [board, setBoard] = useState<Board>('streak');
   const ranked = [...members, me].sort((a, b) => b[board] - a[board]);
   return (
@@ -180,12 +203,16 @@ export function Leaderboard({ members, me }: { members: Member[]; me: Member }) 
 
 /** Horizontally scrolling trophy tiles; sits directly on the grouped background. */
 export function Trophies({ items }: { items: Trophy[] }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.trophyRow}>
-      {items.map((t) => (
-        <View key={t.id} style={styles.trophy}>
+      {items.map((t, i) => (
+        <FadeIn key={t.id} delay={Math.min(i * 50, 400)} style={styles.trophy}>
           <View style={[styles.trophyBadge, t.earned ? styles.badgeOn : styles.badgeOff]}>
-            <Text style={[styles.trophyIcon, !t.earned && styles.trophyIconLocked]}>{t.icon}</Text>
+            <View style={!t.earned && styles.trophyIconLocked}>
+              <SymbolView name={t.icon} size={24} tintColor={t.earned ? colors.warn : colors.muted} fallback={null} />
+            </View>
           </View>
           <Text style={[styles.trophyTitle, !t.earned && styles.locked]} numberOfLines={2}>
             {t.title}
@@ -193,7 +220,7 @@ export function Trophies({ items }: { items: Trophy[] }) {
           <Text style={styles.trophyDetail} numberOfLines={2}>
             {t.earned ? 'Earned' : t.detail}
           </Text>
-        </View>
+        </FadeIn>
       ))}
     </ScrollView>
   );
@@ -201,7 +228,7 @@ export function Trophies({ items }: { items: Trophy[] }) {
 
 const num = { fontVariant: ['tabular-nums' as const] };
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   sectionHead: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline',
     paddingHorizontal: 20, marginTop: 28, marginBottom: 10,
@@ -217,7 +244,8 @@ const styles = StyleSheet.create({
   weekItem: { flex: 1 },
   weekValue: { fontSize: 28, fontWeight: '600', color: colors.ink, letterSpacing: -0.5, ...num },
   weekLabel: { fontSize: 13, color: colors.muted, marginTop: 1 },
-  delta: { fontSize: 13, fontWeight: '600', color: colors.tertiary, marginTop: 6, ...num },
+  deltaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 6 },
+  delta: { fontSize: 13, fontWeight: '600', color: colors.tertiary, ...num },
   up: { color: colors.good },
   down: { color: colors.bad },
 
@@ -226,7 +254,7 @@ const styles = StyleSheet.create({
     flex: 1, height: '100%', borderRadius: 6, borderCurve: 'continuous',
     backgroundColor: colors.grouped, justifyContent: 'flex-end', overflow: 'hidden',
   },
-  barFill: { width: '100%', borderRadius: 6, backgroundColor: '#F2A7BE' },
+  barFill: { width: '100%', borderRadius: 6, backgroundColor: colors.chart },
   barNow: { backgroundColor: colors.rose },
   barAxis: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 8 },
   chartFoot: {
@@ -242,9 +270,9 @@ const styles = StyleSheet.create({
     flex: 1, height: 24, borderRadius: 6, borderCurve: 'continuous', backgroundColor: colors.grouped,
     borderWidth: 1.5, borderColor: 'transparent',
   },
-  heatLogged: { backgroundColor: '#F2A7BE' },
+  heatLogged: { backgroundColor: colors.chart },
   heatPhoto: { backgroundColor: colors.rose },
-  heatToday: { borderColor: colors.ink },
+  heatToday: { borderColor: colors.inverse },
   legend: { flexDirection: 'row', gap: 14, marginTop: 6 },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendSwatch: { width: 10, height: 10, borderRadius: 3, backgroundColor: colors.grouped },
@@ -274,11 +302,10 @@ const styles = StyleSheet.create({
     backgroundColor: colors.card,
   },
   trophyBadge: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
-  badgeOn: { backgroundColor: '#FFEDB8' },
+  badgeOn: { backgroundColor: colors.gold },
   badgeOff: { backgroundColor: colors.grouped },
-  trophyIcon: { fontSize: 24 },
-  trophyIconLocked: { opacity: 0.3 },
+  trophyIconLocked: { opacity: 0.45 },
   trophyTitle: { fontSize: 13, fontWeight: '600', color: colors.ink, textAlign: 'center' },
   locked: { color: colors.muted },
   trophyDetail: { fontSize: 11, color: colors.muted, textAlign: 'center', marginTop: 2 },
-});
+}));

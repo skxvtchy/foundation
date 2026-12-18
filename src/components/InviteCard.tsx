@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
-import { Pressable, Share, StyleSheet, Text, View } from 'react-native';
+import { Pressable, Share, Text, View } from 'react-native';
 import { myReferralCount, referralCodeFor, registerMyCode } from '../referral';
-import { colors } from '../theme';
+import { createStyles } from '../theme';
 import { Card } from './ProfileCards';
 
 /** Shows the user's invite code, a share button and how many friends joined with it. */
 export function InviteCard({ email }: { email: string }) {
+  const styles = useStyles();
   const code = referralCodeFor(email);
   const [joined, setJoined] = useState(0);
 
@@ -37,7 +38,7 @@ export function InviteCard({ email }: { email: string }) {
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   copy: { color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 12 },
   row: { flexDirection: 'row', gap: 10 },
   codeBox: {
@@ -45,6 +46,6 @@ const styles = StyleSheet.create({
     backgroundColor: colors.roseSoft, alignItems: 'center', justifyContent: 'center', paddingVertical: 12,
   },
   code: { fontSize: 20, fontWeight: '800', letterSpacing: 3, color: colors.ink },
-  shareBtn: { backgroundColor: colors.ink, borderRadius: 14, paddingHorizontal: 22, justifyContent: 'center' },
+  shareBtn: { backgroundColor: colors.inverse, borderRadius: 14, paddingHorizontal: 22, justifyContent: 'center' },
   shareText: { color: '#fff', fontWeight: '700', fontSize: 15 },
-});
+}));

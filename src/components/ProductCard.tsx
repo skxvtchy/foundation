@@ -1,10 +1,13 @@
-import { StyleSheet, Text, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { Text, View } from 'react-native';
 import { CATEGORY_LABEL, TIER_LABEL } from '../data/products';
 import { Recommendation } from '../recommend';
 import { ProductThumb } from './ProductThumb';
-import { colors, radius } from '../theme';
+import { radius, createStyles, useTheme } from '../theme';
 
 export function ProductCard({ rec, compact }: { rec: Recommendation; compact?: boolean }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { pick, alt, shadeTip, category } = rec;
   const p = pick.product;
   return (
@@ -26,7 +29,8 @@ export function ProductCard({ rec, compact }: { rec: Recommendation; compact?: b
         <View style={styles.chips}>
           {pick.reasons.slice(0, compact ? 2 : 4).map((r) => (
             <View key={r} style={styles.chip}>
-              <Text style={styles.chipText}>✓ {r}</Text>
+              <SymbolView name={{ ios: 'checkmark', android: 'check', web: 'check' }} size={10} weight="bold" tintColor={colors.good} fallback={null} />
+              <Text style={styles.chipText}>{r}</Text>
             </View>
           ))}
         </View>
@@ -34,7 +38,8 @@ export function ProductCard({ rec, compact }: { rec: Recommendation; compact?: b
 
       {shadeTip && (
         <View style={styles.shade}>
-          <Text style={styles.shadeText}>🎨 {shadeTip}</Text>
+          <SymbolView name={{ ios: 'paintpalette.fill', android: 'palette', web: 'palette' }} size={16} tintColor={colors.warn} fallback={null} />
+          <Text style={styles.shadeText}>{shadeTip}</Text>
         </View>
       )}
 
@@ -51,9 +56,9 @@ export function ProductCard({ rec, compact }: { rec: Recommendation; compact?: b
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   card: {
-    backgroundColor: colors.card, borderRadius: radius, padding: 16, marginBottom: 12,
+    backgroundColor: colors.card, borderRadius: radius, borderCurve: 'continuous', padding: 16, marginBottom: 12,
     borderWidth: 1, borderColor: colors.line,
   },
   head: { flexDirection: 'row', gap: 12, alignItems: 'center' },
@@ -64,10 +69,16 @@ const styles = StyleSheet.create({
   name: { color: colors.ink, fontSize: 17, fontWeight: '700', marginTop: 2 },
   blurb: { color: colors.ink, fontSize: 15, lineHeight: 21, marginTop: 6 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 10 },
-  chip: { backgroundColor: colors.goodSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
+  chip: {
+    flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: colors.goodSoft, borderRadius: 999,
+    paddingHorizontal: 10, paddingVertical: 5,
+  },
   chipText: { color: colors.good, fontSize: 12, fontWeight: '600' },
-  shade: { backgroundColor: colors.peach, borderRadius: 10, padding: 10, marginTop: 10 },
-  shadeText: { color: colors.ink, fontSize: 14, lineHeight: 19 },
+  shade: {
+    flexDirection: 'row', alignItems: 'flex-start', gap: 8, backgroundColor: colors.peach, borderRadius: 12,
+    paddingVertical: 10, paddingHorizontal: 12, marginTop: 12,
+  },
+  shadeText: { flex: 1, color: colors.ink, fontSize: 14, lineHeight: 19 },
   alt: { color: colors.muted, fontSize: 13, marginTop: 10, lineHeight: 18 },
   altName: { color: colors.ink, fontWeight: '600' },
-});
+}));

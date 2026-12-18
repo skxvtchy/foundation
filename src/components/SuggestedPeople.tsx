@@ -1,14 +1,18 @@
+import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { MEMBERS } from '../data/leaderboard';
 import { PublicProfile, useSocial } from '../SocialContext';
-import { colors, radius } from '../theme';
+import { radius, createStyles, useTheme } from '../theme';
 import { Avatar } from './Avatar';
 import { openUser } from '../openUser';
 import { FollowButton } from './FollowButton';
+import { FadeIn } from './Motion';
 
 /** Horizontal row of people you don't follow yet, each with a Follow button. */
 export function SuggestedPeople({ onSeeAll, inset = 20, exclude }: { onSeeAll?: () => void; inset?: number; exclude?: string }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { me, byUsernames, isFollowing } = useSocial();
   const [found, setFound] = useState<Record<string, PublicProfile>>({});
 
@@ -37,32 +41,36 @@ export function SuggestedPeople({ onSeeAll, inset = 20, exclude }: { onSeeAll?: 
         )}
       </View>
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={[styles.row, { paddingHorizontal: inset }]}>
-        {people.map((m) => (
-          <View key={m.user} style={styles.card}>
+        {people.map((m, i) => (
+          <FadeIn key={m.user} delay={Math.min(i * 50, 400)} style={styles.card}>
             <Pressable onPress={() => openUser(m.user)} style={{ alignItems: 'center' }} accessibilityRole="link">
               <Avatar uri={found[m.user]?.avatar_url} name={m.user} color={m.avatar} size={56} />
               <Text style={styles.name} numberOfLines={1}>
                 @{m.user}
               </Text>
-              <Text style={styles.meta}>🔥 {m.streak}-day streak</Text>
+              <View style={styles.metaRow}>
+                <SymbolView name={{ ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }} size={12} tintColor={colors.rose} fallback={null} />
+                <Text style={styles.meta}>{m.streak}-day streak</Text>
+              </View>
             </Pressable>
             <FollowButton profileId={found[m.user]?.id} compact always wide />
-          </View>
+          </FadeIn>
         ))}
       </ScrollView>
     </View>
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 },
   title: { fontSize: 18, fontWeight: '800', color: colors.ink },
   seeAll: { color: colors.rose, fontSize: 14, fontWeight: '700' },
   row: { gap: 10 },
   card: {
-    width: 140, alignItems: 'center', backgroundColor: colors.card, borderRadius: radius,
+    width: 140, alignItems: 'center', backgroundColor: colors.card, borderRadius: radius, borderCurve: 'continuous',
     paddingTop: 16, paddingBottom: 14, paddingHorizontal: 14,
   },
   name: { fontSize: 13, fontWeight: '700', color: colors.ink, marginTop: 10 },
-  meta: { fontSize: 12, color: colors.muted, marginTop: 3, marginBottom: 12 },
-});
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 3, marginTop: 3, marginBottom: 12 },
+  meta: { fontSize: 12, color: colors.muted },
+}));

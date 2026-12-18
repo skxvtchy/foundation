@@ -2,6 +2,7 @@ import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GlassIconButton } from '../components/GlassIconButton';
+import { FadeIn, PressableScale } from '../components/Motion';
 import { Avatar } from '../components/Avatar';
 import { InviteCard } from '../components/InviteCard';
 import { SuggestedPeople } from '../components/SuggestedPeople';
@@ -18,7 +19,7 @@ import {
 import { useApp } from '../AppDataContext';
 import { openUser } from '../openUser';
 import { useSocial } from '../SocialContext';
-import { colors } from '../theme';
+import { createStyles, useTheme } from '../theme';
 import { JournalEntry, Rating } from '../useAppData';
 import { CONCERN_LABEL, SKIN_LABEL } from './ProductsScreen';
 
@@ -41,6 +42,8 @@ type Props = {
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile, onBack, onUndertone, onOpenEntry, onOpenDiary, onSignOut, onManageSubscription, onDeleteAccount, onOpenPeople }: Props) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const social = useSocial();
   const { saved } = useApp();
   // Saved sample posts, newest save first (real posts need the feed loaded, so they aren't listed yet).
@@ -100,14 +103,14 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
       <View style={styles.topBar}>
         {onBack && (
-          <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} onPress={onBack} accessibilityLabel="Back" />
+          <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={40} onPress={onBack} accessibilityLabel="Back" />
         )}
         <View style={{ flex: 1 }} />
-        <GlassIconButton icon={{ ios: 'gearshape', android: 'settings', web: 'settings' }} onPress={onEdit} accessibilityLabel="Settings" />
+        <GlassIconButton icon={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }} size={40} onPress={onEdit} accessibilityLabel="Settings" />
       </View>
 
       {/* Strava-style header: avatar left, name and counts beside it */}
-      <View style={styles.header}>
+      <FadeIn style={styles.header}>
         <Pressable onPress={onEditProfile} accessibilityRole="button" accessibilityLabel="Edit profile picture">
           <Avatar uri={avatarUri} name={displayName || handle} color={me?.avatar_color} size={84} />
         </Pressable>
@@ -127,17 +130,15 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
             </Pressable>
           </View>
         </View>
-      </View>
+      </FadeIn>
       {!!bio && <Text style={styles.bio}>{bio}</Text>}
 
-      <View style={styles.actions}>
-        <Pressable style={({ pressed }) => [styles.actionBtn, pressed && styles.rowPressed]} onPress={onEditProfile} accessibilityRole="button">
+      <FadeIn delay={80} style={styles.actions}>
+        <PressableScale style={styles.actionBtn} onPress={onEditProfile} accessibilityRole="button" accessibilityLabel="Edit profile">
+          <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} size={15} weight="semibold" tintColor={colors.ink} />
           <Text style={styles.actionText}>Edit profile</Text>
-        </Pressable>
-        <Pressable style={({ pressed }) => [styles.actionBtn, pressed && styles.rowPressed]} onPress={onEdit} accessibilityRole="button">
-          <Text style={styles.actionText}>Settings</Text>
-        </Pressable>
-      </View>
+        </PressableScale>
+      </FadeIn>
 
       <View style={styles.suggested}>
         <SuggestedPeople onSeeAll={() => onOpenPeople('find')} inset={16} />
@@ -169,11 +170,22 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
                 <Text style={styles.activityDate}>{e.date === today() ? 'Today' : formatDate(e.date)}</Text>
               </View>
             </View>
-            <Text style={styles.activityTitle}>{e.lookId ? 'Tried a new look ✨' : e.photoUri ? 'Skin check-in 📸' : 'Routine logged 🧴'}</Text>
+            <View style={styles.activityTitleRow}>
+              <SymbolView
+                name={e.lookId
+                  ? { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }
+                  : e.photoUri
+                    ? { ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' }
+                    : { ios: 'drop.fill', android: 'water_drop', web: 'water_drop' }}
+                size={16}
+                tintColor={colors.rose}
+              />
+              <Text style={styles.activityTitle}>{e.lookId ? 'Tried a new look' : e.photoUri ? 'Skin check-in' : 'Routine logged'}</Text>
+            </View>
             {e.note ? <Text style={styles.activityNote} numberOfLines={2}>{e.note}</Text> : null}
             <View style={styles.activityStats}>
               <ActivityStat label="Products" value={String(e.productIds.length)} />
-              <ActivityStat label="Photo" value={e.photoUri ? '✓' : '–'} />
+              <ActivityStat label="Photo" value={e.photoUri ? 'Yes' : '–'} />
               <ActivityStat label="Streak" value={entryStreak(e.date) > 0 ? `${entryStreak(e.date)}d` : '–'} />
             </View>
             {e.photoUri && <Image source={{ uri: e.photoUri }} style={styles.activityImg} />}
@@ -290,6 +302,7 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
 }
 
 function ActivityStat({ label, value }: { label: string; value: string }) {
+  const styles = useStyles();
   return (
     <View style={{ flex: 1 }}>
       <Text style={styles.activityStatLabel}>{label}</Text>
@@ -299,6 +312,8 @@ function ActivityStat({ label, value }: { label: string; value: string }) {
 }
 
 function HeadStat({ value, label, accent }: { value: number; label: string; accent?: boolean }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   return (
     <View style={styles.headStat}>
       <Text style={[styles.headStatValue, accent && { color: colors.rose }]}>{value}</Text>
@@ -308,6 +323,7 @@ function HeadStat({ value, label, accent }: { value: number; label: string; acce
 }
 
 function LinkText({ label, onPress }: { label: string; onPress: () => void }) {
+  const styles = useStyles();
   return (
     <Pressable onPress={onPress} hitSlop={10} accessibilityRole="link">
       <Text style={styles.link}>{label}</Text>
@@ -318,10 +334,11 @@ function LinkText({ label, onPress }: { label: string; onPress: () => void }) {
 const CHEVRON: SymbolViewProps['name'] = { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' };
 
 function Chevron() {
+  const { colors } = useTheme();
   return <SymbolView name={CHEVRON} size={13} weight="semibold" tintColor={colors.tertiary} />;
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   body: { paddingBottom: 48 },
 
   topBar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 16, paddingTop: 4 },
@@ -375,11 +392,12 @@ const styles = StyleSheet.create({
   followRow: { flexDirection: 'row', gap: 24, marginTop: 10 },
   followNum: { fontSize: 18, fontWeight: '800', color: colors.ink },
   followLabel: { fontSize: 12, color: colors.muted },
-  actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 16, marginTop: 18 },
+  actions: { paddingHorizontal: 16, marginTop: 18 },
   suggested: { marginTop: 22 },
   actionBtn: {
-    flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 10,
-    borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
+    flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', height: 44,
+    borderRadius: 14, borderCurve: 'continuous', backgroundColor: colors.card,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: colors.separator,
   },
   actionPrimary: { backgroundColor: colors.rose, borderColor: colors.rose },
   actionText: { fontSize: 15, fontWeight: '700', color: colors.ink },
@@ -392,7 +410,8 @@ const styles = StyleSheet.create({
   miniAvatarText: { color: '#fff', fontWeight: '800' },
   activityName: { fontSize: 15, fontWeight: '700', color: colors.ink },
   activityDate: { fontSize: 12, color: colors.muted, marginTop: 1 },
-  activityTitle: { fontSize: 19, fontWeight: '800', color: colors.ink, marginTop: 12 },
+  activityTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 12 },
+  activityTitle: { fontSize: 19, fontWeight: '800', color: colors.ink, flexShrink: 1 },
   activityNote: { fontSize: 14, color: colors.ink, marginTop: 4, lineHeight: 19 },
   activityStats: { flexDirection: 'row', marginTop: 12 },
   activityStatLabel: { fontSize: 12, color: colors.muted },
@@ -411,4 +430,4 @@ const styles = StyleSheet.create({
   privacySub: { fontSize: 12, color: colors.muted, marginTop: 2 },
   deleteBtn: { alignSelf: 'center', marginTop: 18, padding: 6 },
   deleteText: { fontSize: 14, color: colors.muted, textDecorationLine: 'underline' },
-});
+}));

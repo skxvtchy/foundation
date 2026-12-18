@@ -1,18 +1,19 @@
-import { colors } from './theme';
+import { useEffect } from 'react';
+import { ColorScheme, Palette } from './theme';
 
 /**
  * expo-router draws the web tab bar as a dark pill fixed to the top of the page, where it covers
  * each screen's header. Move it to the bottom, like the iPhone tab bar, and give it the app's
  * light frosted look. Its class names are hashed, so this targets the tab list's ARIA attributes.
  */
-const css = `
+const css = (colors: Palette, scheme: ColorScheme) => `
 [role="tablist"][aria-label="Main"] {
   top: auto !important;
   bottom: calc(14px + env(safe-area-inset-bottom));
   height: 54px;
   padding: 6px;
   border-radius: 999px;
-  background-color: rgba(255, 255, 255, 0.86);
+  background-color: ${scheme === 'dark' ? 'rgba(34, 26, 30, 0.86)' : 'rgba(255, 255, 255, 0.86)'};
   -webkit-backdrop-filter: blur(20px) saturate(1.6);
   backdrop-filter: blur(20px) saturate(1.6);
   box-shadow: 0 6px 24px rgba(43, 30, 36, 0.12), 0 0 0 0.5px rgba(43, 30, 36, 0.08);
@@ -33,11 +34,17 @@ const css = `
 }
 `;
 
-if (typeof document !== 'undefined' && !document.getElementById('baddies-web-styles')) {
-  const style = document.createElement('style');
-  style.id = 'baddies-web-styles';
-  style.textContent = css;
-  document.head.appendChild(style);
+/** Keeps the web tab bar styles in step with the current light/dark palette. */
+export function useWebStyles(colors: Palette, scheme: ColorScheme) {
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    let style = document.getElementById('baddies-web-styles');
+    if (!style) {
+      style = document.createElement('style');
+      style.id = 'baddies-web-styles';
+      document.head.appendChild(style);
+    }
+    style.textContent = css(colors, scheme);
+    document.documentElement.style.colorScheme = scheme;
+  }, [colors, scheme]);
 }
-
-export {};

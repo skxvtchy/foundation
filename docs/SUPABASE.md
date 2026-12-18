@@ -68,3 +68,17 @@ Row Level Security is on: users can only read their own rows, and all writes go 
    "Got an invite code?" step.
 4. In Supabase, **Table Editor → referrals** shows a row, and the first account's
    Invite friends card shows "1 joined".
+
+## Website waitlist and onboarding records
+
+Migrations `20261222000000_waitlist_onboarding.sql` and `20261222010000_waitlist_grants.sql` add:
+
+| Object | What it does |
+| --- | --- |
+| `onboarding` | One row per account that finished onboarding (skin answers only). A new phone restores from it instead of asking again. |
+| `save_onboarding(answers)` | Called when onboarding finishes, and once per launch for accounts that onboarded earlier. |
+| `waitlist` | Accounts made on the website. Making an account is how you join. |
+| `join_waitlist(source)` / `my_waitlist_status()` | Join once; read your place in line, the list size and whether you've already onboarded in the app. |
+
+Apply new migrations with `supabase db push --remote`. The website itself is the web build of the app:
+`/` is the waitlist, `/terms` and `/privacy` are the legal pages (also opened as screens inside the app).

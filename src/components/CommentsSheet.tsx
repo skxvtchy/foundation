@@ -6,7 +6,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openUser } from '../openUser';
 import { Avatar } from './Avatar';
 import { Comment, useSocial } from '../SocialContext';
-import { colors } from '../theme';
+import { createStyles, useTheme } from '../theme';
 
 /** Quick reactions: tap to add to your comment, long-press to send on its own. */
 const EMOJI = ['😍', '🔥', '💋', '✨', '👏', '😭', '💕', '🙌', '💅', '😮'];
@@ -29,6 +29,8 @@ type Props = {
 };
 
 export function CommentsSheet({ postId, onClose, onCount, header, title = 'Comments' }: Props) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { me, comments, addComment, deleteComment } = useSocial();
   const insets = useSafeAreaInsets();
   // Bottom sheet: slides up over a dimmed backdrop; drag the handle down (or tap outside) to close.
@@ -227,7 +229,7 @@ export function CommentsSheet({ postId, onClose, onCount, header, title = 'Comme
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   wrap: { flex: 1, justifyContent: 'flex-end' },
   root: {
     backgroundColor: colors.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: 'hidden',
@@ -258,9 +260,9 @@ const styles = StyleSheet.create({
   emoji: { fontSize: 26 },
   inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8 },
   input: {
-    flex: 1, minHeight: 40, maxHeight: 110, borderRadius: 20, backgroundColor: '#F3EDEF', paddingHorizontal: 14,
+    flex: 1, minHeight: 40, maxHeight: 110, borderRadius: 20, backgroundColor: colors.fill, paddingHorizontal: 14,
     paddingTop: 10, paddingBottom: 10, fontSize: 15, color: colors.ink,
   },
   send: { paddingHorizontal: 12, paddingVertical: 10 },
   sendText: { color: colors.rose, fontWeight: '800', fontSize: 16 },
-});
+}));

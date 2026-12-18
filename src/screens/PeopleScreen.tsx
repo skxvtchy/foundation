@@ -5,7 +5,7 @@ import { Avatar } from '../components/Avatar';
 import { FollowButton } from '../components/FollowButton';
 import { openUser } from '../openUser';
 import { FollowList, PublicProfile, useSocial } from '../SocialContext';
-import { colors } from '../theme';
+import { createStyles, useTheme } from '../theme';
 
 export type PeopleTab = FollowList | 'find';
 
@@ -17,6 +17,8 @@ const TABS: { key: PeopleTab; label: string }[] = [
 
 /** Your followers, who you follow, and a username search, each with Follow buttons. */
 export function PeopleScreen({ initialTab, onClose }: { initialTab: PeopleTab; onClose: () => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const { me, list, search, version } = useSocial();
   const [tab, setTab] = useState<PeopleTab>(initialTab);
   const [query, setQuery] = useState('');
@@ -123,14 +125,14 @@ export function PeopleScreen({ initialTab, onClose }: { initialTab: PeopleTab; o
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   root: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: '#F3EDEF', alignItems: 'center', justifyContent: 'center' },
+  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },
   backText: { fontSize: 22, color: colors.ink, fontWeight: '600' },
   title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.ink },
   tabs: {
-    flexDirection: 'row', marginHorizontal: 16, marginTop: 4, backgroundColor: '#F3EDEF', borderRadius: 999, padding: 4,
+    flexDirection: 'row', marginHorizontal: 16, marginTop: 4, backgroundColor: colors.fill, borderRadius: 999, padding: 4,
   },
   tab: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: 'center' },
   tabOn: { backgroundColor: colors.card },
@@ -152,4 +154,4 @@ const styles = StyleSheet.create({
   username: { fontSize: 15, fontWeight: '600', color: colors.ink },
   you: { color: colors.muted, fontWeight: '400' },
   empty: { textAlign: 'center', color: colors.muted, fontSize: 15, lineHeight: 21, marginTop: 32, paddingHorizontal: 32 },
-});
+}));

@@ -1,3 +1,4 @@
+import type { SymbolViewProps } from 'expo-symbols';
 import { addDays, fromKey, toKey, today } from './dates';
 import { JournalEntry, Rating, productUsage } from './useAppData';
 
@@ -77,7 +78,7 @@ export function last28(entries: JournalEntry[]) {
   });
 }
 
-export type Trophy = { id: string; icon: string; title: string; detail: string; earned: boolean };
+export type Trophy = { id: string; icon: SymbolViewProps['name']; title: string; detail: string; earned: boolean };
 
 export function trophies(entries: JournalEntry[], ratings: Record<string, Rating>): Trophy[] {
   const photos = photoDays(entries).size;
@@ -86,11 +87,11 @@ export function trophies(entries: JournalEntry[], ratings: Record<string, Rating
   const looks = new Set(entries.filter((e) => e.lookId).map((e) => e.lookId)).size;
   const loved = Object.values(ratings).filter((r) => r === 'love').length;
   return [
-    { id: 'first', icon: '📸', title: 'First photo', detail: 'Take your first skincare history photo', earned: photos >= 1 },
-    { id: 'week', icon: '🔥', title: '7-day streak', detail: 'A photo every day for a week', earned: best >= 7 },
-    { id: 'month', icon: '👑', title: '30-day streak', detail: 'A full month of photos', earned: best >= 30 },
-    { id: 'tried10', icon: '🧴', title: 'Product explorer', detail: 'Try 10 products', earned: tried >= 10 },
-    { id: 'looks3', icon: '🪄', title: 'Shapeshifter', detail: 'Try on 3 different looks', earned: looks >= 3 },
-    { id: 'loved5', icon: '💖', title: 'Holy grails', detail: 'Love 5 products', earned: loved >= 5 },
+    { id: 'first', icon: { ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' }, title: 'First photo', detail: 'Take your first skincare history photo', earned: photos >= 1 },
+    { id: 'week', icon: { ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }, title: '7-day streak', detail: 'A photo every day for a week', earned: best >= 7 },
+    { id: 'month', icon: { ios: 'crown.fill', android: 'workspace_premium', web: 'workspace_premium' }, title: '30-day streak', detail: 'A full month of photos', earned: best >= 30 },
+    { id: 'tried10', icon: { ios: 'drop.fill', android: 'water_drop', web: 'water_drop' }, title: 'Product explorer', detail: 'Try 10 products', earned: tried >= 10 },
+    { id: 'looks3', icon: { ios: 'wand.and.stars', android: 'auto_fix_high', web: 'auto_fix_high' }, title: 'Shapeshifter', detail: 'Try on 3 different looks', earned: looks >= 3 },
+    { id: 'loved5', icon: { ios: 'heart.fill', android: 'favorite', web: 'favorite' }, title: 'Holy grails', detail: 'Love 5 products', earned: loved >= 5 },
   ];
 }

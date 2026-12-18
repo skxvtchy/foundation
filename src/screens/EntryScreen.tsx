@@ -1,10 +1,12 @@
+import { SymbolView } from 'expo-symbols';
 import { useMemo, useState } from 'react';
-import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Alert, Image, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { FadeIn, PressableScale } from '../components/Motion';
 import { CATEGORY_LABEL, Category, CustomProduct, KIT_SECTIONS, PRODUCTS, Profile } from '../data/products';
 import { addDays, formatDate, today } from '../dates';
 import { deletePhoto, pickPhoto, savePhoto } from '../photos';
 import { recommend } from '../recommend';
-import { colors, radius } from '../theme';
+import { radius, createStyles, useTheme } from '../theme';
 import { JournalEntry } from '../useAppData';
 
 type Props = {
@@ -21,6 +23,8 @@ type Props = {
 const ALL_CATEGORIES = KIT_SECTIONS.flatMap((s) => s.categories);
 
 export function EntryScreen({ entry, initialPhotoUri, profile, customProducts, onAddCustomProduct, onSave, onDelete, onBack }: Props) {
+  const { colors } = useTheme();
+  const styles = useStyles();
   const [date, setDate] = useState(entry?.date ?? today());
   const [photoUri, setPhotoUri] = useState(entry?.photoUri ?? initialPhotoUri);
   const [note, setNote] = useState(entry?.note ?? '');
@@ -102,7 +106,7 @@ export function EntryScreen({ entry, initialPhotoUri, profile, customProducts, o
         <Text style={styles.label}>Date</Text>
         <View style={styles.dateRow}>
           <Pressable style={styles.dateBtn} onPress={() => setDate(addDays(date, -1))} hitSlop={8}>
-            <Text style={styles.dateArrow}>‹</Text>
+            <SymbolView name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }} size={18} weight="semibold" tintColor={colors.rose} fallback={<Text style={styles.dateArrow}>‹</Text>} />
           </Pressable>
           <Text style={styles.dateText}>{formatDate(date)}</Text>
           <Pressable
@@ -111,14 +115,14 @@ export function EntryScreen({ entry, initialPhotoUri, profile, customProducts, o
             onPress={() => setDate(addDays(date, 1))}
             hitSlop={8}
           >
-            <Text style={styles.dateArrow}>›</Text>
+            <SymbolView name={{ ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' }} size={18} weight="semibold" tintColor={colors.rose} fallback={<Text style={styles.dateArrow}>›</Text>} />
           </Pressable>
         </View>
 
         {/* Photo */}
         <Text style={styles.label}>Photo</Text>
         {photoUri ? (
-          <View>
+          <FadeIn>
             <Image source={{ uri: photoUri }} style={styles.photo} />
             <View style={styles.row}>
               <Pressable style={[styles.smallBtn, { flex: 1 }]} onPress={() => addPhoto('library')}>
@@ -128,17 +132,25 @@ export function EntryScreen({ entry, initialPhotoUri, profile, customProducts, o
                 <Text style={[styles.smallBtnText, { color: colors.bad }]}>Remove</Text>
               </Pressable>
             </View>
-          </View>
+          </FadeIn>
         ) : (
           <View style={styles.row}>
-            <Pressable style={[styles.photoBtn, { flex: 1 }]} onPress={() => addPhoto('camera')}>
-              <Text style={styles.photoBtnEmoji}>📷</Text>
-              <Text style={styles.photoBtnText}>Take photo</Text>
-            </Pressable>
-            <Pressable style={[styles.photoBtn, { flex: 1 }]} onPress={() => addPhoto('library')}>
-              <Text style={styles.photoBtnEmoji}>🖼️</Text>
-              <Text style={styles.photoBtnText}>Upload</Text>
-            </Pressable>
+            <View style={{ flex: 1 }}>
+              <PressableScale style={styles.photoBtn} onPress={() => addPhoto('camera')} accessibilityRole="button">
+                <View style={styles.photoBtnIcon}>
+                  <SymbolView name={{ ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' }} size={22} tintColor={colors.rose} fallback={null} />
+                </View>
+                <Text style={styles.photoBtnText}>Take photo</Text>
+              </PressableScale>
+            </View>
+            <View style={{ flex: 1 }}>
+              <PressableScale style={styles.photoBtn} onPress={() => addPhoto('library')} accessibilityRole="button">
+                <View style={styles.photoBtnIcon}>
+                  <SymbolView name={{ ios: 'photo.on.rectangle', android: 'photo_library', web: 'photo_library' }} size={22} tintColor={colors.rose} fallback={null} />
+                </View>
+                <Text style={styles.photoBtnText}>Upload</Text>
+              </PressableScale>
+            </View>
           </View>
         )}
 
@@ -175,7 +187,7 @@ export function EntryScreen({ entry, initialPhotoUri, profile, customProducts, o
                   {p.name}
                 </Text>
               </View>
-              <View style={[styles.check, on && styles.checkOn]}>{on && <Text style={styles.checkMark}>✓</Text>}</View>
+              <View style={[styles.check, on && styles.checkOn]}>{on && <SymbolView name={{ ios: 'checkmark', android: 'check', web: 'check' }} size={13} weight="bold" tintColor="#fff" fallback={null} />}</View>
             </Pressable>
           );
         })}
@@ -186,7 +198,7 @@ export function EntryScreen({ entry, initialPhotoUri, profile, customProducts, o
             <Text style={styles.addTitle}>Add your own product</Text>
             <TextInput style={styles.input} value={newName} onChangeText={setNewName} placeholder="Product name" placeholderTextColor={colors.muted} />
             <TextInput style={[styles.input, { marginTop: 8 }]} value={newBrand} onChangeText={setNewBrand} placeholder="Brand (optional)" placeholderTextColor={colors.muted} />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginTop: 10 }}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catScroll} contentContainerStyle={styles.catRow}>
               {ALL_CATEGORIES.map((c) => (
                 <Pressable key={c} onPress={() => setNewCat(c)} style={[styles.catChip, newCat === c && styles.catChipOn]}>
                   <Text style={[styles.catChipText, newCat === c && { color: '#fff' }]}>{CATEGORY_LABEL[c]}</Text>
@@ -203,14 +215,15 @@ export function EntryScreen({ entry, initialPhotoUri, profile, customProducts, o
             </View>
           </View>
         ) : (
-          <Pressable onPress={() => { setAdding(true); setNewName(query); }} style={{ paddingVertical: 12 }}>
-            <Text style={styles.link}>+ Add a product that’s not listed</Text>
+          <Pressable onPress={() => { setAdding(true); setNewName(query); }} style={styles.addLink}>
+            <SymbolView name={{ ios: 'plus.circle.fill', android: 'add_circle', web: 'add_circle' }} size={18} tintColor={colors.rose} fallback={null} />
+            <Text style={styles.link}>Add a product that’s not listed</Text>
           </Pressable>
         )}
 
-        <Pressable onPress={save} style={styles.saveBtn}>
+        <PressableScale onPress={save} style={styles.saveBtn} accessibilityRole="button">
           <Text style={styles.saveText}>Save entry</Text>
-        </Pressable>
+        </PressableScale>
 
         {entry && (
           <Pressable onPress={confirmDelete} style={styles.deleteBtn}>
@@ -222,14 +235,14 @@ export function EntryScreen({ entry, initialPhotoUri, profile, customProducts, o
   );
 }
 
-const styles = StyleSheet.create({
+const useStyles = createStyles((colors) => ({
   header: {
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 20,
     paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line,
   },
   headerTitle: { fontWeight: '700', color: colors.ink, fontSize: 16 },
   link: { color: colors.rose, fontSize: 16, fontWeight: '600' },
-  body: { padding: 20, paddingBottom: 60 },
+  body: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 60 },
   label: { fontSize: 15, fontWeight: '700', color: colors.ink, marginTop: 18, marginBottom: 8 },
   hint: { color: colors.muted, fontSize: 13, marginTop: 8, marginBottom: 4 },
   dateRow: {
@@ -237,14 +250,17 @@ const styles = StyleSheet.create({
     borderWidth: 1, borderColor: colors.line, padding: 6,
   },
   dateBtn: { width: 44, height: 40, alignItems: 'center', justifyContent: 'center' },
-  dateArrow: { fontSize: 28, color: colors.rose, fontWeight: '600' },
+  dateArrow: { fontSize: 24, color: colors.rose, fontWeight: '600' },
   dateText: { flex: 1, textAlign: 'center', fontSize: 16, fontWeight: '600', color: colors.ink },
   row: { flexDirection: 'row', gap: 10 },
   photo: { width: '100%', aspectRatio: 3 / 4, borderRadius: radius, backgroundColor: colors.line, marginBottom: 10 },
   photoBtn: {
-    backgroundColor: colors.roseSoft, borderRadius: radius, paddingVertical: 22, alignItems: 'center', gap: 4,
+    backgroundColor: colors.roseSoft, borderRadius: radius, borderCurve: 'continuous', paddingVertical: 20,
+    paddingHorizontal: 12, alignItems: 'center', gap: 8,
   },
-  photoBtnEmoji: { fontSize: 28 },
+  photoBtnIcon: {
+    width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card,
+  },
   photoBtnText: { fontWeight: '700', color: colors.ink },
   smallBtn: {
     borderRadius: 12, padding: 12, alignItems: 'center', borderWidth: 1, borderColor: colors.line,
@@ -258,7 +274,7 @@ const styles = StyleSheet.create({
   },
   product: {
     flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.card, borderRadius: 12,
-    padding: 12, marginTop: 8, borderWidth: 2, borderColor: colors.line,
+    paddingVertical: 12, paddingHorizontal: 14, marginTop: 8, borderWidth: 2, borderColor: colors.line,
   },
   productOn: { borderColor: colors.rose, backgroundColor: colors.roseSoft },
   productCat: { color: colors.rose, fontSize: 11, fontWeight: '700', letterSpacing: 1 },
@@ -269,13 +285,16 @@ const styles = StyleSheet.create({
   },
   checkOn: { backgroundColor: colors.rose, borderColor: colors.rose },
   checkMark: { color: '#fff', fontWeight: '800', fontSize: 13 },
+  addLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 14 },
+  catScroll: { marginHorizontal: -14, marginTop: 10 },
+  catRow: { gap: 6, paddingHorizontal: 14 },
   addBox: { backgroundColor: colors.peach, borderRadius: radius, padding: 14, marginTop: 14 },
   addTitle: { fontWeight: '700', color: colors.ink, marginBottom: 10 },
   catChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.card },
   catChipOn: { backgroundColor: colors.rose },
   catChipText: { fontWeight: '600', fontSize: 13, color: colors.ink },
-  saveBtn: { backgroundColor: colors.rose, borderRadius: 12, padding: 16, alignItems: 'center', marginTop: 24 },
+  saveBtn: { backgroundColor: colors.rose, borderRadius: 999, padding: 16, alignItems: 'center', marginTop: 24 },
   saveText: { color: '#fff', fontWeight: '700', fontSize: 16 },
   deleteBtn: { alignSelf: 'center', marginTop: 20, padding: 10 },
   deleteText: { color: colors.bad, fontWeight: '600' },
-});
+}));
