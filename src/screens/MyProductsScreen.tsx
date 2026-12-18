@@ -4,6 +4,7 @@ import { ReminderToggle } from '../components/ReminderToggle';
 import { CATEGORY_LABEL, Category, CustomProduct, KIT_SECTIONS, Profile, findProduct } from '../data/products';
 import { addMonths, formatDate, fromKey, today } from '../dates';
 import { ExpiryInfo, ExpiryStatus, SHELF_LIFE_MONTHS, expiryInfo, expiryLabel } from '../expiry';
+import { bucketOf, scores } from '../ranking';
 import { recommend } from '../recommend';
 import { colors, radius } from '../theme';
 import { JournalEntry, Rating, productUsage } from '../useAppData';
@@ -13,7 +14,9 @@ type Props = {
   entries: JournalEntry[];
   ratings: Record<string, Rating>;
   customProducts: CustomProduct[];
-  onRate: (id: string, rating: Rating | null) => void;
+  /** Opens the rating sheet for a product. */
+  onRate: (id: string) => void;
+  ranking: string[];
   opened: Record<string, string>;
   onSetOpened: (id: string, date: string | null) => void;
   remindersOn: boolean;
@@ -37,15 +40,10 @@ const STATUS_STYLE: Record<ExpiryStatus, { bg: string; fg: string }> = {
 const monthDay = (key: string) =>
   fromKey(key).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
-const RATINGS: { value: Rating; label: string }[] = [
-  { value: 'love', label: '❤️ Love' },
-  { value: 'ok', label: '👍 OK' },
-  { value: 'nope', label: '👎 Not for me' },
-];
-
-export function MyProductsScreen({ profile, entries, ratings, customProducts, onRate, opened, onSetOpened, remindersOn, onSetReminders }: Props) {
+export function MyProductsScreen({ profile, entries, ratings, ranking, customProducts, onRate, opened, onSetOpened, remindersOn, onSetReminders }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const usage = productUsage(entries);
+  const score = scores(ranking, ratings);
   const triedIds = Array.from(new Set([...Object.keys(usage), ...Object.keys(ratings), ...Object.keys(opened)]));
   const tried = triedIds
     .map((id) => {
@@ -128,20 +126,16 @@ export function MyProductsScreen({ profile, entries, ratings, customProducts, on
                 setEditing(null);
               }}
             />
-            <View style={styles.ratings}>
-              {RATINGS.map((r) => {
-                const on = ratings[id] === r.value;
-                return (
-                  <Pressable
-                    key={r.value}
-                    onPress={() => onRate(id, on ? null : r.value)}
-                    style={[styles.rateBtn, on && styles.rateOn]}
-                  >
-                    <Text style={[styles.rateText, on && { color: '#fff' }]}>{r.label}</Text>
-                  </Pressable>
-                );
-              })}
-            </View>
+            <Pressable
+              onPress={() => onRate(id)}
+              style={[styles.rateRow, ratings[id] && { borderColor: bucketOf(ratings[id]).color }]}
+              accessibilityRole="button"
+              accessibilityLabel={ratings[id] ? `Rated ${score[id]?.toFixed(1)} out of 10. Re-rate` : 'Rate it'}
+            >
+              <Text style={[styles.rateRowText, ratings[id] && { color: bucketOf(ratings[id]).color }]}>
+                {ratings[id] ? `${score[id]?.toFixed(1)} · ${bucketOf(ratings[id]).label}` : 'Rate it'}
+              </Text>
+            </Pressable>
           </View>
         ))}
 
@@ -156,8 +150,8 @@ export function MyProductsScreen({ profile, entries, ratings, customProducts, on
                     {p!.brand} {p!.name}
                   </Text>
                 </View>
-                <Pressable style={styles.triedBtn} onPress={() => onRate(p!.id, 'ok')}>
-                  <Text style={styles.triedText}>Tried it</Text>
+                <Pressable style={styles.triedBtn} onPress={() => onRate(p!.id)}>
+                  <Text style={styles.triedText}>Rate</Text>
                 </Pressable>
               </View>
             ))}
@@ -227,6 +221,11 @@ function ExpiryRow({
 }
 
 const styles = StyleSheet.create({
+  rateRow: {
+    marginTop: 12, alignSelf: 'flex-start', borderWidth: 1.5, borderColor: colors.rose, borderRadius: 999,
+    paddingHorizontal: 14, paddingVertical: 7,
+  },
+  rateRowText: { color: colors.rose, fontWeight: '800', fontSize: 13 },
   header: {
     flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12,
     borderBottomWidth: 1, borderBottomColor: colors.line,

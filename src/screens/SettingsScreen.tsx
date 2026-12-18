@@ -15,6 +15,7 @@ type Props = {
   onManageSubscription?: () => void;
   onSignOut: () => void;
   onDeleteAccount?: () => void;
+  onDeactivateAccount?: () => void;
   termsUrl: string;
   privacyUrl?: string;
 };
@@ -23,7 +24,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** Edit your account and skin details in place, without going back through onboarding. */
 export function SettingsScreen({
-  profile, onChange, onClose, onFindUndertone, onManageSubscription, onSignOut, onDeleteAccount, termsUrl, privacyUrl,
+  profile, onChange, onClose, onFindUndertone, onManageSubscription, onSignOut, onDeleteAccount, onDeactivateAccount, termsUrl, privacyUrl,
 }: Props) {
   const { me, setPublic } = useSocial();
   const set = <K extends keyof Profile>(key: K, value: Profile[K]) => onChange({ ...profile, [key]: value });
@@ -138,6 +139,11 @@ export function SettingsScreen({
             <Text style={styles.signOutText}>Sign Out</Text>
           </Pressable>
         </View>
+        {onDeactivateAccount && (
+          <Pressable onPress={onDeactivateAccount} hitSlop={8} style={styles.delete} accessibilityRole="button">
+            <Text style={styles.deactivateText}>Deactivate Account</Text>
+          </Pressable>
+        )}
         {onDeleteAccount && (
           <Pressable onPress={onDeleteAccount} hitSlop={8} style={styles.delete} accessibilityRole="button">
             <Text style={styles.deleteText}>Delete Account</Text>
@@ -242,4 +248,5 @@ const styles = StyleSheet.create({
   signOutText: { color: colors.bad, fontSize: 17 },
   delete: { alignSelf: 'center', marginTop: 18, padding: 6 },
   deleteText: { color: colors.muted, fontSize: 14, textDecorationLine: 'underline' },
+  deactivateText: { color: colors.muted, fontSize: 15, fontWeight: '600', textAlign: 'center' },
 });

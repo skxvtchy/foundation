@@ -56,6 +56,8 @@ type Social = {
   uploadAvatar: (localUri: string) => Promise<string>;
   /** Makes your account public (anyone can find and see you) or private (only your followers). */
   setPublic: (isPublic: boolean) => Promise<void>;
+  /** Hides your profile and posts from everyone until you sign in again. */
+  deactivate: () => Promise<void>;
   /** Recent posts you're allowed to see, newest first. */
   feedPosts: () => Promise<SharedPost[]>;
   /** Shares a skincare routine or makeup look to the feed. */
@@ -158,6 +160,8 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       const { data: profile, error } = await supabase.rpc('ensure_my_profile');
       if (error || !profile || !live) return;
       const mine = profile as PublicProfile;
+      // Signing back in turns a deactivated account back on.
+      supabase.from('profiles').update({ deactivated: false }).eq('id', mine.id).eq('deactivated', true).then(() => {});
       const { data: rows } = await supabase.from('follows').select('following_id').eq('follower_id', mine.id);
       if (!live) return;
       setMe(mine);
@@ -281,6 +285,11 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         setMe(before);
         throw new Error(`Couldn’t change your privacy: ${error.message}`);
       }
+    },
+    deactivate: async () => {
+      if (!me) throw new Error('Sign in first.');
+      const { error } = await supabase.from('profiles').update({ deactivated: true }).eq('id', me.id);
+      if (error) throw new Error(`Couldn’t deactivate your account: ${error.message}`);
     },
   };
 

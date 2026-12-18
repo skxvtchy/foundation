@@ -1,7 +1,9 @@
-import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Card, Leaderboard } from '../components/ProfileCards';
 import { ProductThumb } from '../components/ProductThumb';
+import { MEMBERS, Member } from '../data/leaderboard';
 import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
+import { bucketOf, ranked, scores } from '../ranking';
 import { colors, radius } from '../theme';
 import { JournalEntry, Rating, productUsage } from '../useAppData';
 
@@ -11,116 +13,107 @@ type Props = {
   opened: Record<string, string>;
   customProducts: CustomProduct[];
   ranking: string[];
-  onRank: (ids: string[]) => void;
+  /** Opens the rating sheet for a product. */
+  onRate: (id: string) => void;
+  /** Your row on the leaderboard. */
+  me: Member;
 };
 
-const RATING_ORDER: Record<Rating, number> = { love: 0, ok: 1, nope: 2 };
-const MEDALS = ['🥇', '🥈', '🥉'];
-const RATING_BADGE: Record<Rating, string> = { love: '❤️', ok: '👍', nope: '👎' };
-
-/** Your tried products in your own order: move them up and down to rank them. */
-export function RankScreen({ entries, ratings, opened, customProducts, ranking, onRank }: Props) {
+/** Beli-style list: every rated product with its score out of 10, then products waiting for a rating. */
+export function RankScreen({ entries, ratings, opened, customProducts, ranking, onRate, me }: Props) {
   const usage = productUsage(entries);
-  const tried = new Set([...Object.keys(usage), ...Object.keys(ratings), ...Object.keys(opened)]);
-  // Keep your saved order; anything new goes after it, loved and most-used first.
-  const unranked = [...tried]
-    .filter((id) => !ranking.includes(id))
-    .sort(
-      (a, b) =>
-        (RATING_ORDER[ratings[a]] ?? 1.5) - (RATING_ORDER[ratings[b]] ?? 1.5) ||
-        (usage[b]?.count ?? 0) - (usage[a]?.count ?? 0),
-    );
-  const order = [...ranking.filter((id) => tried.has(id)), ...unranked]
+  const score = scores(ranking, ratings);
+  const list = ranked(ranking, ratings)
+    .map((id) => ({ id, p: findProduct(id, customProducts) }))
+    .filter((x) => !!x.p);
+  // Logged, opened or added by you, but not rated yet.
+  const unrated = [...new Set([...Object.keys(usage), ...Object.keys(opened), ...customProducts.map((c) => c.id)])]
+    .filter((id) => !ratings[id])
     .map((id) => ({ id, p: findProduct(id, customProducts) }))
     .filter((x) => !!x.p);
 
-  const move = (i: number, by: number) => {
-    const ids = order.map((x) => x.id);
-    const j = i + by;
-    if (j < 0 || j >= ids.length) return;
-    [ids[i], ids[j]] = [ids[j], ids[i]];
-    onRank(ids);
-  };
-
-  if (order.length === 0) {
-    return (
-      <View style={styles.empty}>
-        <Text style={styles.emptyEmoji}>🏆</Text>
-        <Text style={styles.emptyTitle}>Rank your products</Text>
-        <Text style={styles.emptyText}>
-          Log products in your Skincare History or rate them under Tried, then put them in order here, best first.
-        </Text>
-      </View>
-    );
-  }
-
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
-      <Text style={styles.hint}>Your favourites, best first. Use the arrows to move a product.</Text>
-      {order.map(({ id, p }, i) => (
-        <View key={id} style={[styles.row, i < 3 && styles.podium]}>
-          <Text style={[styles.rank, i < 3 && styles.rankTop]}>{i < 3 ? MEDALS[i] : i + 1}</Text>
-          <ProductThumb category={p!.category} size={46} />
-          <View style={{ flex: 1 }}>
-            <Text style={styles.brand} numberOfLines={1}>
-              {p!.brand} · {CATEGORY_LABEL[p!.category]}
-            </Text>
-            <Text style={styles.name} numberOfLines={2}>
-              {p!.name}
-            </Text>
-            <Text style={styles.meta}>
-              {ratings[id] ? `${RATING_BADGE[ratings[id]]}  ` : ''}
-              {usage[id] ? `Used ${usage[id].count}×` : ''}
-            </Text>
-          </View>
-          <View style={styles.arrows}>
-            <Arrow up disabled={i === 0} onPress={() => move(i, -1)} />
-            <Arrow disabled={i === order.length - 1} onPress={() => move(i, 1)} />
-          </View>
+      {list.length === 0 ? (
+        <View style={styles.empty}>
+          <Text style={styles.emptyTitle}>Rate your first product</Text>
+          <Text style={styles.emptyText}>
+            Say if you liked it, then compare it with others. Each product gets a score out of 10.
+          </Text>
         </View>
-      ))}
+      ) : (
+        <View style={styles.list}>
+          {list.map(({ id, p }, i) => {
+            const b = bucketOf(ratings[id]);
+            return (
+              <Pressable
+                key={id}
+                onPress={() => onRate(id)}
+                style={({ pressed }) => [styles.row, i > 0 && styles.rowLine, pressed && { opacity: 0.7 }]}
+                accessibilityRole="button"
+                accessibilityLabel={`${i + 1}. ${p!.name}, ${score[id].toFixed(1)} out of 10. Tap to re-rate.`}
+              >
+                <Text style={styles.rank}>{i + 1}</Text>
+                <ProductThumb category={p!.category} size={44} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name} numberOfLines={1}>{p!.name}</Text>
+                  <Text style={styles.brand} numberOfLines={1}>
+                    {p!.brand ? `${p!.brand} · ` : ''}{CATEGORY_LABEL[p!.category]}
+                    {usage[id] ? ` · used ${usage[id].count}×` : ''}
+                  </Text>
+                </View>
+                <View style={[styles.score, { borderColor: b.color }]}>
+                  <Text style={[styles.scoreText, { color: b.color }]}>{score[id].toFixed(1)}</Text>
+                </View>
+              </Pressable>
+            );
+          })}
+        </View>
+      )}
+
+      {unrated.length > 0 && (
+        <>
+          <Text style={styles.section}>Waiting for a rating</Text>
+          <View style={styles.list}>
+            {unrated.map(({ id, p }, i) => (
+              <View key={id} style={[styles.row, i > 0 && styles.rowLine]}>
+                <ProductThumb category={p!.category} size={40} />
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.name} numberOfLines={1}>{p!.name}</Text>
+                  <Text style={styles.brand} numberOfLines={1}>{p!.brand || CATEGORY_LABEL[p!.category]}</Text>
+                </View>
+                <Pressable onPress={() => onRate(id)} style={styles.rateBtn} accessibilityRole="button" accessibilityLabel={`Rate ${p!.name}`}>
+                  <Text style={styles.rateText}>Rate</Text>
+                </Pressable>
+              </View>
+            ))}
+          </View>
+        </>
+      )}
+
+      <View style={{ marginTop: 28, marginHorizontal: -16 }}>
+        <Card title="Leaderboard" right="Streaks">
+          <Leaderboard members={MEMBERS} me={me} />
+        </Card>
+      </View>
     </ScrollView>
   );
 }
 
-function Arrow({ up, disabled, onPress }: { up?: boolean; disabled: boolean; onPress: () => void }) {
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      hitSlop={4}
-      style={({ pressed }) => [styles.arrow, disabled && { opacity: 0.25 }, pressed && { backgroundColor: colors.roseSoft }]}
-      accessibilityRole="button"
-      accessibilityLabel={up ? 'Move up' : 'Move down'}
-    >
-      <SymbolView
-        name={up ? 'chevron.up' : 'chevron.down'}
-        size={14}
-        weight="bold"
-        tintColor={colors.ink}
-        fallback={<Text style={{ fontWeight: '800' }}>{up ? '↑' : '↓'}</Text>}
-      />
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  body: { padding: 20, paddingTop: 4, paddingBottom: 40 },
-  hint: { color: colors.muted, fontSize: 13, marginBottom: 12 },
-  row: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderRadius: radius,
-    padding: 12, marginBottom: 8, borderWidth: 1, borderColor: colors.line,
-  },
-  podium: { borderColor: colors.roseSoft, borderWidth: 2 },
-  rank: { width: 28, textAlign: 'center', fontSize: 17, fontWeight: '800', color: colors.muted },
-  rankTop: { fontSize: 24 },
-  brand: { color: colors.muted, fontSize: 12, fontWeight: '600' },
-  name: { color: colors.ink, fontSize: 15, fontWeight: '700', marginTop: 1 },
-  meta: { color: colors.muted, fontSize: 12, marginTop: 3 },
-  arrows: { gap: 4 },
-  arrow: { width: 32, height: 28, borderRadius: 8, backgroundColor: '#F3EDEF', alignItems: 'center', justifyContent: 'center' },
-  empty: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32 },
-  emptyEmoji: { fontSize: 44 },
-  emptyTitle: { fontSize: 20, fontWeight: '800', color: colors.ink, marginTop: 10 },
-  emptyText: { color: colors.muted, fontSize: 15, lineHeight: 21, textAlign: 'center', marginTop: 6 },
+  body: { paddingHorizontal: 16, paddingTop: 4, paddingBottom: 48 },
+  list: { backgroundColor: colors.card, borderRadius: radius, paddingHorizontal: 14 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12 },
+  rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  rank: { width: 20, textAlign: 'center', fontSize: 15, fontWeight: '800', color: colors.muted },
+  name: { color: colors.ink, fontSize: 15, fontWeight: '700' },
+  brand: { color: colors.muted, fontSize: 12, marginTop: 2 },
+  score: { width: 46, height: 46, borderRadius: 23, borderWidth: 2.5, alignItems: 'center', justifyContent: 'center' },
+  scoreText: { fontSize: 15, fontWeight: '800' },
+  section: { fontSize: 17, fontWeight: '800', color: colors.ink, marginTop: 26, marginBottom: 10, paddingHorizontal: 4 },
+  rateBtn: { backgroundColor: colors.rose, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 7 },
+  rateText: { color: '#fff', fontWeight: '800', fontSize: 13 },
+  empty: { backgroundColor: colors.card, borderRadius: radius, padding: 22, alignItems: 'center', gap: 6 },
+  emptyTitle: { fontSize: 17, fontWeight: '800', color: colors.ink },
+  emptyText: { color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: 'center' },
 });

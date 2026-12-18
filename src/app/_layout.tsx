@@ -11,6 +11,7 @@ import { SubscriptionProvider, useSubscription } from '../SubscriptionContext';
 import { AnimatedSplash } from '../components/AnimatedSplash';
 import { ReminderSync } from '../components/ReminderSync';
 import { colors } from '../theme';
+import '../webStyles';
 
 // Keep the native splash up until data and fonts are ready.
 SplashScreen.preventAutoHideAsync().catch(() => {});

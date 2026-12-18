@@ -1,5 +1,5 @@
 import { getAvailablePurchases, isUserCancelledError, useIAP, type Purchase, type ProductSubscription } from 'expo-iap';
-import { SymbolView, SymbolViewProps } from 'expo-symbols';
+import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../AuthContext';
@@ -8,11 +8,16 @@ import { PRIVACY_URL, SUBSCRIPTION_SKUS, TERMS_URL, iapAvailable } from '../iap'
 import { useSubscription } from '../SubscriptionContext';
 import { colors, scriptFont } from '../theme';
 
-const BENEFITS: { icon: SymbolViewProps['name']; title: string; body: string }[] = [
-  { icon: 'wand.and.stars', title: 'Unlimited AI try-on', body: 'See any look on your own face before you buy a thing.' },
-  { icon: 'list.number', title: 'Step-by-step guides', body: 'Every look broken into photo steps on your face.' },
-  { icon: 'paintpalette.fill', title: 'Your perfect shades', body: 'Products matched to your skin, undertone and budget.' },
-  { icon: 'calendar.badge.clock', title: 'Kit & glow-up tracking', body: 'Expiry reminders and a private skincare history.' },
+/** What everyone gets vs. what Premium adds. Free covers the habit (logging, ranking, social); Premium is the AI. */
+const FEATURES: { title: string; free: boolean }[] = [
+  { title: 'Daily skincare log & history', free: true },
+  { title: 'Rate & rank your products', free: true },
+  { title: 'Post, follow & comment', free: true },
+  { title: 'Shade matches for your skin', free: true },
+  { title: 'Expiry reminders', free: true },
+  { title: 'AI try-on on your own face', free: false },
+  { title: 'Step-by-step guides on your face', free: false },
+  { title: 'Describe your own custom looks', free: false },
 ];
 
 /** The paywall shown at the end of onboarding. Purchases need StoreKit, so Expo Go and web get a placeholder. */
@@ -27,15 +32,18 @@ export function PaywallScreen({ onClose }: { onClose?: () => void }) {
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.logo}>Baddies</Text>
         <Text style={styles.title}>Your plan is ready.{'\n'}Unlock it.</Text>
-        <View style={styles.benefits}>
-          {BENEFITS.map((b) => (
-            <View key={b.title} style={styles.benefit}>
-              <View style={styles.benefitIcon}>
-                <SymbolView name={b.icon} size={18} tintColor={colors.rose} fallback={<Text>✨</Text>} />
-              </View>
-              <View style={styles.flex}>
-                <Text style={styles.benefitTitle}>{b.title}</Text>
-                <Text style={styles.benefitBody}>{b.body}</Text>
+        <View style={styles.table}>
+          <View style={styles.tableHead}>
+            <Text style={[styles.tableTitle, { flex: 1 }]} />
+            <Text style={styles.colHead}>Free</Text>
+            <Text style={[styles.colHead, styles.colPremium]}>Premium</Text>
+          </View>
+          {FEATURES.map((f, i) => (
+            <View key={f.title} style={[styles.tableRow, i > 0 && styles.tableLine]}>
+              <Text style={styles.feature}>{f.title}</Text>
+              <View style={styles.col}>{f.free ? <Check /> : <Dash />}</View>
+              <View style={[styles.col, styles.colPremiumCell]}>
+                <Check premium />
               </View>
             </View>
           ))}
@@ -190,6 +198,23 @@ function Store() {
 }
 
 /** Expo Go / web / Android: StoreKit isn't there. */
+function Check({ premium }: { premium?: boolean }) {
+  const tint = premium ? colors.rose : colors.good;
+  return (
+    <SymbolView
+      name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }}
+      size={20}
+      tintColor={tint}
+      fallback={<Text style={{ color: tint, fontWeight: '800' }}>✓</Text>}
+      accessibilityLabel="Included"
+    />
+  );
+}
+
+function Dash() {
+  return <Text style={styles.dash} accessibilityLabel="Not included">—</Text>;
+}
+
 function NoStore() {
   const { skipForDev } = useSubscription();
   return (
@@ -262,23 +287,27 @@ function freeTrial(p: ProductSubscription): string | null {
 const styles = StyleSheet.create({
   root: { flex: 1 },
   close: {
-    position: 'absolute', top: 8, right: 16, zIndex: 2, width: 34, height: 34, borderRadius: 17,
+    position: 'absolute', top: 12, right: 20, zIndex: 2, width: 34, height: 34, borderRadius: 17,
     backgroundColor: '#F3EDEF', alignItems: 'center', justifyContent: 'center',
   },
   closeText: { fontSize: 20, color: colors.ink, fontWeight: '600' },
   flex: { flex: 1 },
-  scroll: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 32 },
+  scroll: { paddingHorizontal: 24, paddingTop: 44, paddingBottom: 48 },
   logo: { fontFamily: scriptFont, fontSize: 34, lineHeight: 54, color: colors.rose, textAlign: 'center' },
   title: { fontSize: 32, lineHeight: 38, fontWeight: '800', color: colors.ink, textAlign: 'center', letterSpacing: -0.8 },
-  benefits: { marginTop: 24, gap: 14 },
-  benefit: { flexDirection: 'row', gap: 14, alignItems: 'center' },
-  benefitIcon: {
-    width: 42, height: 42, borderRadius: 13, backgroundColor: colors.roseSoft, alignItems: 'center', justifyContent: 'center',
-  },
-  benefitTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
-  benefitBody: { fontSize: 14, color: colors.muted, marginTop: 1 },
+  table: { marginTop: 28, backgroundColor: colors.card, borderRadius: 20, paddingVertical: 6, overflow: 'hidden' },
+  tableHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
+  tableTitle: { fontSize: 13 },
+  colHead: { width: 64, textAlign: 'center', fontSize: 13, fontWeight: '800', color: colors.muted },
+  colPremium: { color: colors.rose },
+  tableRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 46 },
+  tableLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
+  feature: { flex: 1, fontSize: 14, color: colors.ink, fontWeight: '600', paddingVertical: 10, paddingRight: 8 },
+  col: { width: 64, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
+  colPremiumCell: { backgroundColor: '#FFF5F8' },
+  dash: { color: colors.tertiary, fontSize: 16, fontWeight: '700' },
 
-  plans: { marginTop: 26, gap: 12 },
+  plans: { marginTop: 32, gap: 14 },
   plansLoading: { alignItems: 'center', gap: 8, paddingVertical: 24 },
   plan: {
     flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.card, borderRadius: 18,
@@ -318,6 +347,6 @@ const styles = StyleSheet.create({
   legal: { color: colors.tertiary, fontSize: 11, lineHeight: 16, textAlign: 'center', marginTop: 14 },
   fine: { color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: 'center' },
 
-  noStore: { marginTop: 28, backgroundColor: colors.roseSoft, borderRadius: 18, padding: 18, gap: 6 },
+  noStore: { marginTop: 32, backgroundColor: colors.roseSoft, borderRadius: 20, paddingHorizontal: 20, paddingVertical: 22, gap: 8 },
   noStoreTitle: { fontSize: 17, fontWeight: '700', color: colors.ink, textAlign: 'center' },
 });

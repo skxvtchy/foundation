@@ -6,12 +6,14 @@ import { useAuth } from '../AuthContext';
 import { Screen } from '../components/Screen';
 import { iapAvailable, PRIVACY_URL, TERMS_URL } from '../iap';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { useSocial } from '../SocialContext';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { colors } from '../theme';
 
 export default function SettingsRoute() {
   const { profile, setProfile } = useApp();
   const { signOut, deleteAccount } = useAuth();
+  const social = useSocial();
   if (!profile) return null;
 
   const confirmSignOut = () =>
@@ -37,6 +39,24 @@ export default function SettingsRoute() {
         },
       ],
     );
+  const confirmDeactivate = () =>
+    Alert.alert(
+      'Deactivate your account?',
+      'Your profile and posts will be hidden from everyone and you’ll be signed out. Sign back in any time to turn it back on. ' +
+        'This doesn’t cancel a subscription: do that in Settings → Apple ID → Subscriptions.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        {
+          text: 'Deactivate',
+          style: 'destructive',
+          onPress: () =>
+            social
+              .deactivate()
+              .then(() => signOut())
+              .catch((e: Error) => Alert.alert('Couldn’t deactivate', e.message)),
+        },
+      ],
+    );
   const manageSubscription = () =>
     deepLinkToSubscriptions({}).catch((e: Error) => Alert.alert('Couldn’t open subscriptions', e.message));
 
@@ -50,6 +70,7 @@ export default function SettingsRoute() {
         onManageSubscription={iapAvailable ? manageSubscription : undefined}
         onSignOut={confirmSignOut}
         onDeleteAccount={isSupabaseConfigured ? confirmDelete : undefined}
+        onDeactivateAccount={social.me ? confirmDeactivate : undefined}
         termsUrl={TERMS_URL}
         privacyUrl={PRIVACY_URL}
       />

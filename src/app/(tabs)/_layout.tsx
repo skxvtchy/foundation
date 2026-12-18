@@ -26,15 +26,15 @@ export default function TabLayout() {
     <>
       <NativeTabs tintColor={colors.rose} iconColor={colors.muted} minimizeBehavior="never" labelVisibilityMode="unlabeled">
         <NativeTabs.Trigger name="index">
-          <NativeTabs.Trigger.Label hidden={iconsOnly}>Home</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon sf={{ default: 'house', selected: 'house.fill' }} md="home" />
+          <NativeTabs.Trigger.Label hidden={iconsOnly}>Explore</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf={{ default: 'safari', selected: 'safari.fill' }} md="explore" />
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="tryon">
           <NativeTabs.Trigger.Label hidden={iconsOnly}>Glam</NativeTabs.Trigger.Label>
           <NativeTabs.Trigger.Icon sf="wand.and.stars" md="auto_awesome" />
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="products">
-          <NativeTabs.Trigger.Label hidden={iconsOnly}>Kit</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Label hidden={iconsOnly}>Products</NativeTabs.Trigger.Label>
           <NativeTabs.Trigger.Icon sf={{ default: 'bag', selected: 'bag.fill' }} md="shopping_bag" />
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="you">

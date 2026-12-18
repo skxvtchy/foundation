@@ -60,8 +60,9 @@ const styles = StyleSheet.create({
   seeAll: { color: colors.rose, fontSize: 14, fontWeight: '700' },
   row: { gap: 10 },
   card: {
-    width: 130, alignItems: 'center', backgroundColor: colors.card, borderRadius: radius, padding: 12, gap: 4,
+    width: 140, alignItems: 'center', backgroundColor: colors.card, borderRadius: radius,
+    paddingTop: 16, paddingBottom: 14, paddingHorizontal: 14,
   },
-  name: { fontSize: 13, fontWeight: '700', color: colors.ink, marginTop: 4 },
-  meta: { fontSize: 11, color: colors.muted, marginBottom: 4 },
+  name: { fontSize: 13, fontWeight: '700', color: colors.ink, marginTop: 10 },
+  meta: { fontSize: 12, color: colors.muted, marginTop: 3, marginBottom: 12 },
 });
