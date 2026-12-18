@@ -2,12 +2,12 @@ import { ImageSourcePropType } from 'react-native';
 import { Category } from './products';
 
 export type Look = {
-  id: string; // must match a key in server/looks.mjs
+  id: string; // must match a key in supabase/functions/_shared/looks.mjs
   name: string;
   emoji: string;
   description: string;
   categories: Category[]; // products from your kit used to recreate the look
-  steps: LookStep[]; // order and count must match LOOK_STEPS in server/looks.mjs
+  steps: LookStep[]; // order and count must match LOOK_STEPS in supabase/functions/_shared/looks.mjs
 };
 
 export type LookStep = { title: string; tip: string };
@@ -26,7 +26,7 @@ export const LOOK_IMAGES: Record<string, ImageSourcePropType> = {
 
 export const CUSTOM_ID = 'custom';
 
-/** A look the user describes in their own words. Steps must match CUSTOM_STEPS in server/looks.mjs. */
+/** A look the user describes in their own words. Steps must match CUSTOM_STEPS in supabase/functions/_shared/looks.mjs. */
 export function customLook(text: string): Look {
   return {
     id: CUSTOM_ID,
