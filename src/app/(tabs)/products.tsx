@@ -13,6 +13,7 @@ import { ProductsScreen } from '../../screens/ProductsScreen';
 import { RankScreen } from '../../screens/RankScreen';
 import { UsingScreen } from '../../screens/UsingScreen';
 import { useSocial } from '../../SocialContext';
+import { useSubscription } from '../../SubscriptionContext';
 import { currentStreak, loggedDays } from '../../stats';
 import { colors } from '../../theme';
 import { productUsage } from '../../useAppData';
@@ -29,6 +30,7 @@ const VIEWS: { key: Segment; label: string }[] = [
 export default function ProductsRoute() {
   const app = useApp();
   const { me } = useSocial();
+  const { active } = useSubscription();
   const { view: param } = useLocalSearchParams<{ view?: string }>();
   const view: Segment = VIEWS.some((v) => v.key === param) ? (param as Segment) : 'ranked';
   const [rating, setRating] = useState<string | null>(null);
@@ -92,7 +94,8 @@ export default function ProductsRoute() {
           me={meRow}
         />
       ) : view === 'using' ? (
-        <UsingScreen entries={app.entries} customProducts={app.customProducts} opened={app.opened} ratings={app.ratings} />
+        // Expiry badges are Premium.
+        <UsingScreen entries={app.entries} customProducts={app.customProducts} opened={active ? app.opened : {}} ratings={app.ratings} />
       ) : view === 'kit' ? (
         <ProductsScreen profile={app.profile} />
       ) : (
@@ -107,6 +110,8 @@ export default function ProductsRoute() {
           onSetOpened={app.setOpened}
           remindersOn={app.remindersOn}
           onSetReminders={app.setRemindersOn}
+          premium={active}
+          onUnlock={() => router.push('/paywall')}
         />
       )}
 

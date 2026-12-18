@@ -68,6 +68,47 @@ export async function getTransaction(transactionId: string): Promise<AppleTransa
   throw new HttpError(404, 'Transaction not found');
 }
 
+type RenewalInfo = { gracePeriodExpiresDate?: number };
+type StatusResponse = {
+  data: {
+    lastTransactions: {
+      originalTransactionId: string;
+      status: number; // 1 active, 2 expired, 3 billing retry, 4 billing grace period, 5 revoked
+      signedTransactionInfo: string;
+      signedRenewalInfo?: string;
+    }[];
+  }[];
+};
+
+/**
+ * The subscription's CURRENT state, whichever of its transactions you start from: Apple's latest
+ * transaction plus its status. Using this (not the transaction a notification or the app named)
+ * means a late or out-of-order event can never roll a renewal back, and a billing grace period
+ * counts as active.
+ */
+export async function latestTransaction(transactionId: string): Promise<AppleTransaction> {
+  const tx = await getTransaction(transactionId);
+  const host = HOSTS[tx.environment] ?? HOSTS.Production;
+  const res = await fetch(`${host}/inApps/v1/subscriptions/${tx.originalTransactionId}`, {
+    headers: { Authorization: `Bearer ${await appleToken()}` },
+  });
+  if (!res.ok) return tx; // fall back to the transaction itself
+  const body = (await res.json()) as StatusResponse;
+  const last = body.data
+    .flatMap((g) => g.lastTransactions)
+    .find((t) => t.originalTransactionId === tx.originalTransactionId);
+  if (!last) return tx;
+  const latest = decodeJws<AppleTransaction>(last.signedTransactionInfo);
+  if (latest.bundleId !== env('APPLE_BUNDLE_ID')) throw new HttpError(400, 'Transaction is for a different app');
+  // In a billing grace period Apple keeps access on while it retries the payment.
+  if (last.status === 4 && last.signedRenewalInfo) {
+    const grace = decodeJws<RenewalInfo>(last.signedRenewalInfo).gracePeriodExpiresDate;
+    if (grace && grace > (latest.expiresDate ?? 0)) latest.expiresDate = grace;
+  }
+  if (last.status === 5 && !latest.revocationDate) latest.revocationDate = Date.now();
+  return latest;
+}
+
 export const admin = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
     auth: { persistSession: false },

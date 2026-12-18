@@ -21,6 +21,9 @@ type Props = {
   onSetOpened: (id: string, date: string | null) => void;
   remindersOn: boolean;
   onSetReminders: (on: boolean) => void;
+  /** Expiry tracking is Premium; without it each product shows an unlock link instead. */
+  premium: boolean;
+  onUnlock: () => void;
 };
 
 const OPENED_CHOICES: { label: string; months: number }[] = [
@@ -40,7 +43,7 @@ const STATUS_STYLE: Record<ExpiryStatus, { bg: string; fg: string }> = {
 const monthDay = (key: string) =>
   fromKey(key).toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
 
-export function MyProductsScreen({ profile, entries, ratings, ranking, customProducts, onRate, opened, onSetOpened, remindersOn, onSetReminders }: Props) {
+export function MyProductsScreen({ profile, entries, ratings, ranking, customProducts, onRate, opened, onSetOpened, remindersOn, onSetReminders, premium, onUnlock }: Props) {
   const [editing, setEditing] = useState<string | null>(null);
   const usage = productUsage(entries);
   const score = scores(ranking, ratings);
@@ -70,9 +73,9 @@ export function MyProductsScreen({ profile, entries, ratings, ranking, customPro
           {tried.length} tried · {loved} loved. Products you log in your journal show up here automatically.
         </Text>
 
-        {Object.keys(opened).length > 0 && <ReminderToggle on={remindersOn} onChange={onSetReminders} />}
+        {premium && Object.keys(opened).length > 0 && <ReminderToggle on={remindersOn} onChange={onSetReminders} />}
 
-        {attention.length > 0 && (
+        {premium && attention.length > 0 && (
           <View style={styles.alert}>
             <Text style={styles.alertTitle}>
               {attention.some((t) => t.exp!.status === 'expired') ? 'Time to toss' : 'Running out of time'}
@@ -112,6 +115,7 @@ export function MyProductsScreen({ profile, entries, ratings, ranking, customPro
                 ? `Used ${u.count}× · first ${formatDate(u.first)} · last ${formatDate(u.last)}`
                 : 'Marked as tried'}
             </Text>
+            {premium ? (
             <ExpiryRow
               category={p!.category}
               exp={exp}
@@ -126,6 +130,11 @@ export function MyProductsScreen({ profile, entries, ratings, ranking, customPro
                 setEditing(null);
               }}
             />
+            ) : (
+              <Pressable onPress={onUnlock} style={styles.locked} accessibilityRole="button">
+                <Text style={styles.lockedText}>🔒 Track when it expires · Premium</Text>
+              </Pressable>
+            )}
             <Pressable
               onPress={() => onRate(id)}
               style={[styles.rateRow, ratings[id] && { borderColor: bucketOf(ratings[id]).color }]}
@@ -221,6 +230,8 @@ function ExpiryRow({
 }
 
 const styles = StyleSheet.create({
+  locked: { marginTop: 10, paddingTop: 10, borderTopWidth: 1, borderTopColor: colors.line },
+  lockedText: { color: colors.rose, fontSize: 13, fontWeight: '700' },
   rateRow: {
     marginTop: 12, alignSelf: 'flex-start', borderWidth: 1.5, borderColor: colors.rose, borderRadius: 999,
     paddingHorizontal: 14, paddingVertical: 7,

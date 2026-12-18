@@ -1,4 +1,11 @@
-import { getAvailablePurchases, isUserCancelledError, useIAP, type Purchase, type ProductSubscription } from 'expo-iap';
+import {
+  getAvailablePurchases,
+  isEligibleForIntroOfferIOS,
+  isUserCancelledError,
+  useIAP,
+  type Purchase,
+  type ProductSubscription,
+} from 'expo-iap';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
@@ -8,16 +15,16 @@ import { PRIVACY_URL, SUBSCRIPTION_SKUS, TERMS_URL, iapAvailable } from '../iap'
 import { useSubscription } from '../SubscriptionContext';
 import { colors, scriptFont } from '../theme';
 
-/** What everyone gets vs. what Premium adds. Free covers the habit (logging, ranking, social); Premium is the AI. */
+/** What everyone gets vs. what Premium adds. Free covers the habit (logging, ranking, social); Premium is the AI and expiry tracking. */
 const FEATURES: { title: string; free: boolean }[] = [
   { title: 'Daily skincare log & history', free: true },
   { title: 'Rate & rank your products', free: true },
   { title: 'Post, follow & comment', free: true },
   { title: 'Shade matches for your skin', free: true },
-  { title: 'Expiry reminders', free: true },
   { title: 'AI try-on on your own face', free: false },
   { title: 'Step-by-step guides on your face', free: false },
   { title: 'Describe your own custom looks', free: false },
+  { title: 'Expiry tracking & reminders', free: false },
 ];
 
 /** The paywall shown at the end of onboarding. Purchases need StoreKit, so Expo Go and web get a placeholder. */
@@ -90,7 +97,23 @@ function Store() {
     (p): p is ProductSubscription => !!p,
   );
   const plan = plans.find((p) => p.id === selected);
-  const trial = plan ? freeTrial(plan) : null;
+
+  // Only offer the free trial to people Apple will actually give it to (one trial per subscription group).
+  const groupId = plans.map((p) => (isIos(p) ? p.subscriptionGroupIdIOS : null)).find((g) => !!g) ?? null;
+  const [eligible, setEligible] = useState<{ group: string; ok: boolean } | null>(null);
+  useEffect(() => {
+    if (!groupId) return;
+    let live = true;
+    isEligibleForIntroOfferIOS(groupId)
+      .then((ok) => live && setEligible({ group: groupId, ok }))
+      .catch(() => live && setEligible({ group: groupId, ok: false }));
+    return () => {
+      live = false;
+    };
+  }, [groupId]);
+  const trialOk = !!eligible && eligible.group === groupId && eligible.ok;
+  const trialFor = (p: ProductSubscription) => (trialOk ? freeTrial(p) : null);
+  const trial = plan ? trialFor(plan) : null;
 
   const buy = async () => {
     if (!plan || busy) return;
@@ -146,7 +169,7 @@ function Store() {
         ) : (
           plans.map((p, i) => {
             const on = p.id === selected;
-            const t = freeTrial(p);
+            const t = trialFor(p);
             return (
               <Pressable
                 key={p.id}
@@ -338,7 +361,8 @@ const styles = StyleSheet.create({
   },
   ctaOff: { opacity: 0.5, shadowOpacity: 0 },
   ctaText: { color: '#fff', fontWeight: '800', fontSize: 17 },
-  ctaSub: { textAlign: 'center', color: colors.muted, fontSize: 13, marginTop: 10 },
+  // Apple requires the billed amount to be clear and prominent, not fine print.
+  ctaSub: { textAlign: 'center', color: colors.ink, fontSize: 15, fontWeight: '700', marginTop: 12 },
   pressed: { opacity: 0.85, transform: [{ scale: 0.99 }] },
 
   links: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 22, flexWrap: 'wrap' },

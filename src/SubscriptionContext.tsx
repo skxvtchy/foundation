@@ -1,6 +1,8 @@
+import { getAvailablePurchases, initConnection } from 'expo-iap';
 import { createContext, ReactNode, use, useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 import { useAuth } from './AuthContext';
-import { iapAvailable } from './iap';
+import { iapAvailable, SUBSCRIPTION_SKUS } from './iap';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 
 type Subscription = {
@@ -9,7 +11,7 @@ type Subscription = {
   active: boolean;
   refresh: () => Promise<void>;
   /** Sends an App Store transaction to Supabase, which checks it with Apple. Returns whether it's active. */
-  verifyTransaction: (transactionId: string) => Promise<boolean>;
+  verifyTransaction: (transactionId: string, auto?: boolean) => Promise<boolean>;
   /** Development only, when purchases can't work (Expo Go, web, or no Supabase yet): lets you past the paywall. */
   skipForDev?: () => void;
 };
@@ -33,15 +35,44 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     [],
   );
 
+  // Check on sign-in and every time the app comes back to the foreground, so renewals,
+  // expirations and refunds (recorded by the App Store notifications webhook) show up without a restart.
   useEffect(() => {
     if (!isSupabaseConfigured || !userId) return;
     let live = true;
-    Promise.resolve(supabase.rpc('has_active_subscription')).then(
-      ({ data, error }) => live && setStatus((s) => ({ ...s, [userId]: !error && data === true })),
-      () => live && setStatus((s) => ({ ...s, [userId]: false })),
-    );
+    const check = () =>
+      Promise.resolve(supabase.rpc('has_active_subscription')).then(
+        ({ data, error }) => {
+          if (!live) return;
+          const active = !error && data === true;
+          setStatus((s) => ({ ...s, [userId]: active }));
+          // Not active on the server: a purchase may have finished while the paywall was closed
+          // (Ask to Buy, a dropped connection, another device). Check the App Store quietly.
+          if (!active && !error) void syncFromStore(userId, live);
+        },
+        () => live && setStatus((s) => ({ ...s, [userId]: false })),
+      );
+    const syncFromStore = async (id: string, stillLive: boolean) => {
+      if (!iapAvailable || !stillLive) return;
+      try {
+        await initConnection();
+        const owned = (await getAvailablePurchases())
+          .filter((p) => SUBSCRIPTION_SKUS.includes(p.productId))
+          .sort((a, b) => (b.transactionDate ?? 0) - (a.transactionDate ?? 0));
+        if (!owned[0]) return;
+        const { data } = await supabase.functions.invoke('verify-purchase', { body: { transactionId: owned[0].id, auto: true } });
+        if (live && data?.active === true) setStatus((s) => ({ ...s, [id]: true }));
+      } catch {
+        // Offline or StoreKit unavailable: the next foreground tries again.
+      }
+    };
+    void check();
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void check();
+    });
     return () => {
       live = false;
+      sub.remove();
     };
   }, [userId]);
 
@@ -52,8 +83,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     refresh: async () => {
       if (userId) await load(userId);
     },
-    verifyTransaction: async (transactionId) => {
-      const { data, error } = await supabase.functions.invoke('verify-purchase', { body: { transactionId } });
+    verifyTransaction: async (transactionId, auto) => {
+      const { data, error } = await supabase.functions.invoke('verify-purchase', { body: { transactionId, auto } });
       if (error) throw new Error(`Couldn’t confirm your purchase: ${error.message}`);
       const active = data?.active === true;
       if (userId) setStatus((s) => ({ ...s, [userId]: active }));

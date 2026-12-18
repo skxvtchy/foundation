@@ -1,6 +1,7 @@
 import { router } from 'expo-router';
 import { useEffect, useMemo } from 'react';
 import { useApp } from '../AppDataContext';
+import { useSubscription } from '../SubscriptionContext';
 import { findProduct } from '../data/products';
 import {
   TrackedProduct, clearLastReminderResponse, configureNotifications, reminderUrl, syncExpiryReminders,
@@ -12,6 +13,8 @@ configureNotifications();
 /** Keeps scheduled expiry reminders in step with the stash, and opens the app where a tapped reminder points. */
 export function ReminderSync() {
   const { loaded, opened, customProducts, remindersOn } = useApp();
+  // Expiry tracking is a Premium feature: without it, nothing is scheduled (and old reminders are cleared).
+  const { active } = useSubscription();
 
   const tracked = useMemo<TrackedProduct[]>(
     () =>
@@ -24,8 +27,8 @@ export function ReminderSync() {
 
   useEffect(() => {
     if (!loaded) return;
-    syncExpiryReminders(remindersOn ? tracked : []).catch(() => {});
-  }, [loaded, remindersOn, tracked]);
+    syncExpiryReminders(remindersOn && active ? tracked : []).catch(() => {});
+  }, [loaded, remindersOn, active, tracked]);
 
   const response = useLastReminderResponse();
   useEffect(() => {

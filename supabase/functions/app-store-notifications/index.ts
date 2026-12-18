@@ -5,7 +5,7 @@
 // The notification body is only used to learn WHICH transaction changed; its details are then
 // fetched from Apple's API with our key, so a forged notification can't grant anything.
 
-import { admin, decodeJws, getTransaction, saveSubscription } from '../_shared/apple.ts';
+import { admin, decodeJws, latestTransaction, saveSubscription } from '../_shared/apple.ts';
 
 type Notification = { notificationType: string; data?: { signedTransactionInfo?: string } };
 
@@ -17,7 +17,9 @@ Deno.serve(async (req) => {
     if (!signedTx) return new Response('ignored', { status: 200 });
 
     const { transactionId } = decodeJws<{ transactionId: string }>(signedTx);
-    const tx = await getTransaction(transactionId);
+    // Save the subscription's latest state, not this notification's transaction, so out-of-order
+    // deliveries can't undo a renewal.
+    const tx = await latestTransaction(transactionId);
 
     // Keep the subscription with whoever owns it now; fall back to the account set at purchase time.
     const { data: row } = await admin()
