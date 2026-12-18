@@ -4,7 +4,7 @@ import { REPORT_REASONS, sendReport } from '../reportFlow';
 import { PostMenuProps } from './PostMenu.types';
 
 /** Apple's native pull-down menu behind a ••• button. */
-export function PostMenu({ username, saved, onView, onTry, onToggleSave, onReport }: PostMenuProps) {
+export function PostMenu({ username, saved, onView, onTry, onToggleSave, onReport, onBlock }: PostMenuProps) {
   return (
     <Host matchContents>
       <Menu label="More options" systemImage="ellipsis" modifiers={[labelStyle('iconOnly')]}>
@@ -19,6 +19,7 @@ export function PostMenu({ username, saved, onView, onTry, onToggleSave, onRepor
             ))}
           </Menu>
         )}
+        {onBlock && <Button label={`Block @${username}`} systemImage="hand.raised" role="destructive" onPress={onBlock} />}
       </Menu>
     </Host>
   );

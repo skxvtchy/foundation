@@ -1,6 +1,6 @@
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Post } from '../data/feed';
 import { PRODUCTS } from '../data/products';
 import { useApp } from '../AppDataContext';
@@ -46,6 +46,19 @@ export function FeedPost({ post, onTry, profileId, comments, onComments, onOpen 
           onTry={onTry}
           onToggleSave={() => toggleSaved(post.id)}
           onReport={canReport ? (reason) => social.report(profileId!, reason, post.id) : undefined}
+          onBlock={
+            canReport
+              ? () =>
+                  Alert.alert(`Block @${post.user}?`, 'You won’t see each other’s profiles, posts or comments, and any follows between you are removed.', [
+                    { text: 'Cancel', style: 'cancel' },
+                    {
+                      text: 'Block',
+                      style: 'destructive',
+                      onPress: () => social.block(profileId!).catch((e: Error) => Alert.alert('Couldn’t block', e.message)),
+                    },
+                  ])
+              : undefined
+          }
         />
       </View>
 

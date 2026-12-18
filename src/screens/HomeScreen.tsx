@@ -72,7 +72,7 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
   const expiredCount = expiring.filter((x) => x.exp.status === 'expired').length;
 
   // Feed: posts from people you follow; if you follow none of them yet, everyone's public posts.
-  const { me, byUsernames, isFollowing, commentCounts, feedPosts, version } = useSocial();
+  const { me, byUsernames, isFollowing, commentCounts, feedPosts, version, blockedIds } = useSocial();
   const [openPost, setOpenPost] = useState<string | null>(null);
   const [counts, setCounts] = useState<Record<string, number>>({});
   useEffect(() => {
@@ -108,7 +108,7 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
       live = false;
     };
   }, [me, feedPosts, version]);
-  const all = [...shared, ...FEED];
+  const all = [...shared, ...FEED].filter((p) => !blockedIds.has(p.profileId ?? creators[p.user] ?? ''));
   const idOf = (p: Post) => p.profileId ?? creators[p.user];
   const fromFriends = all.filter((p) => idOf(p) && (isFollowing(idOf(p)!) || idOf(p) === me?.id));
   const feed = fromFriends.length > 0 ? { following: true, posts: fromFriends } : { following: false, posts: all };

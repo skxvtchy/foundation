@@ -6,6 +6,7 @@ import { File } from 'expo-file-system';
 import { PickedPhoto, downloadPhoto, pickPhoto } from '../photos';
 import { recommend } from '../recommend';
 import { colors, radius } from '../theme';
+import { ensureAiConsent } from '../aiConsent';
 import { applyStep, tryOnLook, uploadSelfie } from '../tryOn';
 import { JournalEntry } from '../useAppData';
 import { today } from '../dates';
@@ -90,6 +91,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
   const generate = async () => {
     if (!selfie) return;
     if (isCustom && !customOk) return setError('Describe the look you want first.');
+    if (!(await ensureAiConsent())) return;
     setBusy(true);
     setError(null);
     try {
@@ -116,6 +118,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
   const runSteps = async () => {
     if (!selfie) return;
     if (isCustom && !customOk) return setError('Describe the look you want first.');
+    if (!(await ensureAiConsent())) return;
     const id = ++runId.current;
     const target = look;
     setBusy(true);

@@ -56,6 +56,10 @@ type Social = {
   uploadAvatar: (localUri: string) => Promise<string>;
   /** Makes your account public (anyone can find and see you) or private (only your followers). */
   setPublic: (isPublic: boolean) => Promise<void>;
+  /** Blocks someone: neither of you sees the other's profile, posts or comments any more. */
+  block: (profileId: string) => Promise<void>;
+  /** Profiles you've blocked this session (hidden right away, before the next reload). */
+  blockedIds: Set<string>;
   /** Hides your profile and posts from everyone until you sign in again. */
   deactivate: () => Promise<void>;
   /** Recent posts you're allowed to see, newest first. */
@@ -152,6 +156,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<PublicProfile | null>(null);
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
   const [version, setVersion] = useState(0);
+  const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     if (!isSupabaseConfigured || !userId) return;
@@ -286,6 +291,19 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         throw new Error(`Couldn’t change your privacy: ${error.message}`);
       }
     },
+    block: async (profileId) => {
+      if (!me) throw new Error('Sign in first.');
+      const { error } = await supabase.rpc('block_profile', { p_profile: profileId });
+      if (error) throw new Error(`Couldn’t block: ${error.message}`);
+      setBlockedIds((s) => new Set(s).add(profileId));
+      setFollowingIds((s) => {
+        const next = new Set(s);
+        next.delete(profileId);
+        return next;
+      });
+      setVersion((v) => v + 1);
+    },
+    blockedIds,
     deactivate: async () => {
       if (!me) throw new Error('Sign in first.');
       const { error } = await supabase.from('profiles').update({ deactivated: true }).eq('id', me.id);

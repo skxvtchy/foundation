@@ -6,4 +6,6 @@ export type PostMenuProps = {
   onToggleSave: () => void;
   /** Present when you're allowed to report this person. */
   onReport?: (reason: string) => Promise<void>;
+  /** Present when you're allowed to block this person. */
+  onBlock?: () => void;
 };
