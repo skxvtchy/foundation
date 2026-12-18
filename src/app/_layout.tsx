@@ -6,7 +6,7 @@ import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppDataProvider, useApp } from '../AppDataContext';
 import { AuthProvider, useAuth } from '../AuthContext';
-import { isSupabaseConfigured } from '../lib/supabase';
+import { SocialProvider } from '../SocialContext';
 import { SubscriptionProvider, useSubscription } from '../SubscriptionContext';
 import { AnimatedSplash } from '../components/AnimatedSplash';
 import { ReminderSync } from '../components/ReminderSync';
@@ -17,14 +17,15 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 
 function RootStack() {
   const { loaded } = useApp();
-  const { session, ready } = useAuth();
+  const { session, ready, devSkipped } = useAuth();
   const subscription = useSubscription();
   const [fontsLoaded] = useFonts({ Pacifico_400Regular });
   const [splashDone, setSplashDone] = useState(false);
   const finishSplash = useCallback(() => setSplashDone(true), []);
   if (!loaded || !fontsLoaded || !ready || !subscription.ready) return null;
-  // Until Supabase keys are in .env, skip the sign-in gate so the app stays usable.
-  const signedIn = !isSupabaseConfigured || !!session;
+  // Everyone starts at create-account / sign-in, then onboarding. Before Supabase is set up,
+  // the sign-in screen offers a development-only way past it.
+  const signedIn = !!session || devSkipped;
   return (
     <>
     <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colors.bg } }}>
@@ -34,6 +35,11 @@ function RootStack() {
         <Stack.Screen name="undertone" />
         <Stack.Screen name="entry" />
         <Stack.Screen name="paywall" options={{ gestureEnabled: false }} />
+        <Stack.Screen name="people" />
+        <Stack.Screen name="profile" />
+        <Stack.Screen name="user/[username]" />
+        <Stack.Screen name="edit-profile" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" options={{ gestureEnabled: false }} />
@@ -50,10 +56,12 @@ export default function RootLayout() {
     <SafeAreaProvider>
       <AuthProvider>
         <SubscriptionProvider>
-          <AppDataProvider>
-            <RootStack />
-            <StatusBar style="dark" />
-          </AppDataProvider>
+          <SocialProvider>
+            <AppDataProvider>
+              <RootStack />
+              <StatusBar style="dark" />
+            </AppDataProvider>
+          </SocialProvider>
         </SubscriptionProvider>
       </AuthProvider>
     </SafeAreaProvider>

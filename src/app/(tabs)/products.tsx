@@ -4,19 +4,23 @@ import { useApp } from '../../AppDataContext';
 import { Screen } from '../../components/Screen';
 import { MyProductsScreen } from '../../screens/MyProductsScreen';
 import { ProductsScreen } from '../../screens/ProductsScreen';
+import { RankScreen } from '../../screens/RankScreen';
+import { UsingScreen } from '../../screens/UsingScreen';
 import { colors } from '../../theme';
 
-type Segment = 'kit' | 'tried';
+type Segment = 'using' | 'kit' | 'tried' | 'ranked';
 const VIEWS: { key: Segment; label: string }[] = [
+  { key: 'using', label: 'Using' },
   { key: 'kit', label: 'For you' },
   { key: 'tried', label: 'Tried' },
+  { key: 'ranked', label: 'Ranked' },
 ];
 
 /** One tab for products: recommendations and what you've tried. */
 export default function ProductsRoute() {
   const app = useApp();
   const { view: param } = useLocalSearchParams<{ view?: string }>();
-  const view: Segment = param === 'tried' ? 'tried' : 'kit';
+  const view: Segment = param === 'kit' || param === 'tried' || param === 'ranked' ? param : 'using';
   if (!app.profile) return null;
 
   return (
@@ -40,8 +44,19 @@ export default function ProductsRoute() {
           })}
         </View>
       </View>
-      {view === 'kit' ? (
+      {view === 'using' ? (
+        <UsingScreen entries={app.entries} customProducts={app.customProducts} opened={app.opened} ratings={app.ratings} />
+      ) : view === 'kit' ? (
         <ProductsScreen profile={app.profile} />
+      ) : view === 'ranked' ? (
+        <RankScreen
+          entries={app.entries}
+          ratings={app.ratings}
+          opened={app.opened}
+          customProducts={app.customProducts}
+          ranking={app.ranking}
+          onRank={app.setRanking}
+        />
       ) : (
         <MyProductsScreen
           profile={app.profile}

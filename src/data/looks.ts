@@ -1,3 +1,4 @@
+import { ImageSourcePropType } from 'react-native';
 import { Category } from './products';
 
 export type Look = {
@@ -10,6 +11,37 @@ export type Look = {
 };
 
 export type LookStep = { title: string; tip: string };
+
+/** Example photo for each look's picker card (the same photos as the Explore feed). */
+export const LOOK_IMAGES: Record<string, ImageSourcePropType> = {
+  natural: require('../../assets/feed/natural.jpg'),
+  'soft-glam': require('../../assets/feed/soft-glam.jpg'),
+  'red-lip': require('../../assets/feed/red-lip.jpg'),
+  'smoky-eye': require('../../assets/feed/smoky-eye.jpg'),
+  'glass-skin': require('../../assets/feed/glass-skin.jpg'),
+  'sun-kissed': require('../../assets/feed/sun-kissed.jpg'),
+  'graphic-liner': require('../../assets/feed/graphic-liner.jpg'),
+  bridal: require('../../assets/feed/bridal.jpg'),
+};
+
+export const CUSTOM_ID = 'custom';
+
+/** A look the user describes in their own words. Steps must match CUSTOM_STEPS in server/looks.mjs. */
+export function customLook(text: string): Look {
+  return {
+    id: CUSTOM_ID,
+    name: 'Your style',
+    emoji: '🎨',
+    description: text,
+    categories: ['foundation', 'concealer', 'eyeshadow', 'mascara', 'blush', 'lips'],
+    steps: [
+      { title: 'Base', tip: 'Even out your skin with foundation and concealer first, so everything after it sits well.' },
+      { title: 'Eyes', tip: 'Brows, then shadow, liner and mascara: build the eye from light to dark.' },
+      { title: 'Cheeks', tip: 'Blush, bronzer or highlight: blend upward toward your temples.' },
+      { title: 'Lips', tip: 'Line first if the colour is bold, then fill in.' },
+    ],
+  };
+}
 
 export const LOOKS: Look[] = [
   { id: 'natural', name: 'Natural', emoji: '🌿', description: 'Skin-like base, groomed brows, a touch of mascara and tinted lips.', categories: ['foundation', 'concealer', 'brows', 'mascara', 'lips'],

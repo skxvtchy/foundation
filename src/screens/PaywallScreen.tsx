@@ -3,6 +3,7 @@ import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../AuthContext';
+import { isSupabaseConfigured } from '../lib/supabase';
 import { PRIVACY_URL, SUBSCRIPTION_SKUS, TERMS_URL, iapAvailable } from '../iap';
 import { useSubscription } from '../SubscriptionContext';
 import { colors, scriptFont } from '../theme';
@@ -11,7 +12,7 @@ const BENEFITS: { icon: SymbolViewProps['name']; title: string; body: string }[]
   { icon: 'wand.and.stars', title: 'Unlimited AI try-on', body: 'See any look on your own face before you buy a thing.' },
   { icon: 'list.number', title: 'Step-by-step guides', body: 'Every look broken into photo steps on your face.' },
   { icon: 'paintpalette.fill', title: 'Your perfect shades', body: 'Products matched to your skin, undertone and budget.' },
-  { icon: 'calendar.badge.clock', title: 'Kit & glow-up tracking', body: 'Expiry reminders and a private progress diary.' },
+  { icon: 'calendar.badge.clock', title: 'Kit & glow-up tracking', body: 'Expiry reminders and a private skincare history.' },
 ];
 
 /** The paywall shown at the end of onboarding. Purchases need StoreKit, so Expo Go and web get a placeholder. */
@@ -34,7 +35,7 @@ export function PaywallScreen() {
             </View>
           ))}
         </View>
-        {iapAvailable ? <Store /> : <NoStore />}
+        {iapAvailable && isSupabaseConfigured ? <Store /> : <NoStore />}
       </ScrollView>
     </View>
   );
@@ -188,9 +189,13 @@ function NoStore() {
   const { skipForDev } = useSubscription();
   return (
     <View style={styles.noStore}>
-      <Text style={styles.noStoreTitle}>Subscriptions need the iPhone app</Text>
+      <Text style={styles.noStoreTitle}>
+        {isSupabaseConfigured ? 'Subscriptions need the iPhone app' : 'Subscriptions aren’t set up yet'}
+      </Text>
       <Text style={styles.fine}>
-        In-app purchases only work in an iOS development or App Store build, not in Expo Go or on the web.
+        {isSupabaseConfigured
+          ? 'In-app purchases only work in an iOS development or App Store build, not in Expo Go or on the web.'
+          : 'Add your Supabase keys to .env.local so purchases can be confirmed. See docs/SETUP.md.'}
       </Text>
       {skipForDev && (
         <Pressable style={[styles.cta, { marginTop: 16 }]} onPress={skipForDev}>

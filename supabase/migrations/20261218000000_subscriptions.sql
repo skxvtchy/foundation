@@ -1,4 +1,4 @@
--- App Store subscriptions for Baddies. Paste into Supabase → SQL Editor → Run.
+-- App Store subscriptions for Baddies. Applied with `supabase db push` (or paste into SQL Editor → Run).
 -- Rows are written only by the edge functions (service role) after Apple confirms the purchase.
 
 create table if not exists public.subscriptions (

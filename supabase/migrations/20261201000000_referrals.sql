@@ -1,4 +1,4 @@
--- Referral system for Baddies. Paste into Supabase → SQL Editor → Run.
+-- Referral system for Baddies. Applied with `supabase db push` (or paste into SQL Editor → Run).
 
 create table if not exists public.referral_codes (
   user_id uuid primary key references auth.users (id) on delete cascade,

@@ -24,6 +24,14 @@ export type Profile = {
   termsAcceptedAt?: string;
   /** Whether they allowed their photos to be sent to Higgsfield for AI try-on. Ask again if unset. */
   aiPhotoConsent?: boolean;
+  /** Chosen username (without @). Synced to the public profile when signed in. */
+  username?: string;
+  /** Name shown on your profile. */
+  displayName?: string;
+  /** Profile picture saved in the app's documents folder. */
+  avatarUri?: string;
+  /** Face photo taken or chosen during onboarding, saved in the app's documents folder. */
+  selfieUri?: string;
 };
 
 export type Category =

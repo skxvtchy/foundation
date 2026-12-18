@@ -5,9 +5,12 @@ import { LOOKS } from '../data/looks';
 import { PRODUCTS } from '../data/products';
 import { colors, radius } from '../theme';
 
-type Props = { post: Post; onTry: () => void };
+import { openUser } from '../openUser';
+import { FollowButton } from './FollowButton';
 
-export function FeedPost({ post, onTry }: Props) {
+type Props = { post: Post; onTry: () => void; profileId?: string; comments?: number; onComments?: () => void };
+
+export function FeedPost({ post, onTry, profileId, comments, onComments }: Props) {
   const [liked, setLiked] = useState(false);
   const [saved, setSaved] = useState(false);
   const look = LOOKS.find((l) => l.id === post.lookId);
@@ -18,6 +21,7 @@ export function FeedPost({ post, onTry }: Props) {
   return (
     <View style={styles.post}>
       <View style={styles.head}>
+        <Pressable onPress={() => openUser(post.user)} style={styles.headLink} accessibilityRole="link" accessibilityLabel={`@${post.user}`}>
         <View style={[styles.avatar, { backgroundColor: post.avatar }]}>
           <Text style={styles.avatarText}>{post.user[0].toUpperCase()}</Text>
         </View>
@@ -28,6 +32,8 @@ export function FeedPost({ post, onTry }: Props) {
             {post.ago}
           </Text>
         </View>
+        </Pressable>
+        <FollowButton profileId={profileId} compact />
       </View>
 
       <View style={styles.photoWrap}>
@@ -46,6 +52,12 @@ export function FeedPost({ post, onTry }: Props) {
           <Text style={styles.action}>{liked ? '♥' : '♡'}</Text>
         </Pressable>
         <Text style={styles.likes}>{(post.likes + (liked ? 1 : 0)).toLocaleString()}</Text>
+        {onComments && (
+          <Pressable onPress={onComments} hitSlop={8} style={styles.commentBtn} accessibilityLabel="Comments">
+            <Text style={styles.commentIcon}>💬</Text>
+            <Text style={styles.likes}>{comments ?? 0}</Text>
+          </Pressable>
+        )}
         <View style={{ flex: 1 }} />
         <Pressable onPress={() => setSaved((v) => !v)} hitSlop={8}>
           <Text style={[styles.save, saved && styles.saveOn]}>{saved ? 'Saved' : 'Save'}</Text>
@@ -76,6 +88,9 @@ export function FeedPost({ post, onTry }: Props) {
 }
 
 const styles = StyleSheet.create({
+  headLink: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  commentBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, marginLeft: 14 },
+  commentIcon: { fontSize: 18 },
   post: { marginBottom: 28 },
   head: { flexDirection: 'row', alignItems: 'center', gap: 10, marginBottom: 10 },
   avatar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

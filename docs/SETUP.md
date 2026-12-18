@@ -2,14 +2,16 @@
 
 What you need to do outside the code to turn on accounts, subscriptions and AI try-on.
 
+Every variable is listed in `.env.example`: copy it to `.env.local` and fill it in as you go.
+
 ## 1. Supabase (accounts)
 
 1. Copy `.env.example` → `.env.local` and fill in `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
-2. **Authentication → Sign In / Providers → Email**: turn on **Confirm email**.
-3. **Authentication → Email Templates → Confirm signup**: make sure the body includes `{{ .Token }}` (the app asks for the 6-digit code, not a link).
+2. **Authentication → Sign In / Providers → Email**: make sure Email is enabled. Sign-in and email sign-up both use a 6-digit code (no passwords).
+3. **Authentication → Email Templates**: in both **Magic Link** and **Confirm signup**, make sure the body includes `{{ .Token }}` (the app asks for the 6-digit code, not a link). Set **Email OTP Length** to 6 under Providers → Email if it isn't already.
 4. **Authentication → SMTP Settings**: connect Resend (the built-in sender only allows a few emails an hour).
 5. **Authentication → URL Configuration → Redirect URLs**: add `foundation://auth-callback` and `exp://**`.
-6. **SQL Editor**: run `supabase/referrals.sql` (if you haven't) and `supabase/subscriptions.sql`.
+6. **Database tables**: run `supabase db push` (see section 4), or paste each file in `supabase/migrations/` into SQL Editor → Run, oldest first.
 
 ## 2. Google sign-in
 
@@ -64,6 +66,7 @@ npx eas-cli@latest build --profile development --platform ios
 
 Install it on your iPhone, sign in, finish onboarding, and buy with your sandbox tester. Purchases are free in sandbox and renew quickly (a yearly plan renews every hour).
 
-## 7. AI try-on server
+## 7. AI try-on server (Higgsfield)
 
-Put your Higgsfield keys in `server/.env` (see `server/.env.example`) and run `npm run tryon-server`.
+Put `HF_API_KEY_ID` and `HF_API_KEY_SECRET` from https://console.higgsfield.ai in `.env.local`, then run `npm run tryon-server`.
+It powers the Glam tab: the final-look preview and the step-by-step mode, which makes a new image of the user's face for every makeup step.

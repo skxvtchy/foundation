@@ -12,23 +12,23 @@ type Auth = {
   session: Session | null;
   /** True once the stored session (if any) has been restored. */
   ready: boolean;
-  /** Creates the account and emails a 6-digit code. Returns true if a code must be entered first. */
-  signUp: (email: string, password: string) => Promise<boolean>;
-  /** Checks the code from the sign-up email; signs the user in on success. */
-  verifySignUp: (email: string, code: string) => Promise<void>;
-  resendSignUpCode: (email: string) => Promise<void>;
-  logIn: (email: string, password: string) => Promise<void>;
-  sendPasswordReset: (email: string) => Promise<void>;
+  /**
+   * Emails a 6-digit code. `createAccount` true (sign up) makes the account if it's new;
+   * false (sign in) only works for existing accounts.
+   */
+  sendCode: (email: string, createAccount: boolean) => Promise<void>;
+  /** Checks the emailed code; signs the user in on success. */
+  verifyCode: (email: string, code: string) => Promise<void>;
   /** Returns false if the user cancelled. */
   logInWithGoogle: () => Promise<boolean>;
   logInWithApple: () => Promise<boolean>;
   signOut: () => Promise<void>;
   /** Permanently deletes the account on the server, then signs out. */
   deleteAccount: () => Promise<void>;
+  /** Development builds only: lets you past the sign-in screen without an account. */
+  skipForDev?: () => void;
+  devSkipped: boolean;
 };
-
-/** Thrown by logIn when the account exists but the email hasn't been confirmed yet. */
-export class EmailNotConfirmedError extends Error {}
 
 const AuthContext = createContext<Auth | null>(null);
 
@@ -39,6 +39,7 @@ function requireConfig() {
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [session, setSession] = useState<Session | null>(null);
   const [ready, setReady] = useState(!isSupabaseConfigured);
+  const [devSkipped, setDevSkipped] = useState(false);
 
   useEffect(() => {
     if (!isSupabaseConfigured) return;
@@ -53,35 +54,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const auth: Auth = {
     session,
     ready,
-    signUp: async (email, password) => {
+    devSkipped,
+    skipForDev: __DEV__ ? () => setDevSkipped(true) : undefined,
+    sendCode: async (email, createAccount) => {
       requireConfig();
-      const { data, error } = await supabase.auth.signUp({ email, password });
-      if (error) throw error;
-      // With "Confirm email" on, Supabase returns no session until the code is verified.
-      // An already-registered email comes back with no identities (Supabase hides that it exists).
-      if (data.user && data.user.identities?.length === 0) {
-        throw new Error('An account with this email already exists. Log in instead.');
+      const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: createAccount } });
+      // Sign-in with an email that has no account: Supabase refuses to create one.
+      if (error && !createAccount && (error.code === 'otp_disabled' || /signups not allowed/i.test(error.message))) {
+        throw new Error('There’s no account with this email yet. Go back and create one.');
       }
-      return !data.session;
+      if (error) throw error;
     },
-    verifySignUp: async (email, code) => {
+    verifyCode: async (email, code) => {
       const { error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' });
-      if (error) throw error;
-    },
-    resendSignUpCode: async (email) => {
-      const { error } = await supabase.auth.resend({ type: 'signup', email });
-      if (error) throw error;
-    },
-    logIn: async (email, password) => {
-      requireConfig();
-      const { error } = await supabase.auth.signInWithPassword({ email, password });
-      if (error?.code === 'email_not_confirmed') throw new EmailNotConfirmedError(error.message);
-      if (error?.code === 'invalid_credentials') throw new Error('Wrong email or password.');
-      if (error) throw error;
-    },
-    sendPasswordReset: async (email) => {
-      requireConfig();
-      const { error } = await supabase.auth.resetPasswordForEmail(email);
+      if (error?.code === 'otp_expired') throw new Error('That code is wrong or has expired. Check it, or send a new one.');
       if (error) throw error;
     },
     logInWithGoogle: async () => {
@@ -134,6 +120,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return true;
     },
     signOut: async () => {
+      setDevSkipped(false);
+      if (!isSupabaseConfigured) return;
       const { error } = await supabase.auth.signOut({ scope: 'local' });
       if (error) throw error;
     },

@@ -29,7 +29,7 @@ async function post(path: string, payload: object): Promise<string> {
 }
 
 /** Full look in one edit. */
-export function tryOnLook(opts: { imageBase64: string; mimeType: string; lookId: string; undertone: Undertone }) {
+export function tryOnLook(opts: { imageBase64: string; mimeType: string; lookId: string; undertone: Undertone; custom?: string }) {
   return post('/try-on', opts);
 }
 
@@ -39,6 +39,6 @@ export function uploadSelfie(opts: { imageBase64: string; mimeType: string }) {
 }
 
 /** Apply one tutorial step on top of imageUrl (the selfie, or the previous step's result). */
-export function applyStep(opts: { imageUrl: string; lookId: string; stepIndex: number; undertone: Undertone }) {
+export function applyStep(opts: { imageUrl: string; lookId: string; stepIndex: number; undertone: Undertone; custom?: string }) {
   return post('/step', opts);
 }

@@ -86,7 +86,7 @@ export function trophies(entries: JournalEntry[], ratings: Record<string, Rating
   const looks = new Set(entries.filter((e) => e.lookId).map((e) => e.lookId)).size;
   const loved = Object.values(ratings).filter((r) => r === 'love').length;
   return [
-    { id: 'first', icon: '📸', title: 'First photo', detail: 'Take your first diary photo', earned: photos >= 1 },
+    { id: 'first', icon: '📸', title: 'First photo', detail: 'Take your first skincare history photo', earned: photos >= 1 },
     { id: 'week', icon: '🔥', title: '7-day streak', detail: 'A photo every day for a week', earned: best >= 7 },
     { id: 'month', icon: '👑', title: '30-day streak', detail: 'A full month of photos', earned: best >= 30 },
     { id: 'tried10', icon: '🧴', title: 'Product explorer', detail: 'Try 10 products', earned: tried >= 10 },

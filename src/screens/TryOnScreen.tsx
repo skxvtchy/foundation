@@ -1,7 +1,8 @@
 import { useRef, useState } from 'react';
-import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import { LOOKS, Look } from '../data/looks';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { CUSTOM_ID, LOOK_IMAGES, LOOKS, Look, customLook } from '../data/looks';
 import { CATEGORY_LABEL, Profile } from '../data/products';
+import { File } from 'expo-file-system';
 import { PickedPhoto, downloadPhoto, pickPhoto } from '../photos';
 import { recommend } from '../recommend';
 import { colors, radius } from '../theme';
@@ -42,8 +43,22 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
     );
   };
 
-  const [selfie, setSelfie] = useState<PickedPhoto | null>(null);
+  // Start with the face photo from onboarding, if there is one.
+  const [selfie, setSelfie] = useState<PickedPhoto | null>(() =>
+    profile.selfieUri ? { uri: profile.selfieUri, mimeType: guessMime(profile.selfieUri) } : null,
+  );
   const [look, setLook] = useState<Look>(LOOKS[1]);
+  const [customText, setCustomText] = useState('');
+  const isCustom = look.id === CUSTOM_ID;
+  const customOk = customText.trim().length >= 3;
+  /** Typing a new description throws away results made from the old one. */
+  const changeCustom = (text: string) => {
+    setCustomText(text);
+    setLook(customLook(text));
+    runId.current++;
+    setResults((r) => r.filter((x) => x.look.id !== CUSTOM_ID));
+    setTutorials((t) => ({ ...t, [CUSTOM_ID]: [] }));
+  };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [results, setResults] = useState<Result[]>([]);
@@ -73,12 +88,14 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
   };
 
   const generate = async () => {
-    if (!selfie?.base64) return;
+    if (!selfie) return;
+    if (isCustom && !customOk) return setError('Describe the look you want first.');
     setBusy(true);
     setError(null);
     try {
       const url = await tryOnLook({
-        imageBase64: selfie.base64,
+        custom: isCustom ? customText : undefined,
+        imageBase64: await selfieBase64(selfie),
         mimeType: selfie.mimeType,
         lookId: look.id,
         undertone: profile.undertone,
@@ -97,18 +114,20 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
 
   /** Generate each step in order, each one built on the previous step's image. */
   const runSteps = async () => {
-    if (!selfie?.base64) return;
+    if (!selfie) return;
+    if (isCustom && !customOk) return setError('Describe the look you want first.');
     const id = ++runId.current;
     const target = look;
     setBusy(true);
     setError(null);
     try {
-      selfieUrl.current ??= await uploadSelfie({ imageBase64: selfie.base64, mimeType: selfie.mimeType });
+      selfieUrl.current ??= await uploadSelfie({ imageBase64: await selfieBase64(selfie), mimeType: selfie.mimeType });
       const done = [...(tutorials[target.id] ?? [])];
       for (let i = done.length; i < target.steps.length; i++) {
         if (runId.current !== id) return;
         setStepBusy(i);
         const url = await applyStep({
+          custom: target.id === CUSTOM_ID ? target.description : undefined,
           imageUrl: i === 0 ? selfieUrl.current : done[i - 1],
           lookId: target.id,
           stepIndex: i,
@@ -227,24 +246,61 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
         {/* Styles */}
         <Text style={styles.section}>Choose a style</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
+          <Pressable
+            disabled={busy}
+            onPress={() => setLook(customLook(customText))}
+            style={[styles.lookCard, styles.customCard, isCustom && styles.lookCardOn]}
+            accessibilityRole="button"
+            accessibilityLabel="Describe your own style"
+          >
+            <Text style={styles.customPlus}>＋</Text>
+            <Text style={styles.customLabel}>Your own{'\n'}style</Text>
+          </Pressable>
           {LOOKS.map((l) => {
             const done =
               mode === 'steps'
                 ? (tutorials[l.id]?.length ?? 0) === l.steps.length
                 : results.some((r) => r.look.id === l.id);
+            const on = l.id === look.id;
             return (
-              <Pressable key={l.id} disabled={busy} onPress={() => setLook(l)} style={[styles.lookChip, l.id === look.id && styles.lookChipOn]}>
-                <Text style={styles.lookEmoji}>{l.emoji}</Text>
-                <Text style={styles.lookName}>{l.name}</Text>
-                {done && <Text style={styles.lookDone}>✓ {mode === 'steps' ? 'done' : 'tried'}</Text>}
+              <Pressable
+                key={l.id}
+                disabled={busy}
+                onPress={() => setLook(l)}
+                style={[styles.lookCard, on && styles.lookCardOn]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={l.name}
+              >
+                <Image source={LOOK_IMAGES[l.id]} style={styles.lookImg} />
+                <View style={styles.lookShade} />
+                {done && (
+                  <View style={styles.lookDoneBadge}>
+                    <Text style={styles.lookDoneText}>✓</Text>
+                  </View>
+                )}
+                <Text style={styles.lookCardName} numberOfLines={2}>{l.name}</Text>
               </Pressable>
             );
           })}
         </ScrollView>
-        <Text style={styles.lookDesc}>
-          {look.description}
-          {mode === 'steps' ? ` ${look.steps.length} steps.` : ''}
-        </Text>
+        {isCustom ? (
+          <TextInput
+            value={customText}
+            onChangeText={changeCustom}
+            editable={!busy}
+            placeholder="Describe it, e.g. “brown smoky eye with a glossy pink lip”"
+            placeholderTextColor={colors.tertiary}
+            maxLength={160}
+            multiline
+            style={styles.customInput}
+          />
+        ) : (
+          <Text style={styles.lookDesc}>
+            {look.description}
+            {mode === 'steps' ? ` ${look.steps.length} steps.` : ''}
+          </Text>
+        )}
 
         {error && (
           <View style={styles.error}>
@@ -398,14 +454,32 @@ const styles = StyleSheet.create({
   toggleOn: { backgroundColor: colors.rose },
   toggleText: { fontWeight: '700', color: colors.ink },
   section: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 22, marginBottom: 10 },
-  lookChip: {
-    width: 104, padding: 12, borderRadius: radius, backgroundColor: colors.card, borderWidth: 2,
-    borderColor: colors.line, alignItems: 'center',
+  lookCard: {
+    width: 104, height: 138, borderRadius: radius, overflow: 'hidden', backgroundColor: colors.line,
+    borderWidth: 3, borderColor: 'transparent', justifyContent: 'flex-end',
   },
-  lookChipOn: { borderColor: colors.rose, backgroundColor: colors.roseSoft },
-  lookEmoji: { fontSize: 26 },
-  lookName: { fontWeight: '700', color: colors.ink, fontSize: 13, marginTop: 4, textAlign: 'center' },
-  lookDone: { color: colors.good, fontSize: 11, fontWeight: '700', marginTop: 2 },
+  lookCardOn: { borderColor: colors.rose },
+  lookImg: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
+  lookShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.18)' },
+  lookCardName: {
+    color: '#fff', fontWeight: '800', fontSize: 13, padding: 8,
+    textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4,
+  },
+  lookDoneBadge: {
+    position: 'absolute', top: 6, right: 6, width: 22, height: 22, borderRadius: 11,
+    backgroundColor: colors.good, alignItems: 'center', justifyContent: 'center',
+  },
+  lookDoneText: { color: '#fff', fontWeight: '800', fontSize: 12 },
+  customCard: {
+    backgroundColor: colors.roseSoft, alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed',
+    borderColor: colors.rose, borderWidth: 2,
+  },
+  customPlus: { fontSize: 30, color: colors.rose, fontWeight: '300' },
+  customLabel: { color: colors.rose, fontWeight: '800', fontSize: 13, textAlign: 'center', marginTop: 4 },
+  customInput: {
+    marginTop: 10, minHeight: 64, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,
+    padding: 12, fontSize: 15, color: colors.ink, textAlignVertical: 'top',
+  },
   lookDesc: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 10 },
   error: { backgroundColor: colors.badSoft, borderRadius: 12, padding: 12, marginTop: 14 },
   errorText: { color: colors.bad, fontSize: 14, lineHeight: 20 },
@@ -442,3 +516,13 @@ const styles = StyleSheet.create({
   stepPendingText: { color: colors.muted, fontWeight: '600' },
   disclaimer: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 20 },
 });
+
+/** The onboarding photo is saved as a file, so read its bytes when it's first sent. */
+async function selfieBase64(p: PickedPhoto): Promise<string> {
+  return p.base64 ?? (await new File(p.uri).base64());
+}
+
+function guessMime(uri: string): string {
+  const ext = uri.split('.').pop()?.toLowerCase();
+  return ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+}

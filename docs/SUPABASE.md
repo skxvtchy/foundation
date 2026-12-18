@@ -47,7 +47,7 @@ The app signs people in with a 6-digit code (`signInWithOtp` + `verifyOtp`).
 
 ## 4. Create the referral tables
 
-Open **SQL Editor → New query**, paste all of [`supabase/referrals.sql`](../supabase/referrals.sql) and click **Run**.
+Open **SQL Editor → New query**, paste all of [`supabase/migrations/20261201000000_referrals.sql`](../supabase/migrations/20261201000000_referrals.sql) and click **Run**.
 It creates:
 
 | Object | What it does |

@@ -22,8 +22,31 @@ const UNDERTONE_HINT = {
   neutral: 'Choose shades that flatter a neutral undertone.',
 };
 
-export function buildPrompt(lookId, undertone) {
-  const look = LOOK_PROMPTS[lookId];
+// "Your own style": the user describes a makeup look in their own words. The text is
+// only ever used inside a makeup-only frame, cut to a short length.
+export const CUSTOM_ID = 'custom';
+const CUSTOM_MAX = 160;
+
+export function cleanCustom(text) {
+  if (typeof text !== 'string') return null;
+  const t = text.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, CUSTOM_MAX);
+  return t.length >= 3 ? t : null;
+}
+
+const customPrompt = (text) =>
+  `Apply this makeup look, changing nothing but the makeup: ${text}.`;
+
+// Generic order for a custom look. Must match CUSTOM_STEPS in src/data/looks.ts.
+const CUSTOM_STEPS = [
+  'the face base only (foundation, concealer, any contour or powder this look needs)',
+  'the eye makeup only (brows, eyeshadow, eyeliner and mascara)',
+  'the cheeks only (blush, bronzer and highlight)',
+  'the lips only',
+];
+
+export function buildPrompt(lookId, undertone, custom) {
+  const text = lookId === CUSTOM_ID ? cleanCustom(custom) : null;
+  const look = text ? customPrompt(text) : LOOK_PROMPTS[lookId];
   if (!look) return null;
   return [look, UNDERTONE_HINT[undertone] ?? '', KEEP_IDENTITY].filter(Boolean).join(' ');
 }
@@ -94,8 +117,11 @@ const STEP_FRAME =
   'This photo shows a person partway through doing their makeup. Add ONLY this next step, on top of what is already there: ';
 const KEEP_EXISTING = 'Keep every bit of makeup already applied exactly as it is.';
 
-export function buildStepPrompt(lookId, stepIndex, undertone) {
-  const step = LOOK_STEPS[lookId]?.[stepIndex];
+export function buildStepPrompt(lookId, stepIndex, undertone, custom) {
+  const text = lookId === CUSTOM_ID ? cleanCustom(custom) : null;
+  const step = text
+    ? CUSTOM_STEPS[stepIndex] && `For this makeup look: "${text}", apply ${CUSTOM_STEPS[stepIndex]}.`
+    : LOOK_STEPS[lookId]?.[stepIndex];
   if (!step) return null;
   return [STEP_FRAME + step, KEEP_EXISTING, UNDERTONE_HINT[undertone] ?? '', KEEP_IDENTITY].filter(Boolean).join(' ');
 }

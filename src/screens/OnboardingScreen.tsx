@@ -1,15 +1,18 @@
 import * as ImagePicker from 'expo-image-picker';
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Animated, Easing, Image, ImageSourcePropType, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView,
   StyleSheet, Text, TextInput, View,
 } from 'react-native';
+import { cleanUsername } from '../components/Avatar';
 import { isValidCode, normalizeCode } from '../referral';
 import { Profile } from '../data/products';
 import { PRIVACY_URL, TERMS_URL } from '../iap';
+import { pickPhoto, savePhoto } from '../photos';
 import { requestReminderPermission } from '../reminders';
-import { colors, scriptFont } from '../theme';
+import { colors } from '../theme';
+import { USERNAME_MESSAGE, useUsernameCheck } from '../useUsernameCheck';
 
 type Option = { label: string; sub?: string; value: string; emoji?: string; images?: ImageSourcePropType[] };
 
@@ -132,13 +135,14 @@ type Props = {
 };
 
 type Step =
-  | { kind: 'welcome' }
   | { kind: 'email' }
+  | { kind: 'username' }
   | { kind: 'question'; q: Question }
   | { kind: 'note'; emoji: string; title: string; body: (a: Answers) => string }
   | { kind: 'referral' }
   | { kind: 'notifications' }
   | { kind: 'photos' }
+  | { kind: 'selfie' }
   | { kind: 'consent' }
   | { kind: 'building' };
 
@@ -150,11 +154,11 @@ const SKILL_NOTE: Record<string, string> = {
   confident: 'Love that. We’ll skip the basics and get straight to new looks and products picked for your skin.',
 };
 
-/** First-run flow: welcome → questions with short encouragement screens → permissions → consent → building. */
+/** First-run flow (after sign-up): questions with short encouragement screens → permissions → selfie → consent → building. */
 function firstRunSteps(askEmail: boolean): Step[] {
   return [
-    { kind: 'welcome' },
     ...(askEmail ? [{ kind: 'email' } as const] : []),
+    { kind: 'username' },
     { kind: 'question', q: Q.goals },
     { kind: 'question', q: Q.skill },
     {
@@ -179,6 +183,7 @@ function firstRunSteps(askEmail: boolean): Step[] {
     { kind: 'referral' },
     { kind: 'notifications' },
     { kind: 'photos' },
+    { kind: 'selfie' },
     { kind: 'consent' },
     { kind: 'building' },
   ];
@@ -206,6 +211,12 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail }: Pr
   const [agreed, setAgreed] = useState(!!initial?.termsAcceptedAt);
   const [aiConsent, setAiConsent] = useState(initial?.aiPhotoConsent ?? false);
   const [asking, setAsking] = useState(false);
+  const [selfieUri, setSelfieUri] = useState(initial?.selfieUri);
+  const [username, setUsername] = useState(
+    () => initial?.username ?? cleanUsername((initial?.email ?? defaultEmail ?? '').split('@')[0]).slice(0, 24),
+  );
+  const usernameStatus = useUsernameCheck(username, initial?.username);
+  const usernameOk = usernameStatus === 'available' || usernameStatus === 'unchecked';
   const [answers, setAnswers] = useState<Answers>((): Answers =>
     initial
       ? {
@@ -222,8 +233,8 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail }: Pr
   );
 
   const step = steps[idx];
-  // The bar covers everything between the welcome and the building screen.
-  const progressSteps: Step[] = steps.filter((s) => s.kind !== 'building' && s.kind !== 'welcome');
+  // The bar covers every step before the building screen.
+  const progressSteps: Step[] = steps.filter((s) => s.kind !== 'building');
   const progressIdx = progressSteps.indexOf(step);
   const emailOk = isValidEmail(email);
   const codeNorm = normalizeCode(code);
@@ -248,16 +259,24 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail }: Pr
         ...(codeNorm ? { referredBy: codeNorm } : {}),
         termsAcceptedAt: initial?.termsAcceptedAt ?? new Date().toISOString(),
         aiPhotoConsent: aiConsent,
+        ...(selfieUri ? { selfieUri } : {}),
+        ...(username ? { username } : {}),
+        ...(initial?.displayName ? { displayName: initial.displayName } : {}),
+        ...(initial?.avatarUri ? { avatarUri: initial.avatarUri } : {}),
       },
     });
 
   const canContinue =
     step.kind === 'email'
       ? emailOk
-      : step.kind === 'referral'
+      : step.kind === 'username'
+        ? usernameOk
+        : step.kind === 'referral'
         ? codeOk
         : step.kind === 'consent'
           ? agreed
+          : step.kind === 'selfie'
+            ? !!selfieUri
           : q
             ? q.multi || (typeof value === 'string' && value !== '')
             : true;
@@ -272,8 +291,23 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail }: Pr
     }
   };
 
+  const chooseSelfie = async (source: 'camera' | 'library') => {
+    setAsking(true);
+    try {
+      const p = await pickPhoto(source, false, true);
+      // Copy out of the picker's temporary folder so the photo survives app restarts.
+      if (p) setSelfieUri(await savePhoto(p.uri));
+    } catch {
+      // Cancelled, or permission denied (pickPhoto already explained that).
+    } finally {
+      setAsking(false);
+    }
+  };
+
   const advance = () => {
     if (editing && isLast) return finish();
+    // Suggest a username from the email they just typed.
+    if (step.kind === 'email' && !username) setUsername(cleanUsername(email.split('@')[0]).slice(0, 24));
     setIdx((i) => i + 1);
   };
 
@@ -307,7 +341,6 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail }: Pr
   };
 
   if (step.kind === 'building') return <Building answers={answers} onFinished={finish} />;
-  if (step.kind === 'welcome') return <Welcome onStart={() => setIdx(1)} />;
 
   const ctaLabel =
     editing && isLast
@@ -374,6 +407,44 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail }: Pr
           </>
         )}
 
+        {step.kind === 'username' && (
+          <>
+            <Text style={styles.title}>Pick a username</Text>
+            <Text style={styles.hint}>It’s how friends find and follow you. You can change it later.</Text>
+            <View
+              style={[
+                styles.input,
+                styles.usernameBox,
+                (usernameStatus === 'taken' || usernameStatus === 'invalid') && styles.inputBad,
+              ]}
+            >
+              <Text style={styles.at}>@</Text>
+              <TextInput
+                value={username}
+                onChangeText={(t) => setUsername(cleanUsername(t))}
+                onSubmitEditing={next}
+                placeholder="username"
+                placeholderTextColor={colors.muted}
+                autoCapitalize="none"
+                autoCorrect={false}
+                maxLength={24}
+                returnKeyType="next"
+                autoFocus
+                style={styles.usernameInput}
+              />
+            </View>
+            <Text
+              style={[
+                styles.usernameStatus,
+                usernameStatus === 'available' && { color: colors.good },
+                (usernameStatus === 'taken' || usernameStatus === 'invalid') && { color: colors.bad },
+              ]}
+            >
+              {USERNAME_MESSAGE[usernameStatus]}
+            </Text>
+          </>
+        )}
+
         {step.kind === 'note' && (
           <View style={styles.note}>
             <Text style={styles.noteEmoji}>{step.emoji}</Text>
@@ -415,13 +486,46 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail }: Pr
           <PermissionPitch
             icon="camera.fill"
             title="Use your camera & photos"
-            body="Take or choose a selfie to try on looks and see step-by-step makeup on your own face, and add progress pics to your diary."
+            body="Take or choose a selfie to try on looks and see step-by-step makeup on your own face, and add progress pics to your skincare history."
             points={[
               'Photos stay on your phone unless you use AI try-on',
               'We never post anything for you',
               'Change it anytime in Settings',
             ]}
           />
+        )}
+
+        {step.kind === 'selfie' && (
+          <>
+            <Text style={styles.title}>Add a photo of your face</Text>
+            <Text style={styles.hint}>
+              We’ll use it to show looks and step-by-step makeup on you. Face the camera in good light, hair off your face.
+            </Text>
+            <View style={styles.selfieFrame}>
+              {selfieUri ? (
+                <Image source={{ uri: selfieUri }} style={styles.selfieImg} resizeMode="cover" />
+              ) : (
+                <View style={styles.selfieEmpty}>
+                  <SymbolView name="face.smiling" size={56} tintColor={colors.tertiary} fallback={<Text style={{ fontSize: 52 }}>🙂</Text>} />
+                  <Text style={styles.selfieEmptyText}>No photo yet</Text>
+                </View>
+              )}
+            </View>
+            <View style={styles.selfieBtns}>
+              <Pressable
+                style={[styles.selfieBtn, styles.selfieBtnPrimary]}
+                onPress={() => chooseSelfie('camera')}
+                disabled={asking}
+                accessibilityRole="button"
+              >
+                <Text style={[styles.selfieBtnText, { color: '#fff' }]}>{selfieUri ? 'Retake' : 'Take a selfie'}</Text>
+              </Pressable>
+              <Pressable style={styles.selfieBtn} onPress={() => chooseSelfie('library')} disabled={asking} accessibilityRole="button">
+                <Text style={styles.selfieBtnText}>Upload a photo</Text>
+              </Pressable>
+            </View>
+            <Text style={styles.permFine}>Your photo stays on your phone unless you use AI try-on.</Text>
+          </>
         )}
 
         {step.kind === 'consent' && (
@@ -533,39 +637,6 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail }: Pr
   );
 }
 
-function Welcome({ onStart }: { onStart: () => void }) {
-  const points: { icon: SymbolViewProps['name']; text: string }[] = [
-    { icon: 'paintpalette.fill', text: 'Shades matched to your skin and undertone' },
-    { icon: 'wand.and.stars', text: 'Try looks on your own face, step by step' },
-    { icon: 'calendar.badge.clock', text: 'Track your kit and your glow-up' },
-  ];
-  return (
-    <View style={styles.welcome}>
-      <View style={styles.welcomeTop}>
-        <Text style={styles.welcomeLogo}>Baddies</Text>
-        <Text style={styles.welcomeTitle}>Makeup that{'\n'}actually suits you</Text>
-        <Text style={styles.welcomeSub}>Answer a few questions and we’ll build your personal kit and looks.</Text>
-        <View style={styles.welcomePoints}>
-          {points.map((p) => (
-            <View key={p.text} style={styles.welcomePoint}>
-              <View style={styles.welcomeIcon}>
-                <SymbolView name={p.icon} size={18} tintColor={colors.rose} fallback={<Text>✨</Text>} />
-              </View>
-              <Text style={styles.welcomePointText}>{p.text}</Text>
-            </View>
-          ))}
-        </View>
-      </View>
-      <View style={styles.footer}>
-        <Pressable style={styles.cta} onPress={onStart} accessibilityRole="button">
-          <Text style={styles.ctaText}>Get started</Text>
-        </Pressable>
-        <Text style={styles.welcomeFine}>Takes about 1 minute</Text>
-      </View>
-    </View>
-  );
-}
-
 function PermissionPitch({
   icon, title, body, points,
 }: { icon: SymbolViewProps['name']; title: string; body: string; points: string[] }) {
@@ -623,10 +694,17 @@ const BUILD_DURATION = 9000;
 function Building({ answers, onFinished }: { answers: Answers; onFinished: () => void }) {
   const [progress] = useState(() => new Animated.Value(0));
   const [pct, setPct] = useState(0);
+  // The parent passes a new onFinished on every render; keep the latest in a ref so the
+  // animation below starts exactly once instead of restarting on each re-render.
+  const onFinishedRef = useRef(onFinished);
+  useEffect(() => {
+    onFinishedRef.current = onFinished;
+  });
 
   const tone = (answers.undertone as string) || 'neutral';
   const skin = (answers.skinType as string) || 'normal';
   const steps = [
+    'Mapping your face photo',
     `Analyzing your ${skin === 'combo' ? 'combination' : skin} skin`,
     `Matching shades to your ${tone} undertone`,
     'Choosing coverage and finish',
@@ -645,13 +723,21 @@ function Building({ answers, onFinished }: { answers: Answers; onFinished: () =>
   useEffect(() => {
     const id = progress.addListener(({ value }) => setPct(Math.round(value * 100)));
     // Fast start, a slower middle, then a quick finish feels like real work happening.
-    Animated.sequence([
+    const animation = Animated.sequence([
       Animated.timing(progress, { toValue: 0.35, duration: BUILD_DURATION * 0.25, easing: Easing.out(Easing.quad), useNativeDriver: false }),
       Animated.timing(progress, { toValue: 0.8, duration: BUILD_DURATION * 0.55, easing: Easing.inOut(Easing.sin), useNativeDriver: false }),
       Animated.timing(progress, { toValue: 1, duration: BUILD_DURATION * 0.2, easing: Easing.in(Easing.quad), useNativeDriver: false }),
-    ]).start(({ finished }) => finished && setTimeout(onFinished, 600));
-    return () => progress.removeListener(id);
-  }, [progress, onFinished]);
+    ]);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    animation.start(({ finished }) => {
+      if (finished) timer = setTimeout(() => onFinishedRef.current(), 600);
+    });
+    return () => {
+      animation.stop();
+      clearTimeout(timer);
+      progress.removeListener(id);
+    };
+  }, [progress]);
 
   const width = progress.interpolate({ inputRange: [0, 1], outputRange: ['0%', '100%'] });
   return (
@@ -723,25 +809,15 @@ const styles = StyleSheet.create({
   },
   codeInput: { fontSize: 22, fontWeight: '700', letterSpacing: 3, textAlign: 'center' },
   inputBad: { borderColor: colors.bad },
+  usernameBox: { flexDirection: 'row', alignItems: 'center' },
+  at: { fontSize: 18, color: colors.muted, marginRight: 2 },
+  usernameInput: { flex: 1, fontSize: 18, color: colors.ink, padding: 0 },
+  usernameStatus: { fontSize: 14, color: colors.muted, marginTop: 8 },
   error: { color: colors.bad, fontSize: 14, marginTop: 8 },
   footer: { paddingHorizontal: 24, paddingTop: 10, paddingBottom: 16 },
   cta: { backgroundColor: colors.ink, borderRadius: 999, height: 58, alignItems: 'center', justifyContent: 'center' },
   ctaOff: { backgroundColor: '#CFC4C8' },
   ctaText: { color: '#fff', fontWeight: '700', fontSize: 17 },
-
-  // Welcome
-  welcome: { flex: 1 },
-  welcomeTop: { flex: 1, paddingHorizontal: 28, justifyContent: 'center' },
-  welcomeLogo: { fontFamily: scriptFont, fontSize: 44, lineHeight: 70, color: colors.rose },
-  welcomeTitle: { fontSize: 38, lineHeight: 44, fontWeight: '800', color: colors.ink, letterSpacing: -1, marginTop: 4 },
-  welcomeSub: { fontSize: 17, lineHeight: 24, color: colors.muted, marginTop: 12 },
-  welcomePoints: { marginTop: 32, gap: 16 },
-  welcomePoint: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  welcomeIcon: {
-    width: 40, height: 40, borderRadius: 12, backgroundColor: colors.roseSoft, alignItems: 'center', justifyContent: 'center',
-  },
-  welcomePointText: { flex: 1, fontSize: 16, fontWeight: '600', color: colors.ink },
-  welcomeFine: { textAlign: 'center', color: colors.muted, fontSize: 13, marginTop: 10 },
 
   // Encouragement
   note: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingBottom: 40 },
@@ -758,6 +834,21 @@ const styles = StyleSheet.create({
   permCheck: { color: colors.good, fontWeight: '800', fontSize: 16 },
   permPointText: { flex: 1, fontSize: 16, color: colors.ink },
   permFine: { color: colors.muted, fontSize: 13, marginTop: 28 },
+
+  // Selfie
+  selfieFrame: {
+    marginTop: 20, alignSelf: 'center', width: '58%', aspectRatio: 3 / 4, borderRadius: 24, overflow: 'hidden',
+    backgroundColor: PILL_BG,
+  },
+  selfieImg: { width: '100%', height: '100%' },
+  selfieEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  selfieEmptyText: { color: colors.muted, fontWeight: '600' },
+  selfieBtns: { flexDirection: 'row', gap: 10, marginTop: 20 },
+  selfieBtn: {
+    flex: 1, height: 50, borderRadius: 999, alignItems: 'center', justifyContent: 'center', backgroundColor: PILL_BG,
+  },
+  selfieBtnPrimary: { backgroundColor: colors.rose },
+  selfieBtnText: { fontSize: 16, fontWeight: '700', color: colors.ink },
 
   // Consent
   dataList: { marginTop: 22, gap: 14, backgroundColor: PILL_BG, borderRadius: 18, padding: 16 },

@@ -1,19 +1,21 @@
 import { deepLinkToSubscriptions } from 'expo-iap';
 import { router } from 'expo-router';
 import { Alert } from 'react-native';
-import { useApp } from '../../AppDataContext';
-import { useAuth } from '../../AuthContext';
-import { iapAvailable } from '../../iap';
-import { isSupabaseConfigured } from '../../lib/supabase';
-import { Screen } from '../../components/Screen';
-import { ProfileScreen } from '../../screens/ProfileScreen';
-import { colors } from '../../theme';
+import { useApp } from '../AppDataContext';
+import { useAuth } from '../AuthContext';
+import { Screen } from '../components/Screen';
+import { iapAvailable, PRIVACY_URL, TERMS_URL } from '../iap';
+import { isSupabaseConfigured } from '../lib/supabase';
+import { SettingsScreen } from '../screens/SettingsScreen';
+import { colors } from '../theme';
 
-export default function ProfileRoute() {
-  const { profile, entries, ratings } = useApp();
+export default function SettingsRoute() {
+  const { profile, setProfile } = useApp();
   const { signOut, deleteAccount } = useAuth();
+  if (!profile) return null;
+
   const confirmSignOut = () =>
-    Alert.alert('Sign out?', 'Your diary and kit stay saved on this phone.', [
+    Alert.alert('Sign out?', 'Your skincare history and kit stay saved on this phone.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Sign out',
@@ -37,20 +39,19 @@ export default function ProfileRoute() {
     );
   const manageSubscription = () =>
     deepLinkToSubscriptions({}).catch((e: Error) => Alert.alert('Couldn’t open subscriptions', e.message));
-  if (!profile) return null;
+
   return (
-    <Screen tab bg={colors.grouped}>
-      <ProfileScreen
+    <Screen bg={colors.grouped}>
+      <SettingsScreen
         profile={profile}
-        entries={entries}
-        ratings={ratings}
-        onEdit={() => router.push('/onboarding')}
-        onUndertone={() => router.push('/undertone')}
-        onOpenEntry={(e) => router.push({ pathname: '/entry', params: { id: e.id } })}
-        onOpenDiary={() => router.navigate('/journal')}
-        onSignOut={isSupabaseConfigured ? confirmSignOut : undefined}
+        onChange={setProfile}
+        onClose={() => router.back()}
+        onFindUndertone={() => router.push('/undertone')}
         onManageSubscription={iapAvailable ? manageSubscription : undefined}
+        onSignOut={confirmSignOut}
         onDeleteAccount={isSupabaseConfigured ? confirmDelete : undefined}
+        termsUrl={TERMS_URL}
+        privacyUrl={PRIVACY_URL}
       />
     </Screen>
   );

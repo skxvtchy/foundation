@@ -1,4 +1,9 @@
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { CommentsSheet } from '../components/CommentsSheet';
+import { GlassIconButton } from '../components/GlassIconButton';
+import { SuggestedPeople } from '../components/SuggestedPeople';
+import { useSocial } from '../SocialContext';
 import { FeedPost } from '../components/FeedPost';
 import { FEED } from '../data/feed';
 import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
@@ -13,6 +18,7 @@ type Props = {
   opened: Record<string, string>;
   onOpen: (screen: 'tryon' | 'myproducts') => void;
   onNewEntry: () => void;
+  onFindPeople: () => void;
 };
 
 const shortDate = (key: string) =>
@@ -40,14 +46,54 @@ function expiringProducts(opened: Record<string, string>, custom: CustomProduct[
     .sort((a, b) => a.exp.daysLeft - b.exp.daysLeft);
 }
 
-export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry }: Props) {
+export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry, onFindPeople }: Props) {
   const active = activeProducts(entries, customProducts);
   const expiring = expiringProducts(opened, customProducts);
   const expiredCount = expiring.filter((x) => x.exp.status === 'expired').length;
 
+  // Feed: posts from people you follow; if you follow none of them yet, everyone's public posts.
+  const { me, byUsernames, isFollowing, commentCounts } = useSocial();
+  const [openPost, setOpenPost] = useState<string | null>(null);
+  const [counts, setCounts] = useState<Record<string, number>>({});
+  useEffect(() => {
+    if (!me) return;
+    let live = true;
+    commentCounts(FEED.map((p) => p.id))
+      .then((c) => live && setCounts(c))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [me, commentCounts]);
+  const [creators, setCreators] = useState<Record<string, string>>({});
+  useEffect(() => {
+    if (!me) return;
+    let live = true;
+    byUsernames([...new Set(FEED.map((p) => p.user))])
+      .then((found) => live && setCreators(Object.fromEntries(Object.values(found).map((c) => [c.username, c.id]))))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [me, byUsernames]);
+  const fromFriends = FEED.filter((p) => creators[p.user] && isFollowing(creators[p.user]));
+  const feed = fromFriends.length > 0 ? { following: true, posts: fromFriends } : { following: false, posts: FEED };
+
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
-      <Text style={styles.logo}>Baddies</Text>
+      <View style={styles.topRow}>
+        <Text style={styles.logo}>Baddies</Text>
+        <GlassIconButton
+          icon={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
+          onPress={onFindPeople}
+          accessibilityLabel="Search people"
+        />
+      </View>
+
+      {/* Suggested people */}
+      <View style={styles.suggested}>
+        <SuggestedPeople onSeeAll={onFindPeople} />
+      </View>
 
       {/* Actively using */}
       <View style={styles.sectionHead}>
@@ -117,10 +163,27 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
       </Pressable>
 
       {/* Feed */}
-      <Text style={[styles.sectionTitle, { marginBottom: 14 }]}>From the baddies</Text>
-      {FEED.map((p) => (
-        <FeedPost key={p.id} post={p} onTry={() => onOpen('tryon')} />
+      <Text style={styles.sectionTitle}>{feed.following ? 'From people you follow' : 'Popular on Baddies'}</Text>
+      <Text style={[styles.sectionMeta, { marginTop: 2, marginBottom: 14 }]}>
+        {feed.following
+          ? `${feed.posts.length} post${feed.posts.length === 1 ? '' : 's'} from your friends`
+          : 'Follow people to fill your feed with their looks.'}
+      </Text>
+      {feed.posts.map((p) => (
+        <FeedPost
+          key={p.id}
+          post={p}
+          profileId={creators[p.user]}
+          onTry={() => onOpen('tryon')}
+          comments={counts[p.id]}
+          onComments={() => setOpenPost(p.id)}
+        />
       ))}
+      <CommentsSheet
+        postId={openPost}
+        onClose={() => setOpenPost(null)}
+        onCount={(id, n) => setCounts((c) => ({ ...c, [id]: n }))}
+      />
     </ScrollView>
   );
 }
@@ -131,6 +194,8 @@ const styles = StyleSheet.create({
 
   sectionHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 },
   sectionTitle: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  suggested: { marginHorizontal: -20, marginBottom: 24 },
   sectionMeta: { fontSize: 13, color: colors.muted },
 
   activeScroll: { marginHorizontal: -20, marginBottom: 20 },

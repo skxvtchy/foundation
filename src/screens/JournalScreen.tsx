@@ -1,12 +1,18 @@
-import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { ComponentRef, useRef, useState } from 'react';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { addDays, daysBetween, formatDate, fromKey, toKey, today } from '../dates';
 import { colors, radius } from '../theme';
+import { ProductThumb } from '../components/ProductThumb';
+import { CustomProduct, findProduct } from '../data/products';
 import { JournalEntry } from '../useAppData';
 
 type Props = {
   entries: JournalEntry[];
   onCapture: () => void; // take today's photo
   onOpen: (entry: JournalEntry) => void;
+  customProducts: CustomProduct[];
 };
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -46,71 +52,225 @@ function months(entries: JournalEntry[]) {
   return out;
 }
 
-export function JournalScreen({ entries, onCapture, onOpen }: Props) {
+const STRIP_DAYS = 30;
+/** Height of the native tab bar the screen scrolls under (on web it sits at the top). */
+const TAB_BAR = Platform.select({ ios: 62, android: 80, default: 0 });
+const SHORT_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+
+/** Longest run of consecutive photo days ever. */
+function bestStreak(days: Map<string, JournalEntry>) {
+  const keys = [...days.keys()].filter((k) => days.get(k)?.photoUri).sort();
+  let best = 0;
+  let run = 0;
+  let prev = '';
+  for (const k of keys) {
+    run = prev && addDays(prev, 1) === k ? run + 1 : 1;
+    best = Math.max(best, run);
+    prev = k;
+  }
+  return best;
+}
+
+export function JournalScreen({ entries, onCapture, onOpen, customProducts }: Props) {
+  const [showCalendar, setShowCalendar] = useState(false);
+  const insets = useSafeAreaInsets();
+  const recordBottom = insets.bottom + TAB_BAR + 12;
+  const strip = useRef<ComponentRef<typeof ScrollView>>(null);
   const days = byDay(entries);
-  const todayEntry = days.get(today());
+  const t = today();
+  const todayEntry = days.get(t);
   const todayPhoto = todayEntry?.photoUri;
   const real = entries.filter((e) => e.photoUri && !e.lookId);
   const first = real[real.length - 1];
   const latest = real[0];
   const run = streak(days);
+  const best = Math.max(bestStreak(days), run);
   const photoDays = [...days.values()].filter((e) => e.photoUri).length;
+  const stripKeys = Array.from({ length: STRIP_DAYS }, (_, i) => addDays(t, i - STRIP_DAYS + 1));
+  // Days that belong to the current streak get a connected rose outline.
+  const inStreak = new Set(Array.from({ length: run }, (_, i) => addDays(todayPhoto ? t : addDays(t, -1), -i)));
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
-      <View style={styles.headRow}>
-        <View>
-          <Text style={styles.title}>Skin diary</Text>
-          <Text style={styles.sub}>
-            {photoDays} {photoDays === 1 ? 'day' : 'days'} captured
-          </Text>
+    <View style={{ flex: 1 }}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={[styles.body, !todayPhoto && { paddingBottom: recordBottom + 80 }]}
+      >
+        <View style={styles.headRow}>
+          <Text style={styles.title}>Skincare History</Text>
+          <Text style={styles.sub}>{photoDays} {photoDays === 1 ? 'day' : 'days'} captured</Text>
         </View>
-        <View style={styles.streak}>
-          <Text style={styles.streakN}>{run}</Text>
-          <Text style={styles.streakLabel}>day streak</Text>
+
+        {/* Streak stats, Strava style */}
+        <View style={styles.statsCard}>
+          <View style={styles.statMain}>
+            <Text style={styles.flame}>🔥</Text>
+            <View>
+              <Text style={styles.statBig}>{run}</Text>
+              <Text style={styles.statLabel}>day streak</Text>
+            </View>
+          </View>
+          <View style={styles.statDivider} />
+          <Stat value={best} label="Best" />
+          <View style={styles.statDivider} />
+          <Stat value={photoDays} label="Total" />
         </View>
-      </View>
 
-      {/* Today */}
-      {todayPhoto && todayEntry ? (
-        <Pressable style={styles.today} onPress={() => onOpen(todayEntry)}>
-          <Image source={{ uri: todayPhoto }} style={styles.todayImg} />
-          <View style={styles.todayBadge}>
-            <Text style={styles.todayBadgeText}>Today ✓</Text>
-          </View>
-        </Pressable>
-      ) : (
-        <Pressable style={[styles.today, styles.todayEmpty]} onPress={onCapture} accessibilityRole="button">
-          <View style={styles.shutter}>
-            <View style={styles.shutterInner} />
-          </View>
-          <Text style={styles.todayTitle}>Take today’s photo</Text>
-          <Text style={styles.todaySub}>Same spot, same light, every day. Watch your skin change.</Text>
-        </Pressable>
-      )}
-
-      {/* Progress */}
-      {first && latest && first.id !== latest.id && (
-        <View style={styles.compare}>
-          <Text style={styles.sectionTitle}>Progress · {daysBetween(first.date, latest.date)} days</Text>
-          <View style={styles.compareRow}>
-            {[first, latest].map((e, i) => (
-              <Pressable key={e.id} style={{ flex: 1 }} onPress={() => onOpen(e)}>
-                <Image source={{ uri: e.photoUri }} style={styles.compareImg} />
-                <Text style={styles.compareLabel}>
-                  {i === 0 ? 'Day 1' : 'Latest'} · {formatDate(e.date)}
-                </Text>
+        {/* Horizontal day strip: square calendar button, then the last 30 days */}
+        <ScrollView
+          ref={strip}
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.strip}
+          onContentSizeChange={() => strip.current?.scrollToEnd({ animated: false })}
+        >
+          <Pressable
+            onPress={() => setShowCalendar((v) => !v)}
+            style={[styles.tile, styles.calTile, showCalendar && styles.calTileOn]}
+            accessibilityRole="button"
+            accessibilityLabel={showCalendar ? 'Hide calendar' : 'Show calendar'}
+          >
+            <SymbolView name="calendar" size={22} tintColor={showCalendar ? '#fff' : colors.rose} fallback={<Text style={{ fontSize: 20 }}>📅</Text>} />
+            <Text style={[styles.calText, showCalendar && { color: '#fff' }]}>{showCalendar ? 'Hide' : 'All'}</Text>
+          </Pressable>
+          {stripKeys.map((key) => {
+            const e = days.get(key);
+            const isToday = key === t;
+            const d = fromKey(key);
+            return (
+              <Pressable
+                key={key}
+                onPress={() => (e ? onOpen(e) : isToday ? onCapture() : undefined)}
+                disabled={!e && !isToday}
+                style={styles.tileWrap}
+                accessibilityLabel={`${formatDate(key)}${e?.photoUri ? ', photo' : ''}`}
+              >
+                <View style={[styles.tile, inStreak.has(key) && styles.tileStreak, isToday && styles.tileToday]}>
+                  {e?.photoUri ? (
+                    <Image source={{ uri: e.photoUri }} style={StyleSheet.absoluteFill} />
+                  ) : isToday ? (
+                    <Text style={styles.tilePlus}>＋</Text>
+                  ) : (
+                    <Text style={styles.tileNum}>{d.getDate()}</Text>
+                  )}
+                  {e?.photoUri && <Text style={styles.tileNumOnPhoto}>{d.getDate()}</Text>}
+                </View>
+                <Text style={[styles.tileDay, isToday && { color: colors.rose }]}>{isToday ? 'Today' : SHORT_DAY[d.getDay()]}</Text>
               </Pressable>
-            ))}
+            );
+          })}
+        </ScrollView>
+
+        {showCalendar &&
+          months(entries).map((m) => <Month key={toKey(m)} start={m} days={days} onOpen={onOpen} onCapture={onCapture} />)}
+
+        {/* Today */}
+        {todayPhoto && todayEntry ? (
+          <Pressable style={styles.today} onPress={() => onOpen(todayEntry)}>
+            <Image source={{ uri: todayPhoto }} style={styles.todayImg} />
+            <View style={styles.todayBadge}>
+              <Text style={styles.todayBadgeText}>Today ✓</Text>
+            </View>
+          </Pressable>
+        ) : null}
+
+        {/* Progress */}
+        {first && latest && first.id !== latest.id && (
+          <View style={styles.compare}>
+            <Text style={styles.sectionTitle}>Progress · {daysBetween(first.date, latest.date)} days</Text>
+            <View style={styles.compareRow}>
+              {[first, latest].map((e, i) => (
+                <Pressable key={e.id} style={{ flex: 1 }} onPress={() => onOpen(e)}>
+                  <Image source={{ uri: e.photoUri }} style={styles.compareImg} />
+                  <Text style={styles.compareLabel}>
+                    {i === 0 ? 'Day 1' : 'Latest'} · {formatDate(e.date)}
+                  </Text>
+                </Pressable>
+              ))}
+            </View>
           </View>
+        )}
+
+        {/* Timeline: every day you logged, newest first, with the products you used */}
+        {entries.length > 0 && <Text style={[styles.sectionTitle, { marginTop: 8 }]}>Timeline</Text>}
+        {[...days.values()]
+          .sort((a, b) => b.date.localeCompare(a.date))
+          .map((e) => {
+            const dayProducts = [...new Set(entries.filter((x) => x.date === e.date).flatMap((x) => x.productIds))]
+              .map((id) => ({ id, p: findProduct(id, customProducts) }))
+              .filter((x) => !!x.p);
+            const note = entries.find((x) => x.date === e.date && x.note)?.note;
+            return (
+              <Pressable key={e.date} onPress={() => onOpen(e)} style={({ pressed }) => [styles.tl, pressed && { opacity: 0.8 }]}>
+                <View style={styles.tlRail}>
+                  <View style={[styles.tlDot, inStreak.has(e.date) && styles.tlDotStreak]} />
+                  <View style={styles.tlLine} />
+                </View>
+                <View style={styles.tlCard}>
+                  <View style={styles.tlHead}>
+                    {e.photoUri ? (
+                      <Image source={{ uri: e.photoUri }} style={styles.tlPhoto} />
+                    ) : (
+                      <View style={[styles.tlPhoto, styles.tlNoPhoto]}>
+                        <Text style={{ fontSize: 18 }}>📝</Text>
+                      </View>
+                    )}
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.tlDate}>{e.date === t ? 'Today' : formatDate(e.date)}</Text>
+                      <Text style={styles.tlMeta}>
+                        {dayProducts.length > 0
+                          ? `${dayProducts.length} product${dayProducts.length === 1 ? '' : 's'}`
+                          : 'No products logged'}
+                        {inStreak.has(e.date) ? '  ·  🔥 streak' : ''}
+                      </Text>
+                      {note ? <Text style={styles.tlNote} numberOfLines={2}>{note}</Text> : null}
+                    </View>
+                  </View>
+                  {dayProducts.map(({ id, p }) => (
+                    <View key={id} style={styles.tlProduct}>
+                      <ProductThumb category={p!.category} size={30} />
+                      <Text style={styles.tlProductName} numberOfLines={1}>
+                        <Text style={styles.tlBrand}>{p!.brand} </Text>
+                        {p!.name}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </Pressable>
+            );
+          })}
+      </ScrollView>
+
+
+      {/* Record button, like Strava's: pinned just above the tab bar */}
+      {!todayPhoto && (
+        <View style={[styles.recordBar, { bottom: recordBottom }]} pointerEvents="box-none">
+          <Pressable
+            onPress={onCapture}
+            style={({ pressed }) => [styles.record, pressed && { transform: [{ scale: 0.97 }] }]}
+            accessibilityRole="button"
+            accessibilityLabel="Record today’s photo"
+          >
+            <View style={styles.recordDot} />
+            <Text style={styles.recordText}>Record today</Text>
+            {run > 0 && (
+              <View style={styles.recordStreak}>
+                <Text style={styles.recordStreakText}>🔥 {run}</Text>
+              </View>
+            )}
+          </Pressable>
         </View>
       )}
+    </View>
+  );
+}
 
-      {/* Calendar */}
-      {months(entries).map((m) => (
-        <Month key={toKey(m)} start={m} days={days} onOpen={onOpen} onCapture={onCapture} />
-      ))}
-    </ScrollView>
+function Stat({ value, label }: { value: number; label: string }) {
+  return (
+    <View style={styles.stat}>
+      <Text style={styles.statVal}>{value}</Text>
+      <Text style={styles.statLabel}>{label}</Text>
+    </View>
   );
 }
 
@@ -182,12 +342,69 @@ function Month({
 
 const styles = StyleSheet.create({
   body: { padding: 20, paddingBottom: 40 },
-  headRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 },
+  headRow: { marginBottom: 14 },
   title: { fontSize: 30, fontWeight: '800', color: colors.ink },
   sub: { color: colors.muted, fontSize: 14, marginTop: 2 },
-  streak: { alignItems: 'center', backgroundColor: colors.ink, borderRadius: 14, paddingHorizontal: 14, paddingVertical: 8 },
-  streakN: { color: '#fff', fontSize: 22, fontWeight: '800' },
-  streakLabel: { color: '#fff', opacity: 0.7, fontSize: 11, fontWeight: '600' },
+
+  statsCard: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.ink, borderRadius: radius + 4,
+    paddingVertical: 16, paddingHorizontal: 18, marginBottom: 16,
+  },
+  statMain: { flex: 1.4, flexDirection: 'row', alignItems: 'center', gap: 10 },
+  flame: { fontSize: 34 },
+  statBig: { color: '#fff', fontSize: 34, fontWeight: '900', fontVariant: ['tabular-nums'], lineHeight: 38 },
+  stat: { flex: 1, alignItems: 'center' },
+  statVal: { color: '#fff', fontSize: 22, fontWeight: '800', fontVariant: ['tabular-nums'] },
+  statLabel: { color: 'rgba(255,255,255,0.65)', fontSize: 12, fontWeight: '600' },
+  statDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: 'rgba(255,255,255,0.25)' },
+
+  strip: { gap: 8, paddingBottom: 4, marginBottom: 18 },
+  tileWrap: { alignItems: 'center' },
+  tile: {
+    width: 64, height: 64, borderRadius: 14, overflow: 'hidden', backgroundColor: colors.card,
+    alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderColor: colors.line,
+  },
+  tileStreak: { borderColor: colors.rose },
+  tileToday: { borderColor: colors.rose, borderStyle: 'dashed' },
+  tileNum: { color: colors.muted, fontSize: 16, fontWeight: '700' },
+  tilePlus: { color: colors.rose, fontSize: 26, fontWeight: '300' },
+  tileNumOnPhoto: {
+    position: 'absolute', bottom: 3, left: 6, color: '#fff', fontWeight: '800', fontSize: 12,
+    textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 3,
+  },
+  tileDay: { color: colors.muted, fontSize: 11, fontWeight: '600', marginTop: 4 },
+  calTile: { backgroundColor: colors.roseSoft, borderColor: colors.roseSoft, gap: 2 },
+  calTileOn: { backgroundColor: colors.rose, borderColor: colors.rose },
+  calText: { color: colors.rose, fontSize: 11, fontWeight: '800' },
+
+  tl: { flexDirection: 'row', gap: 12 },
+  tlRail: { width: 14, alignItems: 'center' },
+  tlDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.line, marginTop: 22 },
+  tlDotStreak: { backgroundColor: colors.rose },
+  tlLine: { flex: 1, width: 2, backgroundColor: colors.line, marginTop: 4 },
+  tlCard: {
+    flex: 1, backgroundColor: colors.card, borderRadius: radius, padding: 12, marginBottom: 10, gap: 8,
+    borderWidth: 1, borderColor: colors.line,
+  },
+  tlHead: { flexDirection: 'row', gap: 12, alignItems: 'center' },
+  tlPhoto: { width: 52, height: 52, borderRadius: 12, backgroundColor: colors.line },
+  tlNoPhoto: { alignItems: 'center', justifyContent: 'center' },
+  tlDate: { fontSize: 15, fontWeight: '800', color: colors.ink },
+  tlMeta: { fontSize: 12, color: colors.muted, marginTop: 2 },
+  tlNote: { fontSize: 13, color: colors.ink, marginTop: 4, lineHeight: 18 },
+  tlProduct: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  tlProductName: { flex: 1, fontSize: 14, color: colors.ink },
+  tlBrand: { color: colors.muted, fontWeight: '600' },
+  recordBar: { position: 'absolute', left: 20, right: 20 },
+  record: {
+    flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10, backgroundColor: colors.rose,
+    borderRadius: 999, paddingVertical: 16,
+    shadowColor: colors.rose, shadowOpacity: 0.4, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 6,
+  },
+  recordStreak: { backgroundColor: 'rgba(255,255,255,0.22)', borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
+  recordStreakText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  recordDot: { width: 18, height: 18, borderRadius: 9, backgroundColor: '#fff' },
+  recordText: { color: '#fff', fontSize: 17, fontWeight: '800' },
 
   today: { borderRadius: radius + 4, overflow: 'hidden', aspectRatio: 3 / 4, marginBottom: 24, backgroundColor: colors.line },
   todayImg: { width: '100%', height: '100%' },

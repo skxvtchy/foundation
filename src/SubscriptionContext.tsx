@@ -10,7 +10,7 @@ type Subscription = {
   refresh: () => Promise<void>;
   /** Sends an App Store transaction to Supabase, which checks it with Apple. Returns whether it's active. */
   verifyTransaction: (transactionId: string) => Promise<boolean>;
-  /** Development only, when StoreKit isn't available (Expo Go, web): lets you past the paywall. */
+  /** Development only, when purchases can't work (Expo Go, web, or no Supabase yet): lets you past the paywall. */
   skipForDev?: () => void;
 };
 
@@ -46,9 +46,9 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   }, [userId]);
 
   const value: Subscription = {
-    // Until Supabase is set up there are no accounts to attach a subscription to, so don't gate.
     ready: !isSupabaseConfigured || !userId || userId in status,
-    active: !isSupabaseConfigured || devSkipped || (!!userId && status[userId] === true),
+    // Everyone goes through the paywall; it only opens with a confirmed App Store subscription.
+    active: devSkipped || (!!userId && status[userId] === true),
     refresh: async () => {
       if (userId) await load(userId);
     },
@@ -59,7 +59,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       if (userId) setStatus((s) => ({ ...s, [userId]: active }));
       return active;
     },
-    skipForDev: __DEV__ && !iapAvailable ? () => setDevSkipped(true) : undefined,
+    skipForDev: __DEV__ && (!iapAvailable || !isSupabaseConfigured) ? () => setDevSkipped(true) : undefined,
   };
 
   return <SubscriptionContext value={value}>{children}</SubscriptionContext>;

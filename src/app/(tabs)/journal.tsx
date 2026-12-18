@@ -15,7 +15,7 @@ async function takeDailyPhoto(): Promise<PickedPhoto | null> {
 }
 
 export default function JournalRoute() {
-  const { entries, saveEntry } = useApp();
+  const { entries, saveEntry, customProducts } = useApp();
 
   const capture = async () => {
     const photo = await takeDailyPhoto();
@@ -34,6 +34,7 @@ export default function JournalRoute() {
     <Screen tab>
       <JournalScreen
         entries={entries}
+        customProducts={customProducts}
         onCapture={capture}
         onOpen={(entry) => router.push({ pathname: '/entry', params: { id: entry.id } })}
       />

@@ -1,9 +1,9 @@
 // Tiny proxy between the app and Higgsfield so the API secret never ships in the app.
-// Run:  node server/tryon-server.mjs   (reads server/.env)
+// Run:  node server/tryon-server.mjs   (reads the root .env.local, then server/.env)
 //
-// POST /try-on  { imageBase64, mimeType, lookId, undertone }  ->  { url }
+// POST /try-on  { imageBase64, mimeType, lookId, undertone, custom? }  ->  { url }  (custom: text for lookId "custom")
 // POST /upload { imageBase64, mimeType }  ->  { url }
-// POST /step   { imageUrl, lookId, stepIndex, undertone }  ->  { url }
+// POST /step   { imageUrl, lookId, stepIndex, undertone, custom? }  ->  { url }
 //   Applies one tutorial step on top of imageUrl (the selfie, or the previous step's result).
 // GET  /health  ->  { ok, configured }
 
@@ -11,6 +11,7 @@ import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
 import { buildPrompt, buildStepPrompt, NEGATIVE_PROMPT } from './looks.mjs';
 
+loadEnv(new URL('../.env.local', import.meta.url));
 loadEnv(new URL('./.env', import.meta.url));
 
 const PORT = Number(process.env.PORT || 8787);
@@ -89,7 +90,7 @@ const server = createServer(async (req, res) => {
     const routes = { '/try-on': tryOn, '/upload': upload, '/step': step };
     const handler = req.method === 'POST' && routes[req.url];
     if (!handler) return send(res, 404, { error: 'Not found' });
-    if (!configured) return send(res, 503, { error: 'Server is missing HF_API_KEY_ID / HF_API_KEY_SECRET in server/.env' });
+    if (!configured) return send(res, 503, { error: 'Server is missing HF_API_KEY_ID / HF_API_KEY_SECRET in .env.local' });
 
     send(res, 200, await handler(JSON.parse(await readBody(req))));
   } catch (err) {
@@ -102,8 +103,8 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`Try-on server on http://0.0.0.0:${PORT} (Higgsfield ${configured ? 'configured' : 'NOT configured'})`);
 });
 
-async function tryOn({ imageBase64, mimeType, lookId, undertone }) {
-  const prompt = buildPrompt(lookId, undertone);
+async function tryOn({ imageBase64, mimeType, lookId, undertone, custom }) {
+  const prompt = buildPrompt(lookId, undertone, custom);
   if (!prompt) throw httpError(400, `Unknown look "${lookId}"`);
   const started = Date.now();
   const url = await runEdit(await uploadSelfie(imageBase64, mimeType), prompt);
@@ -115,8 +116,8 @@ async function upload({ imageBase64, mimeType }) {
   return { url: await uploadSelfie(imageBase64, mimeType) };
 }
 
-async function step({ imageUrl, lookId, stepIndex, undertone }) {
-  const prompt = buildStepPrompt(lookId, Number(stepIndex), undertone);
+async function step({ imageUrl, lookId, stepIndex, undertone, custom }) {
+  const prompt = buildStepPrompt(lookId, Number(stepIndex), undertone, custom);
   if (!prompt) throw httpError(400, `Unknown step ${stepIndex} of look "${lookId}"`);
   if (!issued.has(imageUrl)) throw httpError(400, 'Unknown imageUrl. Upload the photo with /upload first.');
   const started = Date.now();

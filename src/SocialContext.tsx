@@ -1,0 +1,233 @@
+import { createContext, ReactNode, use, useCallback, useEffect, useState } from 'react';
+import { useAuth } from './AuthContext';
+import { isSupabaseConfigured, supabase } from './lib/supabase';
+
+/** A public profile (a member, or one of the sample creators in the feed). */
+export type PublicProfile = {
+  id: string;
+  username: string;
+  avatar_color: string;
+  is_public: boolean;
+  display_name: string | null;
+  avatar_url: string | null;
+};
+
+export type FollowList = 'followers' | 'following';
+
+export type Comment = { id: string; post_id: string; body: string; created_at: string; author: PublicProfile | null };
+
+type Social = {
+  /** Your public profile, created on first sign-in. Null when signed out or before Supabase is set up. */
+  me: PublicProfile | null;
+  /** Ids of the profiles you follow. */
+  followingIds: Set<string>;
+  isFollowing: (profileId: string) => boolean;
+  /** Follows or unfollows; updates the UI immediately and rolls back if the server refuses. */
+  toggleFollow: (profileId: string) => Promise<void>;
+  counts: (profileId: string) => Promise<{ followers: number; following: number }>;
+  list: (profileId: string, which: FollowList) => Promise<PublicProfile[]>;
+  search: (query: string) => Promise<PublicProfile[]>;
+  byUsernames: (usernames: string[]) => Promise<Record<string, PublicProfile>>;
+  comments: (postId: string) => Promise<Comment[]>;
+  commentCounts: (postIds: string[]) => Promise<Record<string, number>>;
+  addComment: (postId: string, body: string) => Promise<Comment>;
+  deleteComment: (commentId: string) => Promise<void>;
+  usernameAvailable: (username: string) => Promise<boolean>;
+  /** Changes your username and/or display name. */
+  updateMe: (changes: { username?: string; display_name?: string | null }) => Promise<void>;
+  /** Uploads a local image as your profile picture. */
+  uploadAvatar: (localUri: string) => Promise<string>;
+  /** Makes your account public (anyone can find and see you) or private (only your followers). */
+  setPublic: (isPublic: boolean) => Promise<void>;
+  /** Bumps whenever you follow or unfollow, so screens can refresh counts. */
+  version: number;
+};
+
+const SocialContext = createContext<Social | null>(null);
+const FIELDS = 'id, username, avatar_color, is_public, display_name, avatar_url';
+
+// Read-only queries. Module-level so their identity never changes (safe in effect dependencies).
+async function counts(profileId: string) {
+  const { data, error } = await supabase.rpc('follow_counts', { p_profile: profileId });
+  if (error) throw error;
+  const row = (Array.isArray(data) ? data[0] : data) ?? { followers: 0, following: 0 };
+  return { followers: Number(row.followers), following: Number(row.following) };
+}
+
+async function list(profileId: string, which: FollowList) {
+  // followers = rows pointing at this profile; show who's doing the following, and vice versa.
+  const [match, show] = which === 'followers' ? ['following_id', 'follower_id'] : ['follower_id', 'following_id'];
+  const { data, error } = await supabase
+    .from('follows')
+    .select(`created_at, person:profiles!follows_${show}_fkey(${FIELDS})` as '*')
+    .eq(match, profileId)
+    .order('created_at', { ascending: false });
+  if (error) throw error;
+  // Private profiles you can't see come back as null.
+  return (data ?? []).map((r) => r.person as unknown as PublicProfile).filter(Boolean);
+}
+
+async function search(query: string) {
+  const q = query.trim().toLowerCase().replace(/[^a-z0-9._]/g, '');
+  let req = supabase.from('profiles').select(FIELDS).eq('is_public', true).order('username').limit(30);
+  if (q) req = req.ilike('username', `%${q}%`);
+  const { data, error } = await req;
+  if (error) throw error;
+  return (data ?? []) as PublicProfile[];
+}
+
+async function comments(postId: string) {
+  const { data, error } = await supabase
+    .from('comments')
+    .select(`id, post_id, body, created_at, author:profiles(${FIELDS})` as '*')
+    .eq('post_id', postId)
+    .order('created_at', { ascending: true })
+    .limit(200);
+  if (error) throw error;
+  return (data ?? []) as unknown as Comment[];
+}
+
+/** Comment counts for many posts at once. */
+async function commentCounts(postIds: string[]) {
+  if (postIds.length === 0) return {};
+  const { data, error } = await supabase.from('comments').select('post_id').in('post_id', postIds);
+  if (error) throw error;
+  const counts: Record<string, number> = {};
+  for (const r of data ?? []) counts[r.post_id as string] = (counts[r.post_id as string] ?? 0) + 1;
+  return counts;
+}
+
+/** Whether a username is free. Works without being signed in to Supabase only for the format check. */
+async function usernameAvailable(username: string) {
+  const { data, error } = await supabase.rpc('username_available', { p_username: username });
+  if (error) throw error;
+  return data === true;
+}
+
+async function byUsernames(usernames: string[]) {
+  if (usernames.length === 0) return {};
+  const { data, error } = await supabase.from('profiles').select(FIELDS).in('username', usernames);
+  if (error) throw error;
+  return Object.fromEntries(((data ?? []) as PublicProfile[]).map((p) => [p.username, p]));
+}
+
+export function SocialProvider({ children }: { children: ReactNode }) {
+  const { session } = useAuth();
+  const userId = session?.user.id;
+  const [me, setMe] = useState<PublicProfile | null>(null);
+  const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
+  const [version, setVersion] = useState(0);
+
+  useEffect(() => {
+    if (!isSupabaseConfigured || !userId) return;
+    let live = true;
+    (async () => {
+      const { data: profile, error } = await supabase.rpc('ensure_my_profile');
+      if (error || !profile || !live) return;
+      const mine = profile as PublicProfile;
+      const { data: rows } = await supabase.from('follows').select('following_id').eq('follower_id', mine.id);
+      if (!live) return;
+      setMe(mine);
+      setFollowingIds(new Set((rows ?? []).map((r) => r.following_id as string)));
+    })().catch(() => {});
+    return () => {
+      live = false;
+      setMe(null);
+      setFollowingIds(new Set());
+    };
+  }, [userId]);
+
+  const toggleFollow = useCallback(
+    async (profileId: string) => {
+      if (!me) throw new Error('Sign in to follow people.');
+      if (profileId === me.id) return;
+      const wasFollowing = followingIds.has(profileId);
+      const flip = (follow: boolean) =>
+        setFollowingIds((s) => {
+          const next = new Set(s);
+          if (follow) next.add(profileId);
+          else next.delete(profileId);
+          return next;
+        });
+      flip(!wasFollowing);
+      const { error } = wasFollowing
+        ? await supabase.from('follows').delete().eq('follower_id', me.id).eq('following_id', profileId)
+        : await supabase.from('follows').insert({ follower_id: me.id, following_id: profileId });
+      if (error) {
+        flip(wasFollowing);
+        throw new Error(`Couldn’t ${wasFollowing ? 'unfollow' : 'follow'}: ${error.message}`);
+      }
+      setVersion((v) => v + 1);
+    },
+    [me, followingIds],
+  );
+
+  const value: Social = {
+    me,
+    followingIds,
+    isFollowing: (id) => followingIds.has(id),
+    toggleFollow,
+    version,
+    counts,
+    list,
+    search,
+    byUsernames,
+    usernameAvailable,
+    updateMe: async (changes) => {
+      if (!me) throw new Error('Sign in first.');
+      const { data, error } = await supabase.from('profiles').update(changes).eq('id', me.id).select(FIELDS).single();
+      if (error) {
+        throw new Error(error.code === '23505' ? 'That username was just taken. Try another.' : error.message);
+      }
+      setMe(data as PublicProfile);
+    },
+    uploadAvatar: async (localUri) => {
+      if (!me || !userId) throw new Error('Sign in first.');
+      const body = await (await fetch(localUri)).arrayBuffer();
+      const path = `${userId}/avatar-${Date.now()}.jpg`;
+      const up = await supabase.storage.from('avatars').upload(path, body, { contentType: 'image/jpeg', upsert: true });
+      if (up.error) throw new Error(`Couldn’t upload your picture: ${up.error.message}`);
+      const url = supabase.storage.from('avatars').getPublicUrl(path).data.publicUrl;
+      const { error } = await supabase.from('profiles').update({ avatar_url: url }).eq('id', me.id);
+      if (error) throw new Error(error.message);
+      setMe({ ...me, avatar_url: url });
+      return url;
+    },
+    comments,
+    commentCounts,
+    addComment: async (postId, body) => {
+      if (!me) throw new Error('Sign in to comment.');
+      const text = body.trim().slice(0, 500);
+      if (!text) throw new Error('Write something first.');
+      const { data, error } = await supabase
+        .from('comments')
+        .insert({ post_id: postId, profile_id: me.id, body: text })
+        .select('id, post_id, body, created_at')
+        .single();
+      if (error) throw new Error(`Couldn’t post your comment: ${error.message}`);
+      return { ...(data as Omit<Comment, 'author'>), author: me };
+    },
+    deleteComment: async (commentId) => {
+      const { error } = await supabase.from('comments').delete().eq('id', commentId);
+      if (error) throw new Error(`Couldn’t delete the comment: ${error.message}`);
+    },
+    setPublic: async (isPublic) => {
+      if (!me) throw new Error('Sign in first.');
+      const before = me;
+      setMe({ ...me, is_public: isPublic });
+      const { error } = await supabase.from('profiles').update({ is_public: isPublic }).eq('id', me.id);
+      if (error) {
+        setMe(before);
+        throw new Error(`Couldn’t change your privacy: ${error.message}`);
+      }
+    },
+  };
+
+  return <SocialContext value={value}>{children}</SocialContext>;
+}
+
+export function useSocial(): Social {
+  const s = use(SocialContext);
+  if (!s) throw new Error('useSocial must be used inside SocialProvider');
+  return s;
+}
