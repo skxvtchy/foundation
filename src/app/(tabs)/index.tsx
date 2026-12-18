@@ -19,6 +19,7 @@ export default function HomeRoute() {
         }
         onNewEntry={() => router.push('/entry')}
         onFindPeople={() => router.push({ pathname: '/people', params: { tab: 'find' } })}
+        onSearch={() => router.push('/search')}
       />
     </Screen>
   );

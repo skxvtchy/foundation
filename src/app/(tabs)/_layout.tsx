@@ -4,20 +4,19 @@ import { useEffect, useState } from 'react';
 import { Platform } from 'react-native';
 import { useApp } from '../../AppDataContext';
 import { MoreMenu } from '../../components/MoreMenu';
-import { useSubscription } from '../../SubscriptionContext';
 import { colors } from '../../theme';
 
 export default function TabLayout() {
   const { profile } = useApp();
-  const { active } = useSubscription();
   const [menuOpen, setMenuOpen] = useState(false);
   // On iOS/Android the More bubble is inert and opens a menu; web has no `disabled`, so it opens the More screen.
   const menuTab = Platform.OS !== 'web';
   // The web tab bar can't draw SF Symbols / Material icons, so it keeps its text labels.
   const iconsOnly = Platform.OS !== 'web';
-  // Send people who haven't finished onboarding or subscribed to those screens.
+  // Send people who haven't finished onboarding there.
   // (A <Redirect> rendered here stopped navigating on web with expo-router 58.1, leaving a blank screen.)
-  const gate = !profile?.email ? '/onboarding' : !active ? '/paywall' : null;
+  // The app is free; Glam (AI try-on) is what the subscription unlocks.
+  const gate = !profile?.email ? '/onboarding' : null;
   useEffect(() => {
     if (gate) router.replace(gate);
   }, [gate]);

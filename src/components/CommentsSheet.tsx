@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { ReactNode, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, Alert, Animated, Dimensions, PanResponder, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View,
 } from 'react-native';
@@ -19,17 +19,30 @@ function ago(iso: string) {
   return `${Math.floor(s / 86400)}d`;
 }
 
-type Props = { postId: string | null; onClose: () => void; onCount?: (postId: string, count: number) => void };
+type Props = {
+  postId: string | null;
+  onClose: () => void;
+  onCount?: (postId: string, count: number) => void;
+  /** The post itself, shown above its comments (the sheet opens taller when given). */
+  header?: ReactNode;
+  title?: string;
+};
 
-export function CommentsSheet({ postId, onClose, onCount }: Props) {
+export function CommentsSheet({ postId, onClose, onCount, header, title = 'Comments' }: Props) {
   const { me, comments, addComment, deleteComment } = useSocial();
   const insets = useSafeAreaInsets();
   // Bottom sheet: slides up over a dimmed backdrop; drag the handle down (or tap outside) to close.
-  const sheetH = Math.round(Dimensions.get('window').height * 0.72);
+  const sheetH = Math.round(Dimensions.get('window').height * (header ? 0.9 : 0.72));
   const [y] = useState(() => new Animated.Value(sheetH));
   const open = !!postId;
   const [shown, setShown] = useState(open);
   if (open && !shown) setShown(true);
+  // Closed from outside (e.g. after opening a profile from the post): hide right away.
+  const [prevOpen, setPrevOpen] = useState(open);
+  if (open !== prevOpen) {
+    setPrevOpen(open);
+    if (!open) setShown(false);
+  }
   useEffect(() => {
     if (!open) return;
     y.setValue(sheetH);
@@ -116,23 +129,35 @@ export function CommentsSheet({ postId, onClose, onCount }: Props) {
       <Animated.View style={[styles.root, { height: sheetH, transform: [{ translateY: y }] }]}>
         <View style={styles.header} {...drag.panHandlers}>
           <View style={styles.grabber} />
-          <Text style={styles.title}>Comments</Text>
+          <Text style={styles.title}>{title}</Text>
         </View>
 
-        {!me ? (
-          <Text style={styles.empty}>Sign in to read and write comments.</Text>
-        ) : error ? (
-          <Text style={[styles.empty, { color: colors.bad }]}>{error}</Text>
-        ) : list === null ? (
-          <ActivityIndicator style={{ marginTop: 32 }} color={colors.rose} />
-        ) : (
+        {
           <FlatList
-            data={list}
+            data={me && !error ? (list ?? []) : []}
             keyExtractor={(c) => c.id}
             contentContainerStyle={styles.list}
-            ListEmptyComponent={<Text style={styles.empty}>No comments yet. Say something nice 💕</Text>}
+            ListHeaderComponent={
+              header ? (
+                <View>
+                  {header}
+                  <Text style={styles.section}>Comments{list && list.length > 0 ? ` · ${list.length}` : ''}</Text>
+                </View>
+              ) : undefined
+            }
+            ListEmptyComponent={
+              !me ? (
+                <Text style={styles.empty}>Sign in to read and write comments.</Text>
+              ) : error ? (
+                <Text style={[styles.empty, { color: colors.bad }]}>{error}</Text>
+              ) : list === null ? (
+                <ActivityIndicator style={{ marginTop: 32 }} color={colors.rose} />
+              ) : (
+                <Text style={styles.empty}>No comments yet. Say something nice 💕</Text>
+              )
+            }
             renderItem={({ item }) => (
-              <Pressable onLongPress={item.author?.id === me.id ? () => remove(item) : undefined} style={styles.comment}>
+              <Pressable onLongPress={item.author?.id === me?.id ? () => remove(item) : undefined} style={styles.comment}>
                 <Pressable
                   onPress={() => {
                     if (!item.author) return;
@@ -150,13 +175,13 @@ export function CommentsSheet({ postId, onClose, onCount }: Props) {
                   </Text>
                   <Text style={styles.meta}>
                     {ago(item.created_at)}
-                    {item.author?.id === me.id ? ' · hold to delete' : ''}
+                    {item.author?.id === me?.id ? ' · hold to delete' : ''}
                   </Text>
                 </View>
               </Pressable>
             )}
           />
-        )}
+        }
 
         {me && (
           <View style={[styles.composer, { paddingBottom: Math.max(insets.bottom, 10) }]}>
@@ -216,6 +241,7 @@ const styles = StyleSheet.create({
   title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.ink },
   done: { textAlign: 'right', color: colors.rose, fontSize: 17, fontWeight: '700' },
   list: { padding: 16, gap: 16, flexGrow: 1 },
+  section: { fontSize: 15, fontWeight: '800', color: colors.ink, marginTop: 4 },
   comment: { flexDirection: 'row', gap: 10 },
   avatar: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#fff', fontWeight: '800' },

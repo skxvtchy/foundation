@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { CommentsSheet } from '../components/CommentsSheet';
+import { GlassIconButton } from '../components/GlassIconButton';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { SharedPost, useSocial } from '../SocialContext';
-import { FeedPost } from '../components/FeedPost';
+import { FeedPost, PostDetail } from '../components/FeedPost';
 import { FEED, Post } from '../data/feed';
 import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
 import { addDays, fromKey, today } from '../dates';
@@ -18,6 +19,7 @@ type Props = {
   onOpen: (screen: 'tryon' | 'myproducts') => void;
   onNewEntry: () => void;
   onFindPeople: () => void;
+  onSearch: () => void;
 };
 
 const shortDate = (key: string) =>
@@ -65,7 +67,7 @@ function expiringProducts(opened: Record<string, string>, custom: CustomProduct[
     .sort((a, b) => a.exp.daysLeft - b.exp.daysLeft);
 }
 
-export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry, onFindPeople }: Props) {
+export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry, onFindPeople, onSearch }: Props) {
   const active = activeProducts(entries, customProducts);
   const expiring = expiringProducts(opened, customProducts);
   const expiredCount = expiring.filter((x) => x.exp.status === 'expired').length;
@@ -116,13 +118,14 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.container}>
       <View style={styles.topRow}>
         <Text style={styles.logo}>Baddies</Text>
+        <GlassIconButton
+          icon={{ ios: 'magnifyingglass', android: 'search', web: 'search' }}
+          onPress={onSearch}
+          accessibilityLabel="Search people"
+        />
       </View>
 
-      {/* Beli-style search bar and quick actions */}
-      <Pressable style={styles.search} onPress={onFindPeople} accessibilityRole="search" accessibilityLabel="Search members">
-        <Text style={styles.searchIcon}>⌕</Text>
-        <Text style={styles.searchText}>Search members, looks…</Text>
-      </Pressable>
+      {/* Quick actions */}
       <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipsScroll} contentContainerStyle={styles.chips}>
         {[
           { label: '✨ Try a look', onPress: () => onOpen('tryon') },
@@ -223,10 +226,16 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
           onTry={() => onOpen('tryon')}
           comments={counts[p.id]}
           onComments={() => setOpenPost(p.id)}
+          onOpen={() => setOpenPost(p.id)}
         />
       ))}
       <CommentsSheet
         postId={openPost}
+        title="Post"
+        header={(() => {
+          const p = all.find((x) => x.id === openPost);
+          return p ? <PostDetail post={p} onLeave={() => setOpenPost(null)} /> : undefined;
+        })()}
         onClose={() => setOpenPost(null)}
         onCount={(id, n) => setCounts((c) => ({ ...c, [id]: n }))}
       />
@@ -243,32 +252,25 @@ const styles = StyleSheet.create({
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   suggested: { marginHorizontal: -20, marginBottom: 24 },
   sectionMeta: { fontSize: 13, color: colors.muted },
-  search: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.card, borderRadius: 12,
-    borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, height: 44, marginBottom: 12,
-  },
-  searchIcon: { fontSize: 20, color: colors.muted, marginTop: -2 },
-  searchText: { fontSize: 15, color: colors.muted },
   chipsScroll: { marginHorizontal: -20, marginBottom: 22 },
   chips: { paddingHorizontal: 20, gap: 8 },
-  chip: { backgroundColor: colors.card, borderRadius: 999, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 14, paddingVertical: 8 },
+  chip: { backgroundColor: colors.card, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   chipText: { fontSize: 14, fontWeight: '700', color: colors.ink },
 
   activeScroll: { marginHorizontal: -20, marginBottom: 20 },
   activeRow: { paddingHorizontal: 20, gap: 10 },
   activeCard: {
     width: 150, backgroundColor: colors.card, borderRadius: radius, padding: 14,
-    borderWidth: 1, borderColor: colors.line,
   },
   activeCat: { fontSize: 11, fontWeight: '700', color: colors.rose, letterSpacing: 0.8, textTransform: 'uppercase' },
   activeBrand: { fontSize: 13, color: colors.muted, marginTop: 8 },
   activeName: { fontSize: 15, fontWeight: '700', color: colors.ink, marginTop: 2, minHeight: 38 },
   activeUse: { fontSize: 12, color: colors.muted, marginTop: 10, fontWeight: '600' },
-  activeAdd: { width: 110, alignItems: 'center', justifyContent: 'center', borderStyle: 'dashed', borderColor: colors.rose },
+  activeAdd: { width: 110, alignItems: 'center', justifyContent: 'center' },
   activeAddPlus: { fontSize: 28, color: colors.rose, fontWeight: '300' },
   activeAddText: { fontSize: 13, color: colors.rose, fontWeight: '700', marginTop: 2 },
   activeEmpty: {
-    backgroundColor: colors.card, borderRadius: radius, padding: 14, borderWidth: 1, borderColor: colors.line, marginBottom: 20,
+    backgroundColor: colors.card, borderRadius: radius, padding: 14, marginBottom: 20,
   },
   emptyText: { fontSize: 13, color: colors.muted, lineHeight: 18 },
 

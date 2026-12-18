@@ -16,9 +16,14 @@ const BENEFITS: { icon: SymbolViewProps['name']; title: string; body: string }[]
 ];
 
 /** The paywall shown at the end of onboarding. Purchases need StoreKit, so Expo Go and web get a placeholder. */
-export function PaywallScreen() {
+export function PaywallScreen({ onClose }: { onClose?: () => void }) {
   return (
     <View style={styles.root}>
+      {onClose && (
+        <Pressable onPress={onClose} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel="Close">
+          <SymbolView name="xmark" size={14} weight="bold" tintColor={colors.ink} fallback={<Text style={styles.closeText}>×</Text>} />
+        </Pressable>
+      )}
       <ScrollView contentContainerStyle={styles.scroll}>
         <Text style={styles.logo}>Baddies</Text>
         <Text style={styles.title}>Your plan is ready.{'\n'}Unlock it.</Text>
@@ -256,6 +261,11 @@ function freeTrial(p: ProductSubscription): string | null {
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  close: {
+    position: 'absolute', top: 8, right: 16, zIndex: 2, width: 34, height: 34, borderRadius: 17,
+    backgroundColor: '#F3EDEF', alignItems: 'center', justifyContent: 'center',
+  },
+  closeText: { fontSize: 20, color: colors.ink, fontWeight: '600' },
   flex: { flex: 1 },
   scroll: { paddingHorizontal: 24, paddingTop: 20, paddingBottom: 32 },
   logo: { fontFamily: scriptFont, fontSize: 34, lineHeight: 54, color: colors.rose, textAlign: 'center' },

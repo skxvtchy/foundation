@@ -8,7 +8,7 @@ import { openUser } from '../openUser';
 import { FollowButton } from './FollowButton';
 
 /** Horizontal row of people you don't follow yet, each with a Follow button. */
-export function SuggestedPeople({ onSeeAll, inset = 20 }: { onSeeAll: () => void; inset?: number }) {
+export function SuggestedPeople({ onSeeAll, inset = 20, exclude }: { onSeeAll: () => void; inset?: number; exclude?: string }) {
   const { me, byUsernames, isFollowing } = useSocial();
   const [found, setFound] = useState<Record<string, PublicProfile>>({});
 
@@ -23,7 +23,7 @@ export function SuggestedPeople({ onSeeAll, inset = 20 }: { onSeeAll: () => void
     };
   }, [me, byUsernames]);
 
-  const people = MEMBERS.filter((m) => !(found[m.user] && isFollowing(found[m.user].id)));
+  const people = MEMBERS.filter((m) => m.user !== exclude && !(found[m.user] && isFollowing(found[m.user].id)));
   if (people.length === 0) return null;
 
   return (
@@ -59,7 +59,6 @@ const styles = StyleSheet.create({
   row: { gap: 10 },
   card: {
     width: 130, alignItems: 'center', backgroundColor: colors.card, borderRadius: radius, padding: 12, gap: 4,
-    borderWidth: 1, borderColor: colors.line,
   },
   name: { fontSize: 13, fontWeight: '700', color: colors.ink, marginTop: 4 },
   meta: { fontSize: 11, color: colors.muted, marginBottom: 4 },
