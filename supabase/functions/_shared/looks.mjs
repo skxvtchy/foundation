@@ -36,6 +36,20 @@ export function cleanCustom(text) {
 const customPrompt = (text) =>
   `Apply this makeup look, changing nothing but the makeup: ${text}.`;
 
+// "Your own style" can also come with up to MAX_REFERENCES reference photos of a makeup look.
+// They're sent after the user's photo, so image 1 is always the person being edited.
+export const MAX_REFERENCES = 3;
+
+const refsIntro = (count) =>
+  `Image 1 is the person to edit. ${count === 1 ? 'Image 2 is a makeup reference' : `Images 2 to ${count + 1} are makeup references`}: ` +
+  'copy only the makeup (colors, placement, finish) from the reference onto the person in image 1. ' +
+  "Never copy the reference's face, skin tone, hair, clothing or background.";
+
+const referencePrompt = (count, text) =>
+  [refsIntro(count), 'Recreate that makeup look on the person in image 1.', text && `Notes from the user: ${text}.`]
+    .filter(Boolean)
+    .join(' ');
+
 // Generic order for a custom look. Must match CUSTOM_STEPS in src/data/looks.ts.
 const CUSTOM_STEPS = [
   'the face base only (foundation, concealer, any contour or powder this look needs)',
@@ -44,11 +58,14 @@ const CUSTOM_STEPS = [
   'the lips only',
 ];
 
-export function buildPrompt(lookId, undertone, custom) {
-  const text = lookId === CUSTOM_ID ? cleanCustom(custom) : null;
-  const look = text ? customPrompt(text) : LOOK_PROMPTS[lookId];
+/** refCount: how many reference photos go with a custom look (0 for none). */
+export function buildPrompt(lookId, undertone, custom, refCount = 0) {
+  const isCustom = lookId === CUSTOM_ID;
+  const text = isCustom ? cleanCustom(custom) : null;
+  const look = isCustom ? (refCount > 0 ? referencePrompt(refCount, text) : text && customPrompt(text)) : LOOK_PROMPTS[lookId];
   if (!look) return null;
-  return [look, UNDERTONE_HINT[undertone] ?? '', KEEP_IDENTITY].filter(Boolean).join(' ');
+  // With references, their colors win over the undertone suggestion.
+  return [look, refCount > 0 ? '' : UNDERTONE_HINT[undertone] ?? '', KEEP_IDENTITY].filter(Boolean).join(' ');
 }
 
 export const NEGATIVE_PROMPT =
@@ -117,11 +134,17 @@ const STEP_FRAME =
   'This photo shows a person partway through doing their makeup. Add ONLY this next step, on top of what is already there: ';
 const KEEP_EXISTING = 'Keep every bit of makeup already applied exactly as it is.';
 
-export function buildStepPrompt(lookId, stepIndex, undertone, custom) {
-  const text = lookId === CUSTOM_ID ? cleanCustom(custom) : null;
-  const step = text
-    ? CUSTOM_STEPS[stepIndex] && `For this makeup look: "${text}", apply ${CUSTOM_STEPS[stepIndex]}.`
-    : LOOK_STEPS[lookId]?.[stepIndex];
+export function buildStepPrompt(lookId, stepIndex, undertone, custom, refCount = 0) {
+  const isCustom = lookId === CUSTOM_ID;
+  const text = isCustom ? cleanCustom(custom) : null;
+  const part = CUSTOM_STEPS[stepIndex];
+  const step = !isCustom
+    ? LOOK_STEPS[lookId]?.[stepIndex]
+    : part && refCount > 0
+      ? `${refsIntro(refCount)} From the reference makeup${text ? ` (notes: "${text}")` : ''}, apply ${part}.`
+      : part && text && `For this makeup look: "${text}", apply ${part}.`;
   if (!step) return null;
-  return [STEP_FRAME + step, KEEP_EXISTING, UNDERTONE_HINT[undertone] ?? '', KEEP_IDENTITY].filter(Boolean).join(' ');
+  return [STEP_FRAME + step, KEEP_EXISTING, refCount > 0 ? '' : UNDERTONE_HINT[undertone] ?? '', KEEP_IDENTITY]
+    .filter(Boolean)
+    .join(' ');
 }

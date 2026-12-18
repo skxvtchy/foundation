@@ -2,15 +2,16 @@
 // Local development only: release builds use the `tryon` Supabase Edge Function (supabase/functions/tryon).
 // Run:  node server/tryon-server.mjs   (reads the root .env.local, then server/.env)
 //
-// POST /try-on  { imageBase64, mimeType, lookId, undertone, custom? }  ->  { url }  (custom: text for lookId "custom")
+// POST /try-on  { imageBase64, mimeType, lookId, undertone, custom?, referenceUrls? }  ->  { url }  (custom: text for lookId "custom")
+//   referenceUrls: up to 3 makeup reference photos for lookId "custom", each uploaded first with /upload.
 // POST /upload { imageBase64, mimeType }  ->  { url }
-// POST /step   { imageUrl, lookId, stepIndex, undertone, custom? }  ->  { url }
+// POST /step   { imageUrl, lookId, stepIndex, undertone, custom?, referenceUrls? }  ->  { url }
 //   Applies one tutorial step on top of imageUrl (the selfie, or the previous step's result).
 // GET  /health  ->  { ok, configured }
 
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { buildPrompt, buildStepPrompt, NEGATIVE_PROMPT } from '../supabase/functions/_shared/looks.mjs';
+import { buildPrompt, buildStepPrompt, CUSTOM_ID, MAX_REFERENCES, NEGATIVE_PROMPT } from '../supabase/functions/_shared/looks.mjs';
 
 loadEnv(new URL('../.env.local', import.meta.url));
 loadEnv(new URL('./.env', import.meta.url));
@@ -57,13 +58,13 @@ async function uploadImage(bytes, contentType) {
   return issue(public_url);
 }
 
-async function runEdit(imageUrl, prompt) {
+async function runEdit(imageUrls, prompt) {
   const job = await hf(`/${MODEL}`, {
     method: 'POST',
     body: JSON.stringify({
       prompt,
       negative_prompt: NEGATIVE_PROMPT,
-      image_urls: [imageUrl],
+      image_urls: imageUrls,
       resolution: '1k',
       aspect_ratio: '3:4',
     }),
@@ -104,11 +105,12 @@ server.listen(PORT, '0.0.0.0', () => {
   console.log(`Try-on server on http://0.0.0.0:${PORT} (Higgsfield ${configured ? 'configured' : 'NOT configured'})`);
 });
 
-async function tryOn({ imageBase64, mimeType, lookId, undertone, custom }) {
-  const prompt = buildPrompt(lookId, undertone, custom);
+async function tryOn({ imageBase64, mimeType, lookId, undertone, custom, referenceUrls }) {
+  const refs = references(lookId, referenceUrls);
+  const prompt = buildPrompt(lookId, undertone, custom, refs.length);
   if (!prompt) throw httpError(400, `Unknown look "${lookId}"`);
   const started = Date.now();
-  const url = await runEdit(await uploadSelfie(imageBase64, mimeType), prompt);
+  const url = await runEdit([await uploadSelfie(imageBase64, mimeType), ...refs], prompt);
   console.log(`[try-on] ${lookId} done in ${((Date.now() - started) / 1000).toFixed(1)}s`);
   return { url };
 }
@@ -117,14 +119,27 @@ async function upload({ imageBase64, mimeType }) {
   return { url: await uploadSelfie(imageBase64, mimeType) };
 }
 
-async function step({ imageUrl, lookId, stepIndex, undertone, custom }) {
-  const prompt = buildStepPrompt(lookId, Number(stepIndex), undertone, custom);
+async function step({ imageUrl, lookId, stepIndex, undertone, custom, referenceUrls }) {
+  const refs = references(lookId, referenceUrls);
+  const prompt = buildStepPrompt(lookId, Number(stepIndex), undertone, custom, refs.length);
   if (!prompt) throw httpError(400, `Unknown step ${stepIndex} of look "${lookId}"`);
   if (!issued.has(imageUrl)) throw httpError(400, 'Unknown imageUrl. Upload the photo with /upload first.');
   const started = Date.now();
-  const url = await runEdit(imageUrl, prompt);
+  const url = await runEdit([imageUrl, ...refs], prompt);
   console.log(`[step] ${lookId} #${Number(stepIndex) + 1} done in ${((Date.now() - started) / 1000).toFixed(1)}s`);
   return { url };
+}
+
+function references(lookId, referenceUrls) {
+  if (referenceUrls == null) return [];
+  if (lookId !== CUSTOM_ID) throw httpError(400, 'Reference photos are only for your own style');
+  if (!Array.isArray(referenceUrls) || referenceUrls.length > MAX_REFERENCES) {
+    throw httpError(400, `Add up to ${MAX_REFERENCES} reference photos`);
+  }
+  for (const u of referenceUrls) {
+    if (!issued.has(u)) throw httpError(400, 'Unknown reference photo. Upload it with /upload first.');
+  }
+  return referenceUrls;
 }
 
 function uploadSelfie(imageBase64, mimeType = 'image/jpeg') {

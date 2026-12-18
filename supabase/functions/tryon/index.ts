@@ -2,9 +2,10 @@
 // The Higgsfield keys live only here, as Supabase secrets:
 //   supabase secrets set HF_API_KEY_ID=... HF_API_KEY_SECRET=...
 //
-// POST /functions/v1/tryon/try-on  { imageBase64, mimeType, lookId, undertone, custom? }  ->  { url }
-// POST /functions/v1/tryon/upload  { imageBase64, mimeType }                              ->  { url }
-// POST /functions/v1/tryon/step    { imageUrl, lookId, stepIndex, undertone, custom? }    ->  { url }
+// POST /functions/v1/tryon/try-on  { imageBase64, mimeType, lookId, undertone, custom?, referenceUrls? }  ->  { url }
+// POST /functions/v1/tryon/upload  { imageBase64, mimeType }                                              ->  { url }
+// POST /functions/v1/tryon/step    { imageUrl, lookId, stepIndex, undertone, custom?, referenceUrls? }    ->  { url }
+//   referenceUrls: up to 3 makeup reference photos for the "custom" look, each uploaded first with /upload.
 // GET  /functions/v1/tryon/health                                                         ->  { ok, configured }
 //
 // Every POST needs a signed-in user with an active subscription (public.has_active_subscription(),
@@ -16,7 +17,7 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { cors, HttpError, json } from '../_shared/apple.ts';
-import { buildPrompt, buildStepPrompt, NEGATIVE_PROMPT } from '../_shared/looks.mjs';
+import { buildPrompt, buildStepPrompt, CUSTOM_ID, MAX_REFERENCES, NEGATIVE_PROMPT } from '../_shared/looks.mjs';
 
 const HF = 'https://api.higgsfield.ai';
 const MODEL = 'alibaba/qwen-image-3/edit';
@@ -75,10 +76,11 @@ async function premiumCaller(req: Request): Promise<string> {
 }
 
 async function tryOn(b: Body, userId: string) {
-  const prompt = buildPrompt(b.lookId, b.undertone, b.custom);
+  const refs = await references(b, userId);
+  const prompt = buildPrompt(b.lookId, b.undertone, b.custom, refs.length);
   if (!prompt) throw new HttpError(400, `Unknown look "${b.lookId}"`);
   const selfie = await uploadSelfie(b.imageBase64, b.mimeType);
-  return { url: await sign(await runEdit(selfie, prompt), userId) };
+  return { url: await sign(await runEdit([selfie, ...refs], prompt), userId) };
 }
 
 async function upload(b: Body, userId: string) {
@@ -87,10 +89,21 @@ async function upload(b: Body, userId: string) {
 
 async function step(b: Body, userId: string) {
   const stepIndex = Number(b.stepIndex);
-  const prompt = buildStepPrompt(b.lookId, stepIndex, b.undertone, b.custom);
+  const refs = await references(b, userId);
+  const prompt = buildStepPrompt(b.lookId, stepIndex, b.undertone, b.custom, refs.length);
   if (!prompt) throw new HttpError(400, `Unknown step ${b.stepIndex} of look "${b.lookId}"`);
   const imageUrl = await verify(b.imageUrl, userId);
-  return { url: await sign(await runEdit(imageUrl, prompt), userId) };
+  return { url: await sign(await runEdit([imageUrl, ...refs], prompt), userId) };
+}
+
+/** The custom look's reference photos: urls this function issued to the caller, at most MAX_REFERENCES. */
+async function references(b: Body, userId: string): Promise<string[]> {
+  if (b.referenceUrls == null) return [];
+  if (b.lookId !== CUSTOM_ID) throw new HttpError(400, 'Reference photos are only for your own style');
+  if (!Array.isArray(b.referenceUrls) || b.referenceUrls.length > MAX_REFERENCES) {
+    throw new HttpError(400, `Add up to ${MAX_REFERENCES} reference photos`);
+  }
+  return Promise.all(b.referenceUrls.map((u) => verify(u, userId)));
 }
 
 // ── Higgsfield ──
@@ -131,13 +144,14 @@ async function uploadSelfie(imageBase64: unknown, mimeType: unknown): Promise<st
   return public_url as string;
 }
 
-async function runEdit(imageUrl: string, prompt: string): Promise<string> {
+/** imageUrls[0] is the photo being edited; any others are references. */
+async function runEdit(imageUrls: string[], prompt: string): Promise<string> {
   const job = await hf(`/${MODEL}`, {
     method: 'POST',
     body: JSON.stringify({
       prompt,
       negative_prompt: NEGATIVE_PROMPT,
-      image_urls: [imageUrl],
+      image_urls: imageUrls,
       resolution: '1k',
       aspect_ratio: '3:4',
     }),
