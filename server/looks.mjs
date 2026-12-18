@@ -31,3 +31,71 @@ export function buildPrompt(lookId, undertone) {
 export const NEGATIVE_PROMPT =
   'different person, changed face shape, altered facial features, lightened or darkened skin tone, skin whitening, ' +
   'plastic or airbrushed skin, cartoon, extra people, changed hairstyle, changed background';
+
+// Step-by-step tutorials. Each entry is one makeup step, applied on top of the
+// previous step's image, so the photos build up the look one layer at a time.
+// Order and count must match `steps` in src/data/looks.ts.
+export const LOOK_STEPS = {
+  natural: [
+    'Even out the skin with a sheer, skin-like foundation and a little concealer under the eyes and on any redness.',
+    'Brush the eyebrows up and lightly fill sparse areas with soft hair-like strokes so they look groomed and natural.',
+    'Add one coat of brown-black mascara to the upper lashes.',
+    'Add a sheer rosy tinted lip balm and a faint flush of cream blush on the apples of the cheeks.',
+  ],
+  'soft-glam': [
+    'Apply a smooth satin foundation and brightening concealer under the eyes so the skin looks even and polished.',
+    'Blend a warm neutral brown eyeshadow softly into the crease and a light champagne shade on the eyelids.',
+    'Define the lashes with a thin brown liner close to the upper lash line and two coats of black mascara.',
+    'Sculpt with soft bronzer under the cheekbones and add rosy blush on the apples of the cheeks.',
+    'Finish with a glossy nude-pink lip.',
+  ],
+  'red-lip': [
+    'Create even, flawless skin with foundation and concealer.',
+    'Draw a thin, clean black eyeliner flick along the upper lash line.',
+    'Add black mascara to the upper and lower lashes.',
+    'Apply a bold, crisp, perfectly lined classic red lipstick.',
+  ],
+  'smoky-eye': [
+    'Apply an even, smooth base with light foundation so the skin looks clean and matte.',
+    'Blend a soft medium-brown transition eyeshadow around the eye socket.',
+    'Pack charcoal eyeshadow on the lids and diffuse it outward into the brown so it looks smoky.',
+    'Smudge black eyeliner along the upper and lower lash lines and into the waterline.',
+    'Add volumizing black mascara and a soft nude lip.',
+  ],
+  'glass-skin': [
+    'Make the skin look deeply hydrated and dewy, like a fresh moisturizer and glowy primer were applied.',
+    'Apply a thin, luminous, sheer foundation so the skin looks even and glass-like with a natural sheen.',
+    'Shape the brows straight and soft with light feathery strokes.',
+    'Add subtle shimmer on the eyelids and a hint of soft pink blush high on the cheeks.',
+    'Finish with a gradient tinted lip: deeper rosy-red in the center fading out to the edges.',
+  ],
+  'sun-kissed': [
+    'Sweep warm bronzer on the cheekbones, temples and along the jaw for a sun-kissed glow.',
+    'Apply golden shimmer eyeshadow across the eyelids.',
+    'Add black-brown mascara to the lashes.',
+    'Add peach blush on the cheeks and a peachy-nude lip.',
+  ],
+  'graphic-liner': [
+    'Apply a minimal, even base with light foundation.',
+    'Draw a sharp, clean black winged eyeliner with a bold geometric wing on both eyes.',
+    'Add black mascara to the lashes.',
+    'Finish with a neutral, soft nude lip.',
+  ],
+  bridal: [
+    'Apply a long-wearing luminous foundation and concealer so the skin looks flawless and radiant.',
+    'Blend soft rose eyeshadow in the crease and champagne shimmer on the lids.',
+    'Add fluttery, full lashes with mascara.',
+    'Add soft pink blush on the cheeks and subtle highlight on the cheekbones and nose bridge.',
+    'Finish with a rosy pink lip.',
+  ],
+};
+
+const STEP_FRAME =
+  'This photo shows a person partway through doing their makeup. Add ONLY this next step, on top of what is already there: ';
+const KEEP_EXISTING = 'Keep every bit of makeup already applied exactly as it is.';
+
+export function buildStepPrompt(lookId, stepIndex, undertone) {
+  const step = LOOK_STEPS[lookId]?.[stepIndex];
+  if (!step) return null;
+  return [STEP_FRAME + step, KEEP_EXISTING, UNDERTONE_HINT[undertone] ?? '', KEEP_IDENTITY].filter(Boolean).join(' ');
+}

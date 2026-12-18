@@ -7,6 +7,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AppDataProvider, useApp } from '../AppDataContext';
 import { AuthProvider, useAuth } from '../AuthContext';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { SubscriptionProvider, useSubscription } from '../SubscriptionContext';
 import { AnimatedSplash } from '../components/AnimatedSplash';
 import { ReminderSync } from '../components/ReminderSync';
 import { colors } from '../theme';
@@ -17,10 +18,11 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 function RootStack() {
   const { loaded } = useApp();
   const { session, ready } = useAuth();
+  const subscription = useSubscription();
   const [fontsLoaded] = useFonts({ Pacifico_400Regular });
   const [splashDone, setSplashDone] = useState(false);
   const finishSplash = useCallback(() => setSplashDone(true), []);
-  if (!loaded || !fontsLoaded || !ready) return null;
+  if (!loaded || !fontsLoaded || !ready || !subscription.ready) return null;
   // Until Supabase keys are in .env, skip the sign-in gate so the app stays usable.
   const signedIn = !isSupabaseConfigured || !!session;
   return (
@@ -31,6 +33,7 @@ function RootStack() {
         <Stack.Screen name="onboarding" options={{ gestureEnabled: false }} />
         <Stack.Screen name="undertone" />
         <Stack.Screen name="entry" />
+        <Stack.Screen name="paywall" options={{ gestureEnabled: false }} />
       </Stack.Protected>
       <Stack.Protected guard={!signedIn}>
         <Stack.Screen name="sign-in" options={{ gestureEnabled: false }} />
@@ -46,10 +49,12 @@ export default function RootLayout() {
   return (
     <SafeAreaProvider>
       <AuthProvider>
-        <AppDataProvider>
-          <RootStack />
-          <StatusBar style="dark" />
-        </AppDataProvider>
+        <SubscriptionProvider>
+          <AppDataProvider>
+            <RootStack />
+            <StatusBar style="dark" />
+          </AppDataProvider>
+        </SubscriptionProvider>
       </AuthProvider>
     </SafeAreaProvider>
   );

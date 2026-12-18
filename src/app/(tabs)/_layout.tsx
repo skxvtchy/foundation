@@ -1,17 +1,20 @@
 import { Redirect } from 'expo-router';
 import { NativeTabs } from 'expo-router/native-tabs';
 import { useApp } from '../../AppDataContext';
+import { useSubscription } from '../../SubscriptionContext';
 import { colors } from '../../theme';
 
 export default function TabLayout() {
   const { profile } = useApp();
+  const { active } = useSubscription();
   if (!profile?.email) return <Redirect href="/onboarding" />;
+  if (!active) return <Redirect href="/paywall" />;
 
   return (
     <NativeTabs
       tintColor={colors.rose}
       iconColor={colors.muted}
-      minimizeBehavior="onScrollDown"
+      minimizeBehavior="never"
       labelStyle={{ fontWeight: '600', fontSize: 11 }}
     >
       <NativeTabs.Trigger name="index">

@@ -5,7 +5,7 @@ import { Alert } from 'react-native';
 export type PickedPhoto = { uri: string; base64?: string; mimeType: string };
 
 /** Ask for permission and let the user take or choose a photo. Returns null if cancelled. */
-export async function pickPhoto(source: 'camera' | 'library', withBase64 = false): Promise<PickedPhoto | null> {
+export async function pickPhoto(source: 'camera' | 'library', withBase64 = false, frontCamera = false): Promise<PickedPhoto | null> {
   const perm =
     source === 'camera'
       ? await ImagePicker.requestCameraPermissionsAsync()
@@ -20,6 +20,7 @@ export async function pickPhoto(source: 'camera' | 'library', withBase64 = false
     aspect: [3, 4],
     quality: 0.7,
     base64: withBase64,
+    ...(frontCamera && { cameraType: ImagePicker.CameraType.front }),
   };
   const result =
     source === 'camera' ? await ImagePicker.launchCameraAsync(options) : await ImagePicker.launchImageLibraryAsync(options);

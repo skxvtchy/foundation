@@ -24,11 +24,13 @@ type Props = {
   onOpenEntry: (entry: JournalEntry) => void;
   onOpenDiary: () => void;
   onSignOut?: () => void;
+  onManageSubscription?: () => void;
+  onDeleteAccount?: () => void;
 };
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-export function ProfileScreen({ profile, entries, ratings, onEdit, onUndertone, onOpenEntry, onOpenDiary, onSignOut }: Props) {
+export function ProfileScreen({ profile, entries, ratings, onEdit, onUndertone, onOpenEntry, onOpenDiary, onSignOut, onManageSubscription, onDeleteAccount }: Props) {
   const handle = profile.email.split('@')[0];
   const photos = entries.filter((e) => e.photoUri && !e.lookId);
   const streak = currentStreak(entries);
@@ -143,12 +145,30 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onUndertone, 
         </Pressable>
       </View>
 
+      {onManageSubscription && (
+        <View style={[styles.list, styles.listGap]}>
+          <Pressable style={({ pressed }) => [styles.row, pressed && styles.rowPressed]} onPress={onManageSubscription} accessibilityRole="button">
+            <View style={styles.rowIcon}>
+              <SymbolView name={{ ios: 'creditcard.fill', android: 'credit_card', web: 'credit_card' }} size={16} tintColor="#fff" />
+            </View>
+            <Text style={styles.rowLabel}>Manage Subscription</Text>
+            <Chevron />
+          </Pressable>
+        </View>
+      )}
+
       {onSignOut && (
         <View style={[styles.list, styles.listGap]}>
           <Pressable style={({ pressed }) => [styles.row, pressed && styles.rowPressed]} onPress={onSignOut} accessibilityRole="button">
             <Text style={styles.signOut}>Sign Out</Text>
           </Pressable>
         </View>
+      )}
+
+      {onDeleteAccount && (
+        <Pressable onPress={onDeleteAccount} accessibilityRole="button" style={styles.deleteBtn} hitSlop={8}>
+          <Text style={styles.deleteText}>Delete Account</Text>
+        </Pressable>
       )}
     </ScrollView>
   );
@@ -226,4 +246,6 @@ const styles = StyleSheet.create({
   rowLabel: { flex: 1, fontSize: 17, color: colors.ink },
   rowValue: { flexShrink: 1, maxWidth: '60%', fontSize: 17, color: colors.muted, textAlign: 'right' },
   signOut: { flex: 1, fontSize: 17, color: colors.bad, textAlign: 'center' },
+  deleteBtn: { alignSelf: 'center', marginTop: 18, padding: 6 },
+  deleteText: { fontSize: 14, color: colors.muted, textDecorationLine: 'underline' },
 });

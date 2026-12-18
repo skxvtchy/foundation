@@ -16,6 +16,14 @@ export type Profile = {
   budget: Tier;
   /** Invite code entered during onboarding, if any. */
   referredBy?: string;
+  /** What they want from the app (onboarding). */
+  goals?: string[];
+  /** How often they wear makeup (onboarding). */
+  frequency?: string;
+  /** When they agreed to the Terms and Privacy Policy (ISO timestamp). */
+  termsAcceptedAt?: string;
+  /** Whether they allowed their photos to be sent to Higgsfield for AI try-on. Ask again if unset. */
+  aiPhotoConsent?: boolean;
 };
 
 export type Category =

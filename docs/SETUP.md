@@ -1,0 +1,69 @@
+# Baddies setup checklist
+
+What you need to do outside the code to turn on accounts, subscriptions and AI try-on.
+
+## 1. Supabase (accounts)
+
+1. Copy `.env.example` → `.env.local` and fill in `EXPO_PUBLIC_SUPABASE_URL` and `EXPO_PUBLIC_SUPABASE_PUBLISHABLE_KEY`.
+2. **Authentication → Sign In / Providers → Email**: turn on **Confirm email**.
+3. **Authentication → Email Templates → Confirm signup**: make sure the body includes `{{ .Token }}` (the app asks for the 6-digit code, not a link).
+4. **Authentication → SMTP Settings**: connect Resend (the built-in sender only allows a few emails an hour).
+5. **Authentication → URL Configuration → Redirect URLs**: add `foundation://auth-callback` and `exp://**`.
+6. **SQL Editor**: run `supabase/referrals.sql` (if you haven't) and `supabase/subscriptions.sql`.
+
+## 2. Google sign-in
+
+1. Google Cloud Console → APIs & Services → Credentials → **Create OAuth client ID → Web application**.
+2. Authorized redirect URI: `https://<your-project>.supabase.co/auth/v1/callback`.
+3. Paste the client ID and secret into Supabase → Providers → **Google**.
+
+## 3. Apple (developer account, Sign in with Apple, subscriptions)
+
+1. Join the Apple Developer Program ($99/year).
+2. Pick a bundle ID and add it to `app.json` → `expo.ios.bundleIdentifier` (e.g. `com.yourname.baddies`).
+3. Supabase → Providers → **Apple**: turn on, put the bundle ID in **Client IDs** (add `host.exp.Exponent` to test sign-in in Expo Go).
+4. App Store Connect → create the app with that bundle ID.
+5. **Agreements, Tax, and Banking**: accept the **Paid Apps** agreement and add bank + tax info (purchases fail without it).
+6. Your app → **Subscriptions**: create one subscription group with these product IDs (or change `SUBSCRIPTION_SKUS` in `src/iap.ts`):
+   - `baddies.premium.yearly` (shown first, "Best value"). Add an introductory offer → Free trial (e.g. 3 days) if you want a trial.
+   - `baddies.premium.monthly`
+   Fill in display name, price, and a review screenshot for each.
+7. **Users and Access → Integrations → In-App Purchase**: generate a key. Note the **Issuer ID** and **Key ID**, download the `.p8` file (you only get one download).
+8. **Users and Access → Sandbox → Testers**: create a sandbox Apple ID for test purchases.
+
+## 4. Supabase edge functions (purchase checks)
+
+Install the Supabase CLI, then from the project folder:
+
+```bash
+supabase login
+supabase link --project-ref <your-project-ref>
+supabase secrets set APPLE_ISSUER_ID=... APPLE_KEY_ID=... APPLE_BUNDLE_ID=com.yourname.baddies
+supabase secrets set APPLE_PRIVATE_KEY="$(cat ~/Downloads/SubscriptionKey_XXXX.p8)"
+supabase functions deploy verify-purchase
+supabase functions deploy delete-account
+supabase functions deploy app-store-notifications --no-verify-jwt
+```
+
+Then in App Store Connect → your app → **App Information → App Store Server Notifications**, set both the Production and Sandbox URL to
+`https://<your-project>.supabase.co/functions/v1/app-store-notifications` (Version 2). This keeps renewals, cancellations and refunds in sync.
+
+## 5. Legal pages
+
+- Host a **privacy policy** and set `EXPO_PUBLIC_PRIVACY_URL` in `.env.local` (Apple requires it on the paywall and in App Store Connect).
+- Terms default to Apple's standard EULA; set `EXPO_PUBLIC_TERMS_URL` if you have your own.
+- App Store Connect → **App Privacy**: declare email, user content (photos), and purchase history; note that photos go to a third-party AI provider (Higgsfield) only with consent.
+
+## 6. Build and test
+
+In-app purchases and Sign in with Apple need a development build (not Expo Go):
+
+```bash
+npx eas-cli@latest build --profile development --platform ios
+```
+
+Install it on your iPhone, sign in, finish onboarding, and buy with your sandbox tester. Purchases are free in sandbox and renew quickly (a yearly plan renews every hour).
+
+## 7. AI try-on server
+
+Put your Higgsfield keys in `server/.env` (see `server/.env.example`) and run `npm run tryon-server`.

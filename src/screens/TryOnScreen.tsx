@@ -1,22 +1,47 @@
-import { useState } from 'react';
-import { ActivityIndicator, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { LOOKS, Look } from '../data/looks';
 import { CATEGORY_LABEL, Profile } from '../data/products';
 import { PickedPhoto, downloadPhoto, pickPhoto } from '../photos';
 import { recommend } from '../recommend';
 import { colors, radius } from '../theme';
-import { tryOnLook } from '../tryOn';
+import { applyStep, tryOnLook, uploadSelfie } from '../tryOn';
 import { JournalEntry } from '../useAppData';
 import { today } from '../dates';
 
 type Props = {
   profile: Profile;
   onSaveToJournal: (entry: JournalEntry) => void;
+  /** Saves the person's choice to let their photos go to Higgsfield. */
+  onAiConsent: (allowed: boolean) => void;
 };
 
 type Result = { look: Look; url: string };
+type Mode = 'preview' | 'steps';
+const newEntryId = () => String(Date.now());
+/** Generated step images per look id; index i is the face after step i. */
+type Tutorials = Record<string, string[]>;
 
-export function TryOnScreen({ profile, onSaveToJournal }: Props) {
+export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
+  /** Runs fn only once the person has agreed to send their photo to Higgsfield (asks the first time). */
+  const withAiConsent = (fn: () => void) => {
+    if (profile.aiPhotoConsent) return fn();
+    Alert.alert(
+      'Send your photo for AI try-on?',
+      'To create previews, the selfie you pick is sent to Higgsfield, our AI provider. It isn’t used to identify you. You can change this later in Profile → Edit.',
+      [
+        { text: 'Don’t allow', style: 'cancel', onPress: () => onAiConsent(false) },
+        {
+          text: 'Allow',
+          onPress: () => {
+            onAiConsent(true);
+            fn();
+          },
+        },
+      ],
+    );
+  };
+
   const [selfie, setSelfie] = useState<PickedPhoto | null>(null);
   const [look, setLook] = useState<Look>(LOOKS[1]);
   const [busy, setBusy] = useState(false);
@@ -24,14 +49,25 @@ export function TryOnScreen({ profile, onSaveToJournal }: Props) {
   const [results, setResults] = useState<Result[]>([]);
   const [showing, setShowing] = useState<'before' | 'after'>('after');
   const [saved, setSaved] = useState<string[]>([]);
+  const [mode, setMode] = useState<Mode>('steps');
+  const [tutorials, setTutorials] = useState<Tutorials>({});
+  const [stepBusy, setStepBusy] = useState<number | null>(null);
+  const selfieUrl = useRef<string | null>(null);
+  const runId = useRef(0);
 
   const latest = results.find((r) => r.look.id === look.id);
+  const afterUrl = mode === 'preview' ? latest?.url : tutorials[look.id]?.at(-1);
 
   const choose = async (source: 'camera' | 'library') => {
-    const p = await pickPhoto(source, true);
+    const p = await pickPhoto(source, true, true);
     if (p) {
+      runId.current++; // abandon any tutorial still generating for the old photo
+      selfieUrl.current = null;
       setSelfie(p);
       setResults([]);
+      setTutorials({});
+      setStepBusy(null);
+      setBusy(false);
       setError(null);
     }
   };
@@ -56,6 +92,46 @@ export function TryOnScreen({ profile, onSaveToJournal }: Props) {
     }
   };
 
+  const tutorial = tutorials[look.id] ?? [];
+  const tutorialDone = tutorial.length === look.steps.length;
+
+  /** Generate each step in order, each one built on the previous step's image. */
+  const runSteps = async () => {
+    if (!selfie?.base64) return;
+    const id = ++runId.current;
+    const target = look;
+    setBusy(true);
+    setError(null);
+    try {
+      selfieUrl.current ??= await uploadSelfie({ imageBase64: selfie.base64, mimeType: selfie.mimeType });
+      const done = [...(tutorials[target.id] ?? [])];
+      for (let i = done.length; i < target.steps.length; i++) {
+        if (runId.current !== id) return;
+        setStepBusy(i);
+        const url = await applyStep({
+          imageUrl: i === 0 ? selfieUrl.current : done[i - 1],
+          lookId: target.id,
+          stepIndex: i,
+          undertone: profile.undertone,
+        });
+        if (runId.current !== id) return;
+        done.push(url);
+        setTutorials((t) => ({ ...t, [target.id]: [...done] }));
+      }
+    } catch (e) {
+      if (runId.current === id) setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      if (runId.current === id) {
+        setBusy(false);
+        setStepBusy(null);
+      }
+    }
+  };
+
+  const restartSteps = () => {
+    setTutorials((t) => ({ ...t, [look.id]: [] }));
+  };
+
   const save = async (r: Result) => {
     try {
       const photoUri = await downloadPhoto(r.url);
@@ -63,7 +139,7 @@ export function TryOnScreen({ profile, onSaveToJournal }: Props) {
         .map((c) => recommend(profile, c)?.pick.product.id)
         .filter((id): id is string => !!id);
       onSaveToJournal({
-        id: String(Date.now()),
+        id: newEntryId(),
         date: today(),
         photoUri,
         note: `AI try-on: ${r.look.name}`,
@@ -104,17 +180,17 @@ export function TryOnScreen({ profile, onSaveToJournal }: Props) {
           <>
             <View style={styles.photoWrap}>
               <Image
-                source={{ uri: latest && showing === 'after' ? latest.url : selfie.uri }}
+                source={{ uri: (showing === 'after' && afterUrl) || selfie.uri }}
                 style={styles.photo}
                 resizeMode="cover"
               />
-              {busy && (
+              {busy && mode === 'preview' && (
                 <View style={styles.overlay}>
                   <ActivityIndicator color="#fff" size="large" />
                   <Text style={styles.overlayText}>Applying {look.name}…{'\n'}this takes about 30–60 seconds</Text>
                 </View>
               )}
-              {latest && !busy && (
+              {afterUrl && !busy && (
                 <View style={styles.toggle}>
                   {(['before', 'after'] as const).map((k) => (
                     <Pressable key={k} onPress={() => setShowing(k)} style={[styles.toggleBtn, showing === k && styles.toggleOn]}>
@@ -132,21 +208,43 @@ export function TryOnScreen({ profile, onSaveToJournal }: Props) {
           </>
         )}
 
+        {/* Mode */}
+        <View style={styles.modeRow}>
+          {(['steps', 'preview'] as const).map((m) => (
+            <Pressable
+              key={m}
+              disabled={busy}
+              onPress={() => setMode(m)}
+              style={[styles.modeBtn, mode === m && styles.modeOn, busy && mode !== m && { opacity: 0.4 }]}
+            >
+              <Text style={[styles.modeText, mode === m && { color: '#fff' }]}>
+                {m === 'steps' ? 'Step by step' : 'Final look'}
+              </Text>
+            </Pressable>
+          ))}
+        </View>
+
         {/* Styles */}
         <Text style={styles.section}>Choose a style</Text>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 10 }}>
           {LOOKS.map((l) => {
-            const done = results.some((r) => r.look.id === l.id);
+            const done =
+              mode === 'steps'
+                ? (tutorials[l.id]?.length ?? 0) === l.steps.length
+                : results.some((r) => r.look.id === l.id);
             return (
-              <Pressable key={l.id} onPress={() => setLook(l)} style={[styles.lookChip, l.id === look.id && styles.lookChipOn]}>
+              <Pressable key={l.id} disabled={busy} onPress={() => setLook(l)} style={[styles.lookChip, l.id === look.id && styles.lookChipOn]}>
                 <Text style={styles.lookEmoji}>{l.emoji}</Text>
                 <Text style={styles.lookName}>{l.name}</Text>
-                {done && <Text style={styles.lookDone}>✓ tried</Text>}
+                {done && <Text style={styles.lookDone}>✓ {mode === 'steps' ? 'done' : 'tried'}</Text>}
               </Pressable>
             );
           })}
         </ScrollView>
-        <Text style={styles.lookDesc}>{look.description}</Text>
+        <Text style={styles.lookDesc}>
+          {look.description}
+          {mode === 'steps' ? ` ${look.steps.length} steps.` : ''}
+        </Text>
 
         {error && (
           <View style={styles.error}>
@@ -154,17 +252,88 @@ export function TryOnScreen({ profile, onSaveToJournal }: Props) {
           </View>
         )}
 
+        {mode === 'steps' && (
+          <>
+            <Pressable
+              style={[styles.primaryBtn, { marginTop: 16 }, (!selfie || busy || tutorialDone) && { opacity: 0.4 }]}
+              disabled={!selfie || busy || tutorialDone}
+              onPress={() => withAiConsent(runSteps)}
+            >
+              <Text style={styles.primaryText}>
+                {!selfie
+                  ? 'Add a photo first'
+                  : busy
+                    ? `Doing step ${(stepBusy ?? 0) + 1} of ${look.steps.length}…`
+                    : tutorialDone
+                      ? 'All steps done ✓'
+                      : tutorial.length
+                        ? `Continue from step ${tutorial.length + 1}`
+                        : `Show me how to do ${look.name} ✨`}
+              </Text>
+            </Pressable>
+            {tutorialDone && !busy && (
+              <Pressable onPress={restartSteps} style={{ alignSelf: 'center', padding: 8 }}>
+                <Text style={styles.link}>Redo steps</Text>
+              </Pressable>
+            )}
+
+            {selfie && (
+              <>
+                <Text style={styles.section}>How to do it</Text>
+                <View style={styles.stepCard}>
+                  <View style={styles.stepHead}>
+                    <Text style={styles.stepNum}>Start</Text>
+                    <Text style={styles.stepTitle}>Clean, bare face</Text>
+                  </View>
+                  <Image source={{ uri: selfie.uri }} style={styles.stepPhoto} resizeMode="cover" />
+                </View>
+                {look.steps.map((s, i) => {
+                  const url = tutorial[i];
+                  const working = stepBusy === i;
+                  return (
+                    <View key={s.title} style={styles.stepCard}>
+                      <View style={styles.stepHead}>
+                        <Text style={styles.stepNum}>Step {i + 1}</Text>
+                        <Text style={styles.stepTitle}>{s.title}</Text>
+                      </View>
+                      <Text style={styles.stepTip}>{s.tip}</Text>
+                      <View style={styles.stepPhotoWrap}>
+                        {url ? (
+                          <Image source={{ uri: url }} style={styles.stepPhoto} resizeMode="cover" />
+                        ) : (
+                          <View style={styles.stepPending}>
+                            {working ? (
+                              <>
+                                <ActivityIndicator color={colors.rose} />
+                                <Text style={styles.stepPendingText}>Applying… about 30–60 s</Text>
+                              </>
+                            ) : (
+                              <Text style={styles.stepPendingText}>{busy ? 'Up next' : 'Not generated yet'}</Text>
+                            )}
+                          </View>
+                        )}
+                      </View>
+                    </View>
+                  );
+                })}
+              </>
+            )}
+          </>
+        )}
+
+        {mode === 'preview' && (
         <Pressable
           style={[styles.primaryBtn, { marginTop: 16 }, (!selfie || busy) && { opacity: 0.4 }]}
           disabled={!selfie || busy}
-          onPress={generate}
+          onPress={() => withAiConsent(generate)}
         >
           <Text style={styles.primaryText}>
             {!selfie ? 'Add a photo first' : latest ? `Regenerate ${look.name}` : `Try ${look.name} ✨`}
           </Text>
         </Pressable>
+        )}
 
-        {latest && (
+        {mode === 'preview' && latest && (
           <>
             <Pressable
               style={[styles.secondaryBtn, { marginTop: 10 }, saved.includes(latest.look.id) && { opacity: 0.5 }]}
@@ -252,5 +421,24 @@ const styles = StyleSheet.create({
   },
   kitCat: { width: 96, color: colors.rose, fontWeight: '700', fontSize: 13 },
   kitName: { flex: 1, color: colors.ink, fontSize: 14 },
+  modeRow: {
+    flexDirection: 'row', backgroundColor: colors.card, borderRadius: 999, padding: 4, marginTop: 18,
+    borderWidth: 1, borderColor: colors.line,
+  },
+  modeBtn: { flex: 1, paddingVertical: 10, borderRadius: 999, alignItems: 'center' },
+  modeOn: { backgroundColor: colors.rose },
+  modeText: { fontWeight: '700', color: colors.ink },
+  stepCard: {
+    backgroundColor: colors.card, borderRadius: radius, padding: 14, marginBottom: 12,
+    borderWidth: 1, borderColor: colors.line,
+  },
+  stepHead: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginBottom: 6 },
+  stepNum: { color: colors.rose, fontWeight: '800', fontSize: 13, textTransform: 'uppercase' },
+  stepTitle: { color: colors.ink, fontWeight: '700', fontSize: 17, flex: 1 },
+  stepTip: { color: colors.muted, fontSize: 14, lineHeight: 20, marginBottom: 10 },
+  stepPhotoWrap: { borderRadius: 12, overflow: 'hidden', backgroundColor: colors.line, aspectRatio: 3 / 4 },
+  stepPhoto: { width: '100%', aspectRatio: 3 / 4, borderRadius: 12 },
+  stepPending: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 8 },
+  stepPendingText: { color: colors.muted, fontWeight: '600' },
   disclaimer: { color: colors.muted, fontSize: 12, lineHeight: 18, marginTop: 20 },
 });

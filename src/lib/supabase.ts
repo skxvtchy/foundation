@@ -16,6 +16,8 @@ export const supabase = createClient(url || 'https://placeholder.supabase.co', k
     autoRefreshToken: true,
     persistSession: true,
     detectSessionInUrl: false,
+    // PKCE: Google sign-in returns a ?code= to the app, which we exchange for a session.
+    flowType: 'pkce',
   },
 });
 
