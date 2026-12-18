@@ -16,7 +16,7 @@ supabase secrets set HF_API_KEY_ID=... HF_API_KEY_SECRET=... --project-ref <proj
 supabase functions deploy tryon --project-ref <project-ref>
 ```
 
-Routes (`POST`, JSON): `/try-on`, `/upload`, `/step`, same bodies and `{ url }` responses as the Node server. `GET /health` → `{"ok":true,"configured":true}` (needs the project's anon/publishable key as `Authorization: Bearer ...` because JWT verification is on).
+Routes (`POST`, JSON): `/try-on`, `/upload`, `/step`, same bodies and `{ url }` responses as the Node server. "Your own style" (`lookId: "custom"`) can also send `referenceUrls`: up to 3 makeup reference photos, each uploaded first with `/upload`. They go to the model after the user's photo, and the prompt copies only their makeup. `GET /health` → `{"ok":true,"configured":true}` (needs the project's anon/publishable key as `Authorization: Bearer ...` because JWT verification is on).
 
 Every POST needs a signed-in user whose `public.has_active_subscription()` is true (checked with their own JWT), so free accounts get a 403 and can't spend AI credits. Returned urls end in `#t=<signature>`; `/step` only accepts urls issued to the same user, so pass them back unchanged. Each request must finish inside the Edge Function time limit (150 s on the free plan), so a generation stuck longer than ~2 minutes returns a 504 and the user can retry.
 

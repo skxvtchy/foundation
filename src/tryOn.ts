@@ -49,12 +49,25 @@ async function post(path: string, payload: object): Promise<string> {
   return body.url as string;
 }
 
-/** Full look in one edit. */
-export function tryOnLook(opts: { imageBase64: string; mimeType: string; lookId: string; undertone: Undertone; custom?: string }) {
+/** Most reference photos "Your own style" takes (MAX_REFERENCES on the server). */
+export const MAX_REFERENCES = 3;
+
+/**
+ * Full look in one edit. referenceUrls: makeup reference photos for the custom look,
+ * each uploaded first with uploadSelfie.
+ */
+export function tryOnLook(opts: {
+  imageBase64: string;
+  mimeType: string;
+  lookId: string;
+  undertone: Undertone;
+  custom?: string;
+  referenceUrls?: string[];
+}) {
   return post('/try-on', opts);
 }
 
-/** Upload a selfie once; the returned url is the input for the first tutorial step. */
+/** Upload a selfie (or a reference photo) once; the returned url is the input for the first tutorial step. */
 export function uploadSelfie(opts: { imageBase64: string; mimeType: string }) {
   return post('/upload', opts);
 }
@@ -63,6 +76,13 @@ export function uploadSelfie(opts: { imageBase64: string; mimeType: string }) {
  * Apply one tutorial step on top of imageUrl (the selfie, or the previous step's result).
  * Pass urls back exactly as returned: the hosted function signs them in their #fragment.
  */
-export function applyStep(opts: { imageUrl: string; lookId: string; stepIndex: number; undertone: Undertone; custom?: string }) {
+export function applyStep(opts: {
+  imageUrl: string;
+  lookId: string;
+  stepIndex: number;
+  undertone: Undertone;
+  custom?: string;
+  referenceUrls?: string[];
+}) {
   return post('/step', opts);
 }

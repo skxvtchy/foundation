@@ -7,7 +7,7 @@ import { PickedPhoto, downloadPhoto, pickPhoto } from '../photos';
 import { recommend } from '../recommend';
 import { colors, radius } from '../theme';
 import { ensureAiConsent } from '../aiConsent';
-import { applyStep, tryOnLook, uploadSelfie } from '../tryOn';
+import { MAX_REFERENCES, applyStep, tryOnLook, uploadSelfie } from '../tryOn';
 import { JournalEntry } from '../useAppData';
 import { today } from '../dates';
 
@@ -50,15 +50,46 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
   );
   const [look, setLook] = useState<Look>(LOOKS[1]);
   const [customText, setCustomText] = useState('');
+  /** Photos of a makeup look the user wants copied, for "Your own style". */
+  const [refs, setRefs] = useState<PickedPhoto[]>([]);
+  /** Uploaded url for each reference photo, by its local uri, so each one is uploaded once. */
+  const refUrls = useRef(new Map<string, string>());
   const isCustom = look.id === CUSTOM_ID;
-  const customOk = customText.trim().length >= 3;
-  /** Typing a new description throws away results made from the old one. */
-  const changeCustom = (text: string) => {
-    setCustomText(text);
-    setLook(customLook(text));
+  const customOk = customText.trim().length >= 3 || refs.length > 0;
+  /** A new description or set of references throws away results made from the old one. */
+  const resetCustom = () => {
     runId.current++;
     setResults((r) => r.filter((x) => x.look.id !== CUSTOM_ID));
     setTutorials((t) => ({ ...t, [CUSTOM_ID]: [] }));
+  };
+  const changeCustom = (text: string) => {
+    setCustomText(text);
+    setLook(customLook(text));
+    resetCustom();
+  };
+  const addRef = async () => {
+    const p = await pickPhoto('library', true, false, false);
+    if (!p) return;
+    setRefs((r) => [...r, p].slice(0, MAX_REFERENCES));
+    resetCustom();
+  };
+  const removeRef = (uri: string) => {
+    setRefs((r) => r.filter((x) => x.uri !== uri));
+    resetCustom();
+  };
+  /** Uploads any reference photos not sent yet; undefined when the look has none. */
+  const referenceUrls = async (lookId: string): Promise<string[] | undefined> => {
+    if (lookId !== CUSTOM_ID || refs.length === 0) return undefined;
+    const urls: string[] = [];
+    for (const r of refs) {
+      let url = refUrls.current.get(r.uri);
+      if (!url) {
+        url = await uploadSelfie({ imageBase64: await selfieBase64(r), mimeType: r.mimeType });
+        refUrls.current.set(r.uri, url);
+      }
+      urls.push(url);
+    }
+    return urls;
   };
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -90,13 +121,14 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
 
   const generate = async () => {
     if (!selfie) return;
-    if (isCustom && !customOk) return setError('Describe the look you want first.');
+    if (isCustom && !customOk) return setError('Describe the look or add a reference photo first.');
     if (!(await ensureAiConsent())) return;
     setBusy(true);
     setError(null);
     try {
       const url = await tryOnLook({
         custom: isCustom ? customText : undefined,
+        referenceUrls: await referenceUrls(look.id),
         imageBase64: await selfieBase64(selfie),
         mimeType: selfie.mimeType,
         lookId: look.id,
@@ -117,7 +149,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
   /** Generate each step in order, each one built on the previous step's image. */
   const runSteps = async () => {
     if (!selfie) return;
-    if (isCustom && !customOk) return setError('Describe the look you want first.');
+    if (isCustom && !customOk) return setError('Describe the look or add a reference photo first.');
     if (!(await ensureAiConsent())) return;
     const id = ++runId.current;
     const target = look;
@@ -125,12 +157,14 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
     setError(null);
     try {
       selfieUrl.current ??= await uploadSelfie({ imageBase64: await selfieBase64(selfie), mimeType: selfie.mimeType });
+      const refsForRun = await referenceUrls(target.id);
       const done = [...(tutorials[target.id] ?? [])];
       for (let i = done.length; i < target.steps.length; i++) {
         if (runId.current !== id) return;
         setStepBusy(i);
         const url = await applyStep({
           custom: target.id === CUSTOM_ID ? target.description : undefined,
+          referenceUrls: refsForRun,
           imageUrl: i === 0 ? selfieUrl.current : done[i - 1],
           lookId: target.id,
           stepIndex: i,
@@ -249,16 +283,52 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent }: Props) {
         {/* Styles: a two-column masonry grid */}
         <Text style={styles.section}>Choose a style</Text>
         {isCustom ? (
-          <TextInput
-            value={customText}
-            onChangeText={changeCustom}
-            editable={!busy}
-            placeholder="Describe it, e.g. “brown smoky eye with a glossy pink lip”"
-            placeholderTextColor={colors.tertiary}
-            maxLength={160}
-            multiline
-            style={styles.customInput}
-          />
+          <>
+            <TextInput
+              value={customText}
+              onChangeText={changeCustom}
+              editable={!busy}
+              placeholder="Describe it, or add a photo below, e.g. “brown smoky eye with a glossy pink lip”"
+              placeholderTextColor={colors.tertiary}
+              maxLength={160}
+              multiline
+              style={styles.customInput}
+            />
+            <View>
+              <View style={styles.refRow}>
+                {refs.map((r, i) => (
+                  <View key={r.uri}>
+                    <Image source={{ uri: r.uri }} style={styles.refThumb} accessibilityLabel={`Reference photo ${i + 1}`} />
+                    <Pressable
+                      disabled={busy}
+                      onPress={() => removeRef(r.uri)}
+                      hitSlop={8}
+                      style={styles.refRemove}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove reference photo ${i + 1}`}
+                    >
+                      <Text style={styles.refRemoveText}>×</Text>
+                    </Pressable>
+                  </View>
+                ))}
+                {refs.length < MAX_REFERENCES && (
+                  <Pressable
+                    disabled={busy}
+                    onPress={addRef}
+                    style={[styles.refThumb, styles.refAdd, busy && { opacity: 0.4 }]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Add a reference photo"
+                  >
+                    <Text style={styles.customPlus}>＋</Text>
+                    <Text style={styles.refAddText}>Photo</Text>
+                  </Pressable>
+                )}
+              </View>
+              <Text style={styles.refHint}>
+                Add up to {MAX_REFERENCES} photos of a makeup look you love. Only the makeup is copied onto you.
+              </Text>
+            </View>
+          </>
         ) : (
           <Text style={styles.lookDesc}>
             {look.description}
@@ -508,6 +578,19 @@ const styles = StyleSheet.create({
     marginTop: 10, minHeight: 64, borderRadius: 12, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,
     padding: 12, fontSize: 15, color: colors.ink, textAlignVertical: 'top',
   },
+  refRow: { flexDirection: 'row', gap: 10, marginTop: 10, flexWrap: 'wrap' },
+  refThumb: { width: 64, height: 80, borderRadius: 10, backgroundColor: colors.card },
+  refAdd: {
+    alignItems: 'center', justifyContent: 'center', borderWidth: 2, borderStyle: 'dashed', borderColor: colors.rose,
+    backgroundColor: colors.roseSoft,
+  },
+  refAddText: { color: colors.rose, fontWeight: '700', fontSize: 11, marginTop: -2 },
+  refRemove: {
+    position: 'absolute', top: -6, right: -6, width: 22, height: 22, borderRadius: 11, backgroundColor: colors.ink,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  refRemoveText: { color: '#fff', fontWeight: '800', fontSize: 14, lineHeight: 16 },
+  refHint: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 8 },
   lookDesc: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 10 },
   error: { backgroundColor: colors.badSoft, borderRadius: 12, padding: 12, marginTop: 14 },
   errorText: { color: colors.bad, fontSize: 14, lineHeight: 20 },
