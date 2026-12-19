@@ -14,6 +14,9 @@ type Subscription = {
   verifyTransaction: (transactionId: string, auto?: boolean) => Promise<boolean>;
   /** Development only, when purchases can't work (Expo Go, web, or no Supabase yet): lets you past the paywall. */
   skipForDev?: () => void;
+  /** Development builds only: treat this phone as subscribed, to preview premium features (the plan, etc.). */
+  devPremium: boolean;
+  setDevPremium?: (on: boolean) => void;
 };
 
 const SubscriptionContext = createContext<Subscription | null>(null);
@@ -24,6 +27,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   // status[userId] = whether that user is subscribed; missing = still loading.
   const [status, setStatus] = useState<Record<string, boolean>>({});
   const [devSkipped, setDevSkipped] = useState(false);
+  const [devPremium, setDevPremium] = useState(false);
 
   // Asks Supabase whether this user has an unexpired, unrevoked App Store subscription.
   const load = useCallback(
@@ -79,7 +83,7 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
   const value: Subscription = {
     ready: !isSupabaseConfigured || !userId || userId in status,
     // Everyone goes through the paywall; it only opens with a confirmed App Store subscription.
-    active: devSkipped || (!!userId && status[userId] === true),
+    active: devSkipped || (__DEV__ && devPremium) || (!!userId && status[userId] === true),
     refresh: async () => {
       if (userId) await load(userId);
     },
@@ -91,6 +95,8 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
       return active;
     },
     skipForDev: __DEV__ && (!iapAvailable || !isSupabaseConfigured) ? () => setDevSkipped(true) : undefined,
+    devPremium: __DEV__ && devPremium,
+    setDevPremium: __DEV__ ? setDevPremium : undefined,
   };
 
   return <SubscriptionContext value={value}>{children}</SubscriptionContext>;

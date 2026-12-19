@@ -19,13 +19,22 @@ function serverUrl(): string {
   return `http://${host}:${LOCAL_PORT}`;
 }
 
-async function post(path: string, payload: object): Promise<string> {
+/** Plain-words reasons for the failures people actually hit. */
+function friendly(status: number, raw: string) {
+  if (/Higgsfield 402|credit|insufficient|balance/i.test(raw)) return 'The image service is out of credits, so no photos can be made right now.';
+  if (status === 403) return 'Step photos need Premium on your account. Dev Premium only unlocks the app on this phone, not the image service.';
+  if (status === 401) return 'Sign in again to make step photos.';
+  return raw;
+}
+
+async function postJson(path: string, payload: object): Promise<Record<string, unknown>> {
   const base = serverUrl();
   // The hosted function checks the session for an active subscription; the local server ignores it.
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
   const isLocal = base.endsWith(`:${LOCAL_PORT}`);
-  if (!token && !isLocal) throw new Error('Sign in to use Glam.');
+  // The dev "Skip to app" buttons have no account, so the hosted service can't run for them.
+  if (!token && !isLocal) throw new Error('Sign in with a real account to make step photos. The dev skip buttons have no account.');
   let res: Response;
   try {
     res = await fetch(`${base}${path}`, {
@@ -45,7 +54,13 @@ async function post(path: string, payload: object): Promise<string> {
     );
   }
   const body = await res.json().catch(() => ({}));
-  if (!res.ok || !body.url) throw new Error(body.error ?? body.message ?? `Request failed (${res.status})`);
+  if (!res.ok) throw new Error(friendly(res.status, body.error ?? body.message ?? `Request failed (${res.status})`));
+  return body;
+}
+
+async function post(path: string, payload: object): Promise<string> {
+  const body = await postJson(path, payload);
+  if (!body.url) throw new Error('The image service sent back no photo. Please try again.');
   return body.url as string;
 }
 
@@ -85,4 +100,20 @@ export function applyStep(opts: {
   referenceUrls?: string[];
 }) {
   return post('/step', opts);
+}
+
+/**
+ * Every step photo of a look at the same time (or only stepIndexes, to redo failed ones), each made
+ * from the uploaded selfie. One call counts as one scan. urls[i] is null where step i failed.
+ */
+export async function makeSteps(opts: {
+  imageUrl: string;
+  lookId: string;
+  undertone: Undertone;
+  stepIndexes?: number[];
+  custom?: string;
+  referenceUrls?: string[];
+}): Promise<{ urls: (string | null)[]; errors: Record<number, string> }> {
+  const body = await postJson('/steps', opts);
+  return { urls: (body.urls as (string | null)[]) ?? [], errors: (body.errors as Record<number, string>) ?? {} };
 }

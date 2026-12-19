@@ -2,6 +2,7 @@ import { GlassView, isGlassEffectAPIAvailable, isLiquidGlassAvailable } from 'ex
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { createStyles, useTheme } from '../theme';
+import { tap } from '../haptics';
 
 // Real Liquid Glass needs iOS 26; isGlassEffectAPIAvailable guards early betas that lack the API.
 const liquidGlass = Platform.OS === 'ios' && isLiquidGlassAvailable() && isGlassEffectAPIAvailable();
@@ -11,17 +12,22 @@ type Props = {
   onPress: () => void;
   accessibilityLabel: string;
   size?: number;
+  /** Icon color; defaults to ink. */
+  tint?: string;
 };
 
 /** Round icon button: native Liquid Glass on iOS 26, a frosted translucent disc elsewhere. */
-export function GlassIconButton({ icon, onPress, accessibilityLabel, size = 44 }: Props) {
+export function GlassIconButton({ icon, onPress, accessibilityLabel, size = 44, tint }: Props) {
   const { colors } = useTheme();
   const styles = useStyles();
   const shape = { width: size, height: size, borderRadius: size / 2 };
-  const glyph = <SymbolView name={icon} size={Math.round(size * 0.48)} tintColor={colors.ink} weight="medium" />;
+  const glyph = <SymbolView name={icon} size={Math.round(size * 0.48)} tintColor={tint ?? colors.ink} weight="medium" />;
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        tap('light');
+        onPress();
+      }}
       hitSlop={8}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}

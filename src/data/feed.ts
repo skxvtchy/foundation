@@ -15,7 +15,9 @@ export type Post = {
   likes: number;
   ago: string;
   /** Real posts: what kind of post it is. */
-  kind?: 'skincare' | 'makeup';
+  kind?: 'skincare' | 'makeup' | 'progress';
+  /** Progress posts: the before photo; image is the after. */
+  beforeImage?: ImageSourcePropType;
   /** Real posts: the author's profile id. */
   profileId?: string;
 };
@@ -33,6 +35,9 @@ const IMG: Record<string, ImageSourcePropType> = {
 
 const post = (p: Omit<Post, 'image'>): Post => ({ ...p, image: IMG[p.lookId] });
 
+/** Which Explore tab a post belongs in: skincare (progress posts count as skincare) or makeup. */
+export const postKind = (p: Post): 'skincare' | 'makeup' => (p.kind === 'skincare' || p.kind === 'progress' ? 'skincare' : 'makeup');
+
 export const FEED: Post[] = [
   post({
     id: 'p1', user: 'glowwithmaya', avatar: '#C76B3A', lookId: 'soft-glam', likes: 248, ago: '12m',
@@ -45,7 +50,7 @@ export const FEED: Post[] = [
     productIds: ['fitme-matte', 'nyx-epic-ink', 'superstay-matte-ink'],
   }),
   post({
-    id: 'p3', user: 'skinbyari', avatar: '#E8A9AE', lookId: 'glass-skin', likes: 503, ago: '3h',
+    id: 'p3', user: 'skinbyari', avatar: '#E8A9AE', lookId: 'glass-skin', likes: 503, ago: '3h', kind: 'skincare',
     caption: 'Day 30 of my skin diary. Barely any base now 💧',
     productIds: ['belif-aqua-bomb', 'milk-hydro-grip', 'glossier-cloud-paint', 'laneige-lip-mask'],
   }),

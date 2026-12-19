@@ -8,4 +8,6 @@ export type PostMenuProps = {
   onReport?: (reason: string) => Promise<void>;
   /** Present when you're allowed to block this person. */
   onBlock?: () => void;
+  /** Colour of the ••• glyph. */
+  tint?: string;
 };

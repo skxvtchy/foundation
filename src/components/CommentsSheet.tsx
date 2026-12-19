@@ -1,14 +1,17 @@
-import { ReactNode, useEffect, useMemo, useState } from 'react';
+import { SymbolView } from 'expo-symbols';
+import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator, Alert, Animated, Dimensions, PanResponder, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openUser } from '../openUser';
+import { reportFlow } from '../reportFlow';
+import { usePaged } from '../paging';
 import { Avatar } from './Avatar';
 import { Comment, useSocial } from '../SocialContext';
 import { createStyles, useTheme } from '../theme';
 
-/** Quick reactions: tap to add to your comment, long-press to send on its own. */
+/** Quick reactions: tap one to post it as a comment straight away. */
 const EMOJI = ['😍', '🔥', '💋', '✨', '👏', '😭', '💕', '🙌', '💅', '😮'];
 
 function ago(iso: string) {
@@ -31,10 +34,13 @@ type Props = {
 export function CommentsSheet({ postId, onClose, onCount, header, title = 'Comments' }: Props) {
   const { colors } = useTheme();
   const styles = useStyles();
-  const { me, comments, addComment, deleteComment } = useSocial();
+  const { me, comments, commentCount, addComment, deleteComment, report, block } = useSocial();
   const insets = useSafeAreaInsets();
-  // Bottom sheet: slides up over a dimmed backdrop; drag the handle down (or tap outside) to close.
-  const sheetH = Math.round(Dimensions.get('window').height * (header ? 0.9 : 0.72));
+  // Bottom sheet: slides up over a dimmed backdrop. Close it with the ✕, by tapping outside, or by
+  // dragging down anywhere on it once the comments are scrolled to the top.
+  const sheetH = Math.round(Dimensions.get('window').height * (header ? 0.78 : 0.6));
+  // Whether the comments are scrolled to the top: only then does dragging the list pull the sheet down.
+  const [atTop, setAtTop] = useState(true);
   const [y] = useState(() => new Animated.Value(sheetH));
   const open = !!postId;
   const [shown, setShown] = useState(open);
@@ -61,48 +67,78 @@ export function CommentsSheet({ postId, onClose, onCount, header, title = 'Comme
   const drag = useMemo(
     () =>
       PanResponder.create({
-        onMoveShouldSetPanResponder: (_, g) => g.dy > 6 && Math.abs(g.dy) > Math.abs(g.dx),
-        onPanResponderMove: (_, g) => y.setValue(Math.max(0, g.dy)),
+        // Header and composer: any downward drag. Over the list: only once it's scrolled to the top,
+        // so scrolling the comments still works.
+        onMoveShouldSetPanResponder: (_, g) => g.dy > 4 && Math.abs(g.dy) > Math.abs(g.dx),
+        onMoveShouldSetPanResponderCapture: (_, g) => atTop && g.dy > 8 && Math.abs(g.dy) > Math.abs(g.dx) * 1.5,
+        onPanResponderTerminationRequest: () => false,
+        // Follows the finger down; resists a little when pulled up past the top.
+        onPanResponderMove: (_, g) => y.setValue(g.dy > 0 ? g.dy : g.dy / 4),
         onPanResponderRelease: (_, g) => {
-          if (g.dy > 120 || g.vy > 0.8) close();
-          else Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start();
+          if (g.dy > sheetH * 0.18 || g.vy > 0.45) close();
+          else Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 4 }).start();
         },
+        onPanResponderTerminate: () => Animated.spring(y, { toValue: 0, useNativeDriver: true, bounciness: 0 }).start(),
       }),
-    [y, close],
+    [y, close, sheetH, atTop],
   );
   const backdrop = y.interpolate({ inputRange: [0, sheetH], outputRange: [0.4, 0], extrapolate: 'clamp' });
-  const [list, setList] = useState<Comment[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  // Comments load a page at a time as you scroll; the total comes from the server.
+  const fetchPage = useCallback((offset: number, limit: number) => comments(postId!, offset, limit), [postId, comments]);
+  const { items: list, error, loadMore, loading, done, setItems } = usePaged<Comment>(postId && me ? fetchPage : null, (c) => c.id);
+  // Oldest first, even after your new comment lands before the older pages have loaded.
+  const sorted = useMemo(() => [...(list ?? [])].sort((a, b) => a.created_at.localeCompare(b.created_at)), [list]);
+  const [total, setTotal] = useState<number | null>(null);
   const [text, setText] = useState('');
   const [sending, setSending] = useState(false);
 
   useEffect(() => {
     if (!postId || !me) return;
     let live = true;
-    comments(postId)
-      .then((c) => live && (setList(c), setError(null)))
-      .catch((e: Error) => live && setError(e.message));
+    commentCount(postId)
+      .then((n) => live && setTotal(n))
+      .catch(() => {});
     return () => {
       live = false;
-      setList(null);
+      setTotal(null);
       setText('');
     };
-  }, [postId, me, comments]);
+  }, [postId, me, commentCount]);
 
   const send = async (body: string) => {
     if (!postId || !body.trim() || sending) return;
     setSending(true);
     try {
       const c = await addComment(postId, body);
-      const next = [...(list ?? []), c];
-      setList(next);
+      // Shown at the end right away; if older pages are still unloaded it's de-duplicated when they arrive.
+      setItems((l) => [...l, c]);
       setText('');
-      onCount?.(postId, next.length);
+      const n = (total ?? list?.length ?? 0) + 1;
+      setTotal(n);
+      onCount?.(postId, n);
     } catch (e) {
       Alert.alert('Couldn’t comment', e instanceof Error ? e.message : String(e));
     } finally {
       setSending(false);
     }
+  };
+
+  /** Someone else's comment: report it or block them (App Store guideline 1.2). */
+  const moderate = (c: Comment) => {
+    const author = c.author;
+    if (!author) return;
+    Alert.alert(`@${author.username}`, c.body, [
+      { text: 'Report comment', style: 'destructive', onPress: () => reportFlow(author.username, (reason) => report(author.id, `Comment: ${reason}`), 'account') },
+      {
+        text: `Block @${author.username}`,
+        style: 'destructive',
+        onPress: () =>
+          block(author.id)
+            .then(() => setItems((l) => l.filter((x) => x.author?.id !== author.id)))
+            .catch((e: Error) => Alert.alert('Couldn’t block', e.message)),
+      },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
   };
 
   const remove = (c: Comment) =>
@@ -114,9 +150,10 @@ export function CommentsSheet({ postId, onClose, onCount, header, title = 'Comme
         onPress: () =>
           deleteComment(c.id)
             .then(() => {
-              const next = (list ?? []).filter((x) => x.id !== c.id);
-              setList(next);
-              if (postId) onCount?.(postId, next.length);
+              setItems((l) => l.filter((x) => x.id !== c.id));
+              const n = Math.max(0, (total ?? list?.length ?? 1) - 1);
+              setTotal(n);
+              if (postId) onCount?.(postId, n);
             })
             .catch((e: Error) => Alert.alert('Something went wrong', e.message)),
       },
@@ -128,22 +165,40 @@ export function CommentsSheet({ postId, onClose, onCount, header, title = 'Comme
         <Pressable style={StyleSheet.absoluteFill} onPress={close} accessibilityLabel="Close comments" />
       </Animated.View>
       <KeyboardAvoidingView style={styles.wrap} behavior={Platform.OS === 'ios' ? 'padding' : undefined} pointerEvents="box-none">
-      <Animated.View style={[styles.root, { height: sheetH, transform: [{ translateY: y }] }]}>
-        <View style={styles.header} {...drag.panHandlers}>
+      <Animated.View style={[styles.root, { height: sheetH, transform: [{ translateY: y }] }]} {...drag.panHandlers}>
+        <View style={styles.header}>
           <View style={styles.grabber} />
           <Text style={styles.title}>{title}</Text>
+          <Pressable onPress={close} hitSlop={10} style={styles.closeBtn} accessibilityRole="button" accessibilityLabel="Close">
+            <SymbolView
+              name={{ ios: 'xmark', android: 'close', web: 'close' }}
+              size={13}
+              weight="bold"
+              tintColor={colors.ink}
+              fallback={<Text style={styles.closeText}>×</Text>}
+            />
+          </Pressable>
         </View>
 
         {
           <FlatList
-            data={me && !error ? (list ?? []) : []}
+            data={me && !error ? sorted : []}
             keyExtractor={(c) => c.id}
             contentContainerStyle={styles.list}
+            onScroll={(e) => {
+              const top = e.nativeEvent.contentOffset.y <= 0;
+              if (top !== atTop) setAtTop(top);
+            }}
+            onEndReached={loadMore}
+            onEndReachedThreshold={0.5}
+            ListFooterComponent={list && loading && !done ? <ActivityIndicator style={{ marginVertical: 16 }} color={colors.rose} /> : undefined}
+            scrollEventThrottle={16}
+            bounces={false}
             ListHeaderComponent={
               header ? (
                 <View>
                   {header}
-                  <Text style={styles.section}>Comments{list && list.length > 0 ? ` · ${list.length}` : ''}</Text>
+                  <Text style={styles.section}>Comments{(total ?? list?.length ?? 0) > 0 ? ` · ${total ?? list!.length}` : ''}</Text>
                 </View>
               ) : undefined
             }
@@ -159,7 +214,7 @@ export function CommentsSheet({ postId, onClose, onCount, header, title = 'Comme
               )
             }
             renderItem={({ item }) => (
-              <Pressable onLongPress={item.author?.id === me?.id ? () => remove(item) : undefined} style={styles.comment}>
+              <Pressable onLongPress={item.author?.id === me?.id ? () => remove(item) : () => moderate(item)} style={styles.comment}>
                 <Pressable
                   onPress={() => {
                     if (!item.author) return;
@@ -177,7 +232,7 @@ export function CommentsSheet({ postId, onClose, onCount, header, title = 'Comme
                   </Text>
                   <Text style={styles.meta}>
                     {ago(item.created_at)}
-                    {item.author?.id === me?.id ? ' · hold to delete' : ''}
+                    {item.author?.id === me?.id ? ' · hold to delete' : ' · hold to report'}
                   </Text>
                 </View>
               </Pressable>
@@ -191,12 +246,12 @@ export function CommentsSheet({ postId, onClose, onCount, header, title = 'Comme
               {EMOJI.map((e) => (
                 <Pressable
                   key={e}
-                  onPress={() => setText((t) => t + e)}
-                  onLongPress={() => send(e)}
+                  onPress={() => send(e)}
+                  disabled={sending}
                   hitSlop={4}
                   style={({ pressed }) => [styles.emojiBtn, pressed && { transform: [{ scale: 1.25 }] }]}
                   accessibilityRole="button"
-                  accessibilityLabel={`Add ${e}`}
+                  accessibilityLabel={`Comment ${e}`}
                 >
                   <Text style={styles.emoji}>{e}</Text>
                 </Pressable>
@@ -232,7 +287,7 @@ export function CommentsSheet({ postId, onClose, onCount, header, title = 'Comme
 const useStyles = createStyles((colors) => ({
   wrap: { flex: 1, justifyContent: 'flex-end' },
   root: {
-    backgroundColor: colors.bg, borderTopLeftRadius: 22, borderTopRightRadius: 22, overflow: 'hidden',
+    backgroundColor: colors.bg, borderTopLeftRadius: 38, borderTopRightRadius: 38, borderCurve: 'continuous', overflow: 'hidden',
     shadowColor: '#000', shadowOpacity: 0.15, shadowRadius: 20, elevation: 12,
   },
   grabber: { width: 38, height: 5, borderRadius: 3, backgroundColor: colors.line, marginBottom: 10 },
@@ -240,13 +295,16 @@ const useStyles = createStyles((colors) => ({
     alignItems: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 12,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator,
   },
-  title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.ink },
+  title: { textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.ink },
+  closeBtn: {
+    position: 'absolute', right: 14, top: 18, width: 30, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.fill,
+  },
+  closeText: { fontSize: 20, lineHeight: 22, color: colors.ink },
   done: { textAlign: 'right', color: colors.rose, fontSize: 17, fontWeight: '700' },
   list: { padding: 16, gap: 16, flexGrow: 1 },
-  section: { fontSize: 15, fontWeight: '800', color: colors.ink, marginTop: 4 },
+  section: { fontSize: 15, fontWeight: '600', color: colors.ink, marginTop: 4 },
   comment: { flexDirection: 'row', gap: 10 },
-  avatar: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#fff', fontWeight: '800' },
   body: { fontSize: 15, color: colors.ink, lineHeight: 20 },
   user: { fontWeight: '700' },
   meta: { fontSize: 12, color: colors.muted, marginTop: 3 },
@@ -264,5 +322,5 @@ const useStyles = createStyles((colors) => ({
     paddingTop: 10, paddingBottom: 10, fontSize: 15, color: colors.ink,
   },
   send: { paddingHorizontal: 12, paddingVertical: 10 },
-  sendText: { color: colors.rose, fontWeight: '800', fontSize: 16 },
+  sendText: { color: colors.rose, fontWeight: '600', fontSize: 16 },
 }));

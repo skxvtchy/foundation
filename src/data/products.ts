@@ -48,9 +48,11 @@ export type Profile = {
 
 export type Category =
   | 'cleanser' | 'moisturizer' | 'sunscreen' | 'primer'
-  | 'foundation' | 'concealer' | 'powder'
+  | 'foundation' | 'concealer' | 'powder' | 'setting'
   | 'brows' | 'eyeshadow' | 'eyeliner' | 'mascara'
-  | 'blush' | 'bronzer' | 'lips';
+  | 'blush' | 'bronzer' | 'lips'
+  // Everything else in the full catalog: shampoo, toothpaste, deodorant, soap…
+  | 'other';
 
 export type Product = {
   id: string;
@@ -67,14 +69,14 @@ export type Product = {
 
 export const CATEGORY_LABEL: Record<Category, string> = {
   cleanser: 'Cleanser', moisturizer: 'Moisturizer', sunscreen: 'Sunscreen', primer: 'Primer',
-  foundation: 'Foundation', concealer: 'Concealer', powder: 'Setting powder',
+  foundation: 'Foundation', concealer: 'Concealer', powder: 'Setting powder', setting: 'Setting spray',
   brows: 'Brows', eyeshadow: 'Eyeshadow', eyeliner: 'Eyeliner', mascara: 'Mascara',
-  blush: 'Blush', bronzer: 'Bronzer', lips: 'Lips',
+  blush: 'Blush', bronzer: 'Bronzer', lips: 'Lips', other: 'Body & hair',
 };
 
 export const KIT_SECTIONS: { title: string; categories: Category[] }[] = [
   { title: 'Skin prep', categories: ['cleanser', 'moisturizer', 'sunscreen', 'primer'] },
-  { title: 'Base', categories: ['foundation', 'concealer', 'powder'] },
+  { title: 'Base', categories: ['foundation', 'concealer', 'powder', 'setting'] },
   { title: 'Eyes & brows', categories: ['brows', 'eyeshadow', 'eyeliner', 'mascara'] },
   { title: 'Cheeks & lips', categories: ['blush', 'bronzer', 'lips'] },
 ];
@@ -162,6 +164,12 @@ export const PRODUCTS: Product[] = [
   { id: 'coty-airspun', name: 'Airspun Loose Face Powder', brand: 'Coty', category: 'powder', tier: 1, skin: ['oily', 'combo', 'normal'], beginner: true, blurb: 'Classic budget setting powder.' },
   { id: 'rimmel-stay-matte', name: 'Stay Matte Pressed Powder', brand: 'Rimmel', category: 'powder', tier: 1, skin: ['oily', 'combo'], concerns: ['pores'], blurb: 'Pressed powder for on-the-go shine control.' },
   { id: 'laura-mercier-loose', name: 'Translucent Loose Setting Powder', brand: 'Laura Mercier', category: 'powder', tier: 3, blurb: 'Finely milled — sets without looking cakey.' },
+
+  // Setting spray
+  { id: 'milani-make-it-last', name: 'Make It Last Setting Spray', brand: 'Milani', category: 'setting', tier: 1, beginner: true, blurb: 'Budget mist that keeps makeup in place all day.' },
+  { id: 'nyx-matte-setting', name: 'Matte Finish Setting Spray', brand: 'NYX', category: 'setting', tier: 1, skin: ['oily', 'combo'], concerns: ['pores'], blurb: 'Cuts shine and locks in a matte finish.' },
+  { id: 'mac-fix-plus', name: 'Prep + Prime Fix+', brand: 'MAC', category: 'setting', tier: 2, skin: ['dry', 'normal', 'combo'], blurb: 'Hydrating mist that melts powder into skin.' },
+  { id: 'urban-decay-all-nighter', name: 'All Nighter Setting Spray', brand: 'Urban Decay', category: 'setting', tier: 3, blurb: 'Long-wear lock for up to 16 hours.' },
 
   // Brows
   { id: 'elf-instant-lift', name: 'Instant Lift Brow Pencil', brand: 'e.l.f.', category: 'brows', tier: 1, beginner: true, blurb: 'Fine-tip pencil with a spoolie on the end.' },

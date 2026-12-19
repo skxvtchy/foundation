@@ -5,6 +5,8 @@
 // POST /functions/v1/tryon/try-on  { imageBase64, mimeType, lookId, undertone, custom?, referenceUrls? }  ->  { url }
 // POST /functions/v1/tryon/upload  { imageBase64, mimeType }                                              ->  { url }
 // POST /functions/v1/tryon/step    { imageUrl, lookId, stepIndex, undertone, custom?, referenceUrls? }    ->  { url }
+// POST /functions/v1/tryon/steps   { imageUrl, lookId, undertone, stepIndexes?, custom?, referenceUrls? } -> { urls, errors }
+//   Makes every step photo at the same time, each from the bare selfie. One call counts as one scan.
 //   referenceUrls: up to 3 makeup reference photos for the "custom" look, each uploaded first with /upload.
 // GET  /functions/v1/tryon/health                                                         ->  { ok, configured }
 //
@@ -17,7 +19,9 @@
 
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { cors, HttpError, json } from '../_shared/apple.ts';
-import { buildPrompt, buildStepPrompt, CUSTOM_ID, MAX_REFERENCES, NEGATIVE_PROMPT } from '../_shared/looks.mjs';
+import {
+  buildPrompt, buildStepPrompt, buildStepsSoFarPrompt, CUSTOM_ID, MAX_REFERENCES, NEGATIVE_PROMPT, stepCount,
+} from '../_shared/looks.mjs';
 
 const HF = 'https://api.higgsfield.ai';
 const MODEL = 'alibaba/qwen-image-3/edit';
@@ -36,10 +40,11 @@ Deno.serve(async (req) => {
   const route = new URL(req.url).pathname.replace(/^.*?\/tryon(?=\/|$)/, '') || '/';
   try {
     if (req.method === 'GET' && route === '/health') return json(200, { ok: true, configured });
-    const routes: Record<string, (b: Body, userId: string) => Promise<{ url: string }>> = {
+    const routes: Record<string, (b: Body, userId: string) => Promise<Record<string, unknown>>> = {
       '/try-on': tryOn,
       '/upload': upload,
       '/step': step,
+      '/steps': steps,
     };
     const handler = req.method === 'POST' ? routes[route] : undefined;
     if (!handler) throw new HttpError(404, 'Not found');
@@ -79,8 +84,11 @@ async function tryOn(b: Body, userId: string) {
   const refs = await references(b, userId);
   const prompt = buildPrompt(b.lookId, b.undertone, b.custom, refs.length);
   if (!prompt) throw new HttpError(400, `Unknown look "${b.lookId}"`);
+  await checkLimit(userId);
   const selfie = await uploadSelfie(b.imageBase64, b.mimeType);
-  return { url: await sign(await runEdit([selfie, ...refs], prompt), userId) };
+  const url = await sign(await runEdit([selfie, ...refs], prompt), userId);
+  await recordScan(userId, 'look', b.lookId);
+  return { url };
 }
 
 async function upload(b: Body, userId: string) {
@@ -94,6 +102,78 @@ async function step(b: Body, userId: string) {
   if (!prompt) throw new HttpError(400, `Unknown step ${b.stepIndex} of look "${b.lookId}"`);
   const imageUrl = await verify(b.imageUrl, userId);
   return { url: await sign(await runEdit([imageUrl, ...refs], prompt), userId) };
+}
+
+/**
+ * All of a look's step photos at once (or just stepIndexes, to redo the ones that failed). Each is made
+ * from the bare selfie with every step up to it, so none waits for another. Counts as one scan.
+ */
+async function steps(b: Body, userId: string) {
+  const total = stepCount(b.lookId);
+  if (!total) throw new HttpError(400, `Unknown look "${b.lookId}"`);
+  const wanted = Array.isArray(b.stepIndexes)
+    ? [...new Set(b.stepIndexes.map(Number))].filter((i) => Number.isInteger(i) && i >= 0 && i < total)
+    : Array.from({ length: total }, (_, i) => i);
+  if (wanted.length === 0) throw new HttpError(400, 'No steps to make');
+  const refs = await references(b, userId);
+  const imageUrl = await verify(b.imageUrl, userId);
+  const prompts = wanted.map((i) => buildStepsSoFarPrompt(b.lookId, i, b.undertone, b.custom, refs.length));
+  if (prompts.some((p) => !p)) throw new HttpError(400, 'Describe the look or add a reference photo first.');
+  await checkLimit(userId);
+  const results = await Promise.allSettled(prompts.map((p) => runEdit([imageUrl, ...refs], p!)));
+  const urls: (string | null)[] = Array(total).fill(null);
+  const errors: Record<number, string> = {};
+  await Promise.all(
+    results.map(async (r, k) => {
+      const i = wanted[k];
+      if (r.status === 'fulfilled') urls[i] = await sign(r.value, userId);
+      else errors[i] = r.reason instanceof Error ? r.reason.message : 'Something went wrong';
+    }),
+  );
+  // Nothing made: report why (and don't count it). Otherwise the whole set is one scan.
+  if (results.every((r) => r.status === 'rejected')) {
+    const first = (results[0] as PromiseRejectedResult).reason;
+    throw first instanceof HttpError ? first : new HttpError(502, String(first));
+  }
+  await recordScan(userId, 'steps', b.lookId);
+  return { urls, errors };
+}
+
+// ── Scans: each look, or each set of step photos, counts once ──
+
+const admin = () =>
+  createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+// Scans a week for each level (the last 7 days, rolling). Lifetime is Pro.
+// Keep in step with LEVELS in src/iap.ts.
+const WEEKLY: Record<string, number> = { starter: 1, pro: 7, max: 30 };
+const levelOf = (productId: string) =>
+  productId.startsWith('baddies.max.') ? 'max' : productId.startsWith('baddies.starter.') ? 'starter' : 'pro';
+
+async function checkLimit(userId: string) {
+  const db = admin();
+  // The highest level among the caller's active purchases.
+  const { data: subs } = await db
+    .from('subscriptions')
+    .select('product_id')
+    .eq('user_id', userId)
+    .is('revoked_at', null)
+    .gt('expires_at', new Date().toISOString());
+  const limit = Math.max(0, ...(subs ?? []).map((s) => WEEKLY[levelOf(s.product_id)] ?? 0));
+  if (!limit) throw new HttpError(403, 'Glam needs Premium.');
+  const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+  const { count } = await db
+    .from('glam_scans')
+    .select('id', { count: 'exact', head: true })
+    .eq('user_id', userId)
+    .gte('created_at', since.toISOString());
+  if ((count ?? 0) >= limit) {
+    throw new HttpError(429, `You've used your ${limit} scan${limit === 1 ? '' : 's'} for this week. Upgrade for more, or try again in a few days.`);
+  }
+}
+
+async function recordScan(userId: string, kind: 'look' | 'steps', lookId: unknown) {
+  const { error } = await admin().from('glam_scans').insert({ user_id: userId, kind, look_id: String(lookId ?? '') });
+  if (error) console.error('[tryon] recordScan', error.message);
 }
 
 /** The custom look's reference photos: urls this function issued to the caller, at most MAX_REFERENCES. */

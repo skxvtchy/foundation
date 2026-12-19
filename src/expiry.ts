@@ -7,9 +7,9 @@ import { addMonths, daysBetween, today } from './dates';
  */
 export const SHELF_LIFE_MONTHS: Record<Category, number> = {
   cleanser: 12, moisturizer: 12, sunscreen: 12, primer: 12,
-  foundation: 12, concealer: 12, powder: 24,
+  foundation: 12, concealer: 12, powder: 24, setting: 12,
   brows: 24, eyeshadow: 24, eyeliner: 6, mascara: 3,
-  blush: 24, bronzer: 24, lips: 12,
+  blush: 24, bronzer: 24, lips: 12, other: 12,
 };
 
 export type ExpiryStatus = 'fresh' | 'soon' | 'expired';

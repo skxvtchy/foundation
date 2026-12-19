@@ -11,6 +11,7 @@ const LOOK: Record<Category, { icon: SymbolViewProps['name']; emoji: string; bg:
   foundation: { icon: { ios: 'drop.halffull', android: 'opacity', web: 'opacity' }, emoji: '🧴', bg: '#F6E6DA', fg: '#A8643A' },
   concealer: { icon: { ios: 'pencil.tip', android: 'brush', web: 'brush' }, emoji: '🖌️', bg: '#F8EBE1', fg: '#B07050' },
   powder: { icon: { ios: 'circle.hexagongrid.fill', android: 'blur_on', web: 'blur_on' }, emoji: '🪞', bg: '#F3EEE8', fg: '#8C7560' },
+  setting: { icon: { ios: 'humidity', android: 'shower', web: 'shower' }, emoji: '💦', bg: '#E8F3F1', fg: '#3E8C80' },
   brows: { icon: { ios: 'eyebrow', android: 'face_retouching_natural', web: 'face_retouching_natural' }, emoji: '🤎', bg: '#EFE6DF', fg: '#6E4B36' },
   eyeshadow: { icon: { ios: 'paintpalette.fill', android: 'palette', web: 'palette' }, emoji: '🎨', bg: '#F5E6EF', fg: '#A64D7E' },
   eyeliner: { icon: { ios: 'pencil.line', android: 'ink_pen', web: 'ink_pen' }, emoji: '✒️', bg: '#E9E9EC', fg: '#2B2B33' },
@@ -18,13 +19,14 @@ const LOOK: Record<Category, { icon: SymbolViewProps['name']; emoji: string; bg:
   blush: { icon: { ios: 'heart.fill', android: 'spa', web: 'spa' }, emoji: '🌸', bg: '#FBE4EA', fg: '#D9507A' },
   bronzer: { icon: { ios: 'sun.haze.fill', android: 'wb_twilight', web: 'wb_twilight' }, emoji: '🥉', bg: '#F7E7D6', fg: '#B5703A' },
   lips: { icon: { ios: 'mouth.fill', android: 'favorite', web: 'favorite' }, emoji: '💋', bg: '#FADDE3', fg: '#C2264F' },
+  other: { icon: { ios: 'shower.fill', android: 'shower', web: 'shower' }, emoji: '🧼', bg: '#E9EFEA', fg: '#4E7A5B' },
 };
 
 export function ProductThumb({ category, size = 56 }: { category: Category; size?: number }) {
   const l = LOOK[category];
   return (
     <View style={[styles.tile, { width: size, height: size, borderRadius: size * 0.26, backgroundColor: l.bg }]}>
-      <SymbolView name={l.icon} size={size * 0.46} tintColor={l.fg} fallback={<Text style={{ fontSize: size * 0.45 }}>{l.emoji}</Text>} />
+      <SymbolView name={l.icon} size={size * 0.46} style={{ width: size * 0.46, height: size * 0.46 }} resizeMode="scaleAspectFit" tintColor={l.fg} fallback={<Text style={{ fontSize: size * 0.45 }}>{l.emoji}</Text>} />
     </View>
   );
 }

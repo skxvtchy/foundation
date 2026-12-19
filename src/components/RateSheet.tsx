@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
@@ -68,19 +69,30 @@ function Sheet({ productId, ratings, ranking, customProducts, onDone, onRemove, 
       <View style={styles.grabber} />
       {!bucket ? (
         <>
-          <View style={styles.productRow}>
-            <ProductThumb category={product.category} size={52} />
-            <View style={{ flex: 1 }}>
+          <View style={styles.productHead}>
+            <ProductThumb category={product.category} size={64} />
               <Text style={styles.brand}>{product.brand ? `${product.brand} · ` : ''}{CATEGORY_LABEL[product.category]}</Text>
               <Text style={styles.name} numberOfLines={2}>{product.name}</Text>
-            </View>
           </View>
           <Text style={styles.question}>How was it?</Text>
           <View style={styles.buckets}>
             {BUCKETS.map((b) => (
-              <Pressable key={b.value} onPress={() => choose(b.value)} style={styles.bucket} accessibilityRole="button" accessibilityLabel={b.label}>
-                <View style={[styles.bucketDot, { backgroundColor: b.soft, borderColor: b.color }, ratings[productId] === b.value && { backgroundColor: b.color }]} />
-                <Text style={styles.bucketLabel}>{b.label}</Text>
+              <Pressable
+                key={b.value}
+                onPress={() => choose(b.value)}
+                style={({ pressed }) => [
+                  styles.bucket,
+                  { backgroundColor: b.soft },
+                  ratings[productId] === b.value && { borderColor: b.color },
+                  pressed && { transform: [{ scale: 0.97 }] },
+                ]}
+                accessibilityRole="button"
+                accessibilityLabel={b.label}
+              >
+                <View style={[styles.bucketIcon, { backgroundColor: b.color }]}>
+                  <SymbolView name={BUCKET_ICON[b.value]} size={20} tintColor="#fff" />
+                </View>
+                <Text style={[styles.bucketLabel, { color: b.color }]}>{b.label}</Text>
               </Pressable>
             ))}
           </View>
@@ -108,7 +120,7 @@ function Sheet({ productId, ratings, ranking, customProducts, onDone, onRemove, 
           </View>
         </>
       )}
-      <Pressable onPress={onClose} style={styles.cancel} accessibilityRole="button">
+      <Pressable onPress={onClose} style={({ pressed }) => [styles.cancel, pressed && { opacity: 0.7 }]} accessibilityRole="button">
         <Text style={styles.cancelText}>Cancel</Text>
       </Pressable>
     </View>
@@ -126,6 +138,13 @@ function Choice({ product, onPress }: { product: { name: string; brand: string; 
   );
 }
 
+/** An icon for each answer. */
+const BUCKET_ICON: Record<Rating, SymbolViewProps['name']> = {
+  love: { ios: 'heart.fill', android: 'favorite', web: 'favorite' },
+  ok: { ios: 'hand.thumbsup.fill', android: 'thumb_up', web: 'thumb_up' },
+  nope: { ios: 'hand.thumbsdown.fill', android: 'thumb_down', web: 'thumb_down' },
+};
+
 function omit(r: Record<string, Rating>, id: string) {
   const copy = { ...r };
   delete copy[id];
@@ -135,31 +154,38 @@ function omit(r: Record<string, Rating>, id: string) {
 const useStyles = createStyles((colors) => ({
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.35)' },
   sheet: {
-    position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg,
-    borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingHorizontal: 20, paddingTop: 10,
+    position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: colors.bg, borderCurve: 'continuous',
+    borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingHorizontal: 20, paddingTop: 10,
+    shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: -4 },
   },
   grabber: { alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: colors.line, marginBottom: 16 },
-  productRow: { flexDirection: 'row', alignItems: 'center', gap: 14 },
-  brand: { fontSize: 13, color: colors.muted, fontWeight: '600' },
-  name: { fontSize: 17, color: colors.ink, fontWeight: '800', marginTop: 2 },
-  question: { fontSize: 22, fontWeight: '800', color: colors.ink, textAlign: 'center', marginTop: 22, marginBottom: 18 },
-  buckets: { flexDirection: 'row', justifyContent: 'space-around' },
-  bucket: { alignItems: 'center', gap: 10, width: 100 },
-  bucketDot: { width: 58, height: 58, borderRadius: 29, borderWidth: 3 },
-  bucketLabel: { fontSize: 13, fontWeight: '700', color: colors.ink, textAlign: 'center' },
+  productHead: { alignItems: 'center', gap: 4 },
+  brand: { fontSize: 13, color: colors.muted, marginTop: 8, textAlign: 'center' },
+  name: { fontSize: 18, color: colors.ink, fontWeight: '600', textAlign: 'center', paddingHorizontal: 20 },
+  question: { fontSize: 22, fontWeight: '600', color: colors.ink, textAlign: 'center', marginTop: 22, marginBottom: 16 },
+  buckets: { flexDirection: 'row', gap: 10 },
+  bucket: {
+    flex: 1, alignItems: 'center', gap: 10, paddingVertical: 18, borderRadius: 20, borderCurve: 'continuous',
+    borderWidth: 2, borderColor: 'transparent',
+  },
+  bucketIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
+  bucketLabel: { fontSize: 14, fontWeight: '600', textAlign: 'center' },
   remove: { alignSelf: 'center', marginTop: 20, padding: 6 },
   removeText: { color: colors.bad, fontWeight: '700', fontSize: 14 },
   versus: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   or: { fontSize: 13, color: colors.muted, fontWeight: '700' },
   choice: {
-    flex: 1, alignItems: 'center', backgroundColor: colors.card, borderRadius: 18, paddingVertical: 18,
-    paddingHorizontal: 12, gap: 6, minHeight: 180,
+    flex: 1, alignItems: 'center', backgroundColor: colors.card, borderRadius: 20, borderCurve: 'continuous', paddingVertical: 18,
+    paddingHorizontal: 12, gap: 6, minHeight: 180, borderWidth: 1, borderColor: colors.line,
   },
   choicePressed: { backgroundColor: colors.roseSoft, transform: [{ scale: 0.98 }] },
   choiceBrand: { fontSize: 12, color: colors.muted, fontWeight: '600', marginTop: 6 },
-  choiceName: { fontSize: 14, color: colors.ink, fontWeight: '800', textAlign: 'center' },
+  choiceName: { fontSize: 14, color: colors.ink, fontWeight: '600', textAlign: 'center' },
   footer: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 18, paddingHorizontal: 6 },
   footerText: { color: colors.muted, fontWeight: '700', fontSize: 14 },
-  cancel: { alignSelf: 'center', marginTop: 18, padding: 8 },
-  cancelText: { color: colors.muted, fontSize: 15, fontWeight: '600' },
+  cancel: {
+    marginTop: 20, height: 52, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
+    borderWidth: 1, borderColor: colors.line,
+  },
+  cancelText: { color: colors.ink, fontSize: 16, fontWeight: '500' },
 }));

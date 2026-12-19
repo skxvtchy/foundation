@@ -55,7 +55,7 @@ export function ReminderToggle({ on, onChange }: Props) {
 
 const useStyles = createStyles((colors) => ({
   card: { backgroundColor: colors.roseSoft, borderRadius: radius, padding: 14, marginBottom: 16 },
-  title: { color: colors.ink, fontSize: 15, fontWeight: '800' },
+  title: { color: colors.ink, fontSize: 15, fontWeight: '600' },
   sub: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 4 },
   btn: { alignSelf: 'flex-start', marginTop: 10, backgroundColor: colors.rose, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   btnText: { color: '#fff', fontWeight: '700', fontSize: 13 },

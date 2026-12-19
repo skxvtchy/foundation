@@ -1,3 +1,4 @@
+import { deviceId } from './deviceId';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 
 /** Turns any typed code into the canonical form: uppercase letters and digits only. */
@@ -26,17 +27,17 @@ export async function registerMyCode(email: string) {
   if (!isSupabaseConfigured) return;
   const { data } = await supabase.auth.getSession();
   if (!data.session) return;
-  await supabase.rpc('register_referral_code', { p_code: referralCodeFor(email) });
+  await supabase.rpc('register_referral_code', { p_code: referralCodeFor(email), p_device: await deviceId() });
 }
 
-export type RedeemResult = 'ok' | 'unknown-code' | 'own-code' | 'already-redeemed' | 'offline';
+export type RedeemResult = 'ok' | 'unknown-code' | 'own-code' | 'already-redeemed' | 'same-phone' | 'offline';
 
 /** Records that the signed-in user joined with `code`. */
 export async function redeemCode(code: string): Promise<RedeemResult> {
   if (!isSupabaseConfigured) return 'offline';
   const { data: s } = await supabase.auth.getSession();
   if (!s.session) return 'offline';
-  const { data, error } = await supabase.rpc('redeem_referral', { p_code: normalizeCode(code) });
+  const { data, error } = await supabase.rpc('redeem_referral', { p_code: normalizeCode(code), p_device: await deviceId() });
   if (error) return 'offline';
   return data as RedeemResult;
 }
@@ -46,4 +47,24 @@ export async function myReferralCount(): Promise<number> {
   if (!isSupabaseConfigured) return 0;
   const { data, error } = await supabase.rpc('my_referral_count');
   return error ? 0 : Number(data ?? 0);
+}
+
+/** Invites needed for the free face scan. */
+export const INVITES_FOR_SCAN = 3;
+export type InviteScan = 'locked' | 'available' | 'used';
+
+/** Whether this user has earned (or used) the free face scan for inviting friends. */
+export async function inviteScanStatus(): Promise<InviteScan> {
+  if (!isSupabaseConfigured) return 'locked';
+  const { data: s } = await supabase.auth.getSession();
+  if (!s.session) return 'locked';
+  const { data, error } = await supabase.rpc('invite_scan_status');
+  return error ? 'locked' : (data as InviteScan);
+}
+
+/** Spends the free face scan. False if there wasn't one to spend. */
+export async function spendInviteScan(): Promise<boolean> {
+  if (!isSupabaseConfigured) return false;
+  const { data, error } = await supabase.rpc('use_invite_scan');
+  return !error && data === true;
 }

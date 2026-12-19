@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "automatic",
+    "userInterfaceStyle": "light",
     "ios": {
       "supportsTablet": false,
       "usesAppleSignIn": true,
@@ -16,7 +16,7 @@
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#D9507A",
+        "backgroundColor": "#F0287A",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -30,6 +30,7 @@
       "favicon": "./assets/favicon.png"
     },
     "plugins": [
+      "./plugins/withStoreKitConfig",
       [
         "expo-image-picker",
         {
@@ -37,12 +38,21 @@
           "cameraPermission": "Baddies uses the camera so you can take makeup progress pics and selfies for AI try-on."
         }
       ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Baddies uses the camera for your face scan and progress photos.",
+          "recordAudioAndroid": false,
+          "barcodeScannerEnabled": false,
+          "microphonePermission": false
+        }
+      ],
       "expo-router",
       "expo-font",
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#D9507A",
+          "backgroundColor": "#F0287A",
           "image": "./assets/splash-baddies.png",
           "imageWidth": 220,
           "resizeMode": "contain"
@@ -51,7 +61,7 @@
       [
         "expo-notifications",
         {
-          "color": "#D9507A",
+          "color": "#F0287A",
           "enableRemoteNotifications": false
         }
       ],
@@ -66,7 +76,14 @@
           }
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": false
+        }
+      ],
+      "expo-image"
     ],
     "scheme": "foundation",
     "extra": {

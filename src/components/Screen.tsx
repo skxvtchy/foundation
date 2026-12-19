@@ -7,12 +7,18 @@ const ALL: Edge[] = ['top', 'bottom', 'left', 'right'];
 // Tab screens run under the floating native tab bar; their scroll views
 // use contentInsetAdjustmentBehavior="automatic" so iOS insets the content.
 const TAB: Edge[] = ['top', 'left', 'right'];
+// A full-page scroll view on iOS insets itself (contentInsetAdjustmentBehavior), so it can run under the
+// status bar and home indicator instead of being clipped at hard edges.
+const SCROLLS: Edge[] = Platform.OS === 'ios' ? ['left', 'right'] : TAB;
 
-/** Safe-area wrapper for a route. Pass `tab` for screens inside the native tabs, `bg` to override the background. */
-export function Screen({ children, tab, bg }: { children: ReactNode; tab?: boolean; bg?: string }) {
+/**
+ * Safe-area wrapper for a route. Pass `tab` for screens inside the native tabs, `bg` to override the background,
+ * `scrolls` for a full-page scroll view that should run under the home indicator instead of stopping above it.
+ */
+export function Screen({ children, tab, bg, scrolls }: { children: ReactNode; tab?: boolean; bg?: string; scrolls?: boolean }) {
   const styles = useStyles();
   return (
-    <SafeAreaView style={[styles.root, bg ? { backgroundColor: bg } : null, tab && webTabBar]} edges={tab ? TAB : ALL}>
+    <SafeAreaView style={[styles.root, bg ? { backgroundColor: bg } : null, tab && webTabBar]} edges={scrolls ? SCROLLS : tab ? TAB : ALL}>
       {children}
     </SafeAreaView>
   );

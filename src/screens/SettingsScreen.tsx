@@ -3,9 +3,11 @@ import { ReactNode } from 'react';
 import { Alert, Pressable, ScrollView, StyleSheet, Switch, Text, View } from 'react-native';
 import { Coverage, Concern, Profile, Skill, SkinType, Tier, TIER_LABEL } from '../data/products';
 import { Undertone } from '../data/undertone';
+import { Avatar } from '../components/Avatar';
 import { openLegal } from '../legal';
 import { useSocial } from '../SocialContext';
-import { AppearancePreference, createStyles, useTheme } from '../theme';
+import { useSubscription } from '../SubscriptionContext';
+import { createStyles, useTheme } from '../theme';
 import { CONCERN_LABEL, SKIN_LABEL } from './ProductsScreen';
 
 type Props = {
@@ -25,9 +27,10 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 export function SettingsScreen({
   profile, onChange, onClose, onFindUndertone, onManageSubscription, onSignOut, onDeleteAccount, onDeactivateAccount,
 }: Props) {
-  const { colors, preference, setPreference } = useTheme();
+  const { colors } = useTheme();
   const styles = useStyles();
   const { me, setPublic } = useSocial();
+  const { devPremium, setDevPremium } = useSubscription();
   const set = <K extends keyof Profile>(key: K, value: Profile[K]) => onChange({ ...profile, [key]: value });
   const toggleConcern = (c: Concern) =>
     set('concerns', profile.concerns.includes(c) ? profile.concerns.filter((x) => x !== c) : [...profile.concerns, c]);
@@ -35,14 +38,22 @@ export function SettingsScreen({
   return (
     <View style={{ flex: 1 }}>
       <View style={styles.header}>
-        <View style={styles.side} />
         <Text style={styles.title}>Settings</Text>
-        <Pressable style={styles.side} onPress={onClose} hitSlop={8} accessibilityRole="button">
-          <Text style={styles.done}>Done</Text>
+        <Pressable style={styles.close} onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
+          <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={14} weight="bold" tintColor={colors.ink} />
         </Pressable>
       </View>
 
-      <ScrollView contentContainerStyle={styles.body}>
+      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
+        {/* Who you are, at a glance */}
+        <View style={styles.me}>
+          <Avatar uri={profile.avatarUri ?? me?.avatar_url ?? undefined} name={me?.display_name || profile.firstName || profile.email} color={me?.avatar_color} size={52} />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.meName} numberOfLines={1}>{me?.display_name || profile.firstName || 'You'}</Text>
+            <Text style={styles.meEmail} numberOfLines={1}>{me?.username ? `@${me.username} · ` : ''}{profile.email}</Text>
+          </View>
+        </View>
+
         <Group title="Account">
           <Row icon="envelope.fill" label="Email" value={profile.email} />
           {me && (
@@ -61,20 +72,10 @@ export function SettingsScreen({
                 disabled={!!me.under_review}
                 value={me.is_public}
                 onValueChange={(v) => setPublic(v).catch((e: Error) => Alert.alert('Something went wrong', e.message))}
-                trackColor={{ true: colors.rose }}
+                trackColor={{ true: colors.ink, false: colors.fill }}
               />
             </Row>
           )}
-        </Group>
-
-        <Group title="Appearance" footer="System follows your phone’s light or dark setting.">
-          <Choice<AppearancePreference>
-            label="Theme"
-            options={['system', 'light', 'dark']}
-            value={preference}
-            text={(v) => ({ system: 'System', light: 'Light', dark: 'Dark' })[v]}
-            onPick={setPreference}
-          />
         </Group>
 
         <Group title="Your skin" footer="Your Kit picks and try-on shades update as soon as you change these.">
@@ -129,15 +130,13 @@ export function SettingsScreen({
           </View>
         </Group>
 
-        <Group title="Privacy">
-          <Row icon="sparkles" label="AI try-on photos" sub="Send your photos to Higgsfield to generate looks">
-            <Switch
-              value={!!profile.aiPhotoConsent}
-              onValueChange={(v) => set('aiPhotoConsent', v)}
-              trackColor={{ true: colors.rose }}
-            />
-          </Row>
-        </Group>
+        {setDevPremium && (
+          <Group title="Developer" footer="Only in development builds. Unlocks premium on this phone without a purchase.">
+            <Row icon="hammer" label="Preview as Premium" sub="See the plan and other premium features">
+              <Switch value={devPremium} onValueChange={setDevPremium} trackColor={{ true: colors.ink, false: colors.fill }} />
+            </Row>
+          </Group>
+        )}
 
         <Group title="About">
           {onManageSubscription && <Row icon="creditcard.fill" label="Manage subscription" onPress={onManageSubscription} />}
@@ -145,20 +144,26 @@ export function SettingsScreen({
           <Row icon="hand.raised.fill" label="Privacy Policy" onPress={() => openLegal('privacy')} />
         </Group>
 
-        <View style={styles.group}>
+        <View style={[styles.group, { marginTop: 26 }]}>
           <Pressable style={({ pressed }) => [styles.signOut, pressed && styles.pressed]} onPress={onSignOut} accessibilityRole="button">
             <Text style={styles.signOutText}>Sign Out</Text>
           </Pressable>
         </View>
-        {onDeactivateAccount && (
-          <Pressable onPress={onDeactivateAccount} hitSlop={8} style={styles.delete} accessibilityRole="button">
-            <Text style={styles.deactivateText}>Deactivate Account</Text>
-          </Pressable>
-        )}
-        {onDeleteAccount && (
-          <Pressable onPress={onDeleteAccount} hitSlop={8} style={styles.delete} accessibilityRole="button">
-            <Text style={styles.deleteText}>Delete Account</Text>
-          </Pressable>
+        {(onDeactivateAccount || onDeleteAccount) && (
+          <Group title="Account" footer="Deleting removes your profile, posts, photos, ratings and journal for good. It doesn’t cancel an App Store subscription.">
+            {onDeactivateAccount && (
+              <Row icon="pause.circle" label="Deactivate account" sub="Hide your profile until you sign back in" onPress={onDeactivateAccount} />
+            )}
+            {onDeleteAccount && (
+              <Pressable onPress={onDeleteAccount} style={({ pressed }) => [styles.row, pressed && styles.pressed]} accessibilityRole="button">
+                <View style={[styles.rowIcon, styles.dangerIcon]}>
+                  <SymbolView name="trash" size={17} tintColor={colors.bad} />
+                </View>
+                <Text style={[styles.rowLabel, styles.dangerText, { flex: 1 }]}>Delete your account</Text>
+                <SymbolView name="chevron.right" size={13} weight="semibold" tintColor={colors.tertiary} />
+              </Pressable>
+            )}
+          </Group>
         )}
       </ScrollView>
     </View>
@@ -169,8 +174,11 @@ function Group({ title, footer, children }: { title: string; footer?: string; ch
   const styles = useStyles();
   return (
     <View style={styles.groupWrap}>
-      <Text style={styles.groupTitle}>{title.toUpperCase()}</Text>
-      <View style={styles.group}>{children}</View>
+      <Text style={styles.groupTitle}>{title}</Text>
+      <View style={styles.group}>
+        {/* Pulls the last row's divider under the clipped edge. */}
+        <View style={{ marginBottom: -StyleSheet.hairlineWidth }}>{children}</View>
+      </View>
       {footer && <Text style={styles.groupFooter}>{footer}</Text>}
     </View>
   );
@@ -184,7 +192,7 @@ function Row({
   return (
     <Pressable disabled={!onPress} onPress={onPress} style={({ pressed }) => [styles.row, pressed && onPress && styles.pressed]}>
       <View style={styles.rowIcon}>
-        <SymbolView name={icon as never} size={15} tintColor="#fff" fallback={<Text style={{ color: '#fff' }}>•</Text>} />
+        <SymbolView name={icon.replace('.fill', '') as never} size={18} tintColor={colors.ink} fallback={<Text style={{ color: colors.ink }}>•</Text>} />
       </View>
       <View style={{ flex: 1 }}>
         <Text style={styles.rowLabel}>{label}</Text>
@@ -229,40 +237,46 @@ function LinkBtn({ label, onPress }: { label: string; onPress: () => void }) {
 }
 
 const useStyles = createStyles((colors) => ({
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 10 },
-  side: { width: 60 },
-  title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.ink },
-  done: { textAlign: 'right', color: colors.rose, fontSize: 17, fontWeight: '700' },
-  body: { paddingHorizontal: 16, paddingBottom: 48 },
-  groupWrap: { marginTop: 18 },
-  groupTitle: { fontSize: 12, color: colors.muted, fontWeight: '600', marginLeft: 16, marginBottom: 6, letterSpacing: 0.3 },
-  groupFooter: { fontSize: 12, color: colors.muted, marginHorizontal: 16, marginTop: 6, lineHeight: 17 },
-  group: { backgroundColor: colors.card, borderRadius: 14, overflow: 'hidden' },
+  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6 },
+  title: { fontSize: 30, fontWeight: '600', color: colors.ink, letterSpacing: -0.6 },
+  close: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },
+  body: { paddingHorizontal: 20, paddingBottom: 56 },
+  me: {
+    flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.card, borderRadius: 22, borderCurve: 'continuous',
+    padding: 16, marginTop: 14, borderWidth: 1, borderColor: colors.line,
+  },
+  meName: { fontSize: 18, fontWeight: '600', color: colors.ink },
+  meEmail: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  groupWrap: { marginTop: 26 },
+  groupTitle: { fontSize: 15, color: colors.ink, fontWeight: '600', marginLeft: 4, marginBottom: 10 },
+  groupFooter: { fontSize: 12, color: colors.muted, marginHorizontal: 4, marginTop: 8, lineHeight: 17 },
+  group: {
+    backgroundColor: colors.card, borderRadius: 22, borderCurve: 'continuous', overflow: 'hidden', borderWidth: 1, borderColor: colors.line,
+  },
   row: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 14, paddingVertical: 11, minHeight: 48,
+    flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 18, paddingVertical: 14, minHeight: 58,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator,
   },
   pressed: { backgroundColor: colors.fill },
-  rowIcon: { width: 28, height: 28, borderRadius: 7, backgroundColor: colors.rose, alignItems: 'center', justifyContent: 'center' },
+  rowIcon: { width: 22, alignItems: 'center', justifyContent: 'center' },
   rowLabel: { fontSize: 16, color: colors.ink },
-  rowSub: { fontSize: 12, color: colors.muted, marginTop: 1 },
+  rowSub: { fontSize: 12, color: colors.muted, marginTop: 2, lineHeight: 16 },
   rowValue: { fontSize: 15, color: colors.muted, maxWidth: '55%' },
-  choice: { paddingHorizontal: 14, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator },
-  choiceLabel: { fontSize: 13, color: colors.muted, fontWeight: '600', marginBottom: 8 },
-  segment: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 10, padding: 3 },
-  seg: { flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: 'center' },
-  segOn: { backgroundColor: colors.card, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 3, shadowOffset: { width: 0, height: 1 } },
-  segText: { fontSize: 13, color: colors.muted, fontWeight: '600' },
-  segTextOn: { color: colors.ink, fontWeight: '700' },
+  choice: { paddingHorizontal: 18, paddingVertical: 16, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator },
+  choiceLabel: { fontSize: 14, color: colors.ink, marginBottom: 10 },
+  segment: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 999, padding: 3 },
+  seg: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: 'center' },
+  segOn: { backgroundColor: colors.ink },
+  segText: { fontSize: 13, color: colors.muted },
+  segTextOn: { color: '#fff', fontWeight: '600' },
   pills: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  pill: { borderRadius: 999, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 12, paddingVertical: 7 },
-  pillOn: { backgroundColor: colors.rose, borderColor: colors.rose },
-  pillText: { fontSize: 13, color: colors.ink, fontWeight: '600' },
-  pillTextOn: { color: '#fff' },
-  link: { color: colors.rose, fontSize: 14, fontWeight: '600' },
-  signOut: { paddingVertical: 14, alignItems: 'center' },
-  signOutText: { color: colors.bad, fontSize: 17 },
-  delete: { alignSelf: 'center', marginTop: 18, padding: 6 },
-  deleteText: { color: colors.muted, fontSize: 14, textDecorationLine: 'underline' },
-  deactivateText: { color: colors.muted, fontSize: 15, fontWeight: '600', textAlign: 'center' },
+  pill: { borderRadius: 999, backgroundColor: colors.fill, paddingHorizontal: 14, paddingVertical: 8 },
+  pillOn: { backgroundColor: colors.ink },
+  pillText: { fontSize: 13, color: colors.ink },
+  pillTextOn: { color: '#fff', fontWeight: '600' },
+  link: { color: colors.rose, fontSize: 14 },
+  signOut: { paddingVertical: 17, alignItems: 'center' },
+  signOutText: { color: colors.bad, fontSize: 16, fontWeight: '500' },
+  dangerIcon: { backgroundColor: colors.badSoft },
+  dangerText: { color: colors.bad },
 }));

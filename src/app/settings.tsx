@@ -62,7 +62,7 @@ export default function SettingsRoute() {
     deepLinkToSubscriptions({}).catch((e: Error) => Alert.alert('Couldn’t open subscriptions', e.message));
 
   return (
-    <Screen bg={colors.grouped}>
+    <Screen bg={colors.bg} scrolls>
       <SettingsScreen
         profile={profile}
         onChange={setProfile}

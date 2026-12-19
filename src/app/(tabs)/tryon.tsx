@@ -5,6 +5,7 @@ import { Text, View } from 'react-native';
 import { useApp } from '../../AppDataContext';
 import { FadeIn, PressableScale, Pulse } from '../../components/Motion';
 import { Screen } from '../../components/Screen';
+import { savePhoto } from '../../photos';
 import { TryOnScreen } from '../../screens/TryOnScreen';
 import { useSubscription } from '../../SubscriptionContext';
 import { createStyles, useTheme } from '../../theme';
@@ -12,7 +13,7 @@ import { createStyles, useTheme } from '../../theme';
 export default function TryOnRoute() {
   const { colors } = useTheme();
   const styles = useStyles();
-  const { profile, saveEntry, setProfile } = useApp();
+  const { profile, saveEntry, setProfile, entries } = useApp();
   const { active } = useSubscription();
   // Glam is a subscription feature: each time it's opened without one, offer the subscription.
   // Skip the refocus that happens when the paywall is closed, or it would reopen straight away.
@@ -56,6 +57,9 @@ export default function TryOnRoute() {
         profile={profile}
         onSaveToJournal={saveEntry}
         onAiConsent={(aiPhotoConsent) => setProfile({ ...profile, aiPhotoConsent })}
+        // Your selfie (updated by each new scan or selfie), else your newest journal photo.
+        latestPhotoUri={profile.selfieUri ?? entries.find((e) => e.photoUri && !e.lookId)?.photoUri}
+        onNewSelfie={(uri) => savePhoto(uri).then((saved) => setProfile({ ...profile, selfieUri: saved }))}
       />
     </Screen>
   );
@@ -68,11 +72,11 @@ const useStyles = createStyles((colors) => ({
     width: 80, height: 80, borderRadius: 40, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.roseSoft, marginBottom: 20,
   },
-  title: { fontSize: 22, fontWeight: '800', color: colors.ink, textAlign: 'center', letterSpacing: -0.3 },
+  title: { fontSize: 22, fontWeight: '600', color: colors.ink, textAlign: 'center', letterSpacing: -0.3 },
   sub: { fontSize: 15, color: colors.muted, textAlign: 'center', marginTop: 8, lineHeight: 21 },
   btn: {
     flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 24, backgroundColor: colors.inverse,
     borderRadius: 999, paddingHorizontal: 28, paddingVertical: 15,
   },
-  btnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  btnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 }));

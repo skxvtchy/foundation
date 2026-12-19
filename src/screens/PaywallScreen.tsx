@@ -8,17 +8,17 @@ import {
 } from 'expo-iap';
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Animated, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../AuthContext';
+import { GlassIconButton } from '../components/GlassIconButton';
 import { FadeIn, PressableScale, Pulse, Shimmer } from '../components/Motion';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { ALL_SKUS, GIFT_SKU, SUBSCRIPTION_SKUS, iapAvailable } from '../iap';
+import { ALL_SKUS, Billing, GIFT_SKU, LEVELS, Level, SUBSCRIPTION_SKUS, iapAvailable } from '../iap';
 import { openLegal } from '../legal';
 import { useSubscription } from '../SubscriptionContext';
 import { scriptFont, createStyles, useTheme } from '../theme';
 
 type Icon = SymbolViewProps['name'];
-const native = Platform.OS !== 'web';
 
 /** What everyone gets vs. what Premium adds. Free covers the habit (logging, ranking, social); Premium is the AI and expiry tracking. */
 const FEATURES: { title: string; free: boolean }[] = [
@@ -42,7 +42,6 @@ const ICONS = {
 
 /** The paywall shown at the end of onboarding. Purchases need StoreKit, so Expo Go and web get a placeholder. */
 export function PaywallScreen({ onClose }: { onClose?: () => void }) {
-  const { colors } = useTheme();
   const styles = useStyles();
   const store = iapAvailable && isSupabaseConfigured;
   // Closing (or cancelling Apple's payment sheet) shows the gift offer once, if the App Store has it.
@@ -60,9 +59,9 @@ export function PaywallScreen({ onClose }: { onClose?: () => void }) {
   return (
     <View style={styles.root}>
       {close && (
-        <Pressable onPress={close} hitSlop={10} style={styles.close} accessibilityRole="button" accessibilityLabel="Close">
-          <SymbolView name={ICONS.close} size={14} weight="bold" tintColor={colors.ink} fallback={<Text style={styles.closeText}>×</Text>} />
-        </Pressable>
+        <View style={styles.close}>
+          <GlassIconButton icon={ICONS.close} size={40} onPress={close} accessibilityLabel="Close" />
+        </View>
       )}
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {store ? (
@@ -144,38 +143,45 @@ function SocialProof({ delay = 0 }: { delay?: number }) {
   );
 }
 
-const HIGHLIGHTS: { icon: Icon; title: string; body: string }[] = [
+// What Premium unlocks, as a 2×2 grid of tinted tiles.
+const HIGHLIGHTS: { icon: Icon; title: string; body: string; tint: string; bg: string }[] = [
   {
     icon: { ios: 'wand.and.stars', android: 'auto_fix_high', web: 'auto_fix_high' },
-    title: 'Try any look on your face',
-    body: 'AI try-on with your own selfie, before you buy a thing.',
+    title: 'Glam on your face',
+    body: 'Any look, step by step, on your selfie.',
+    tint: '#D9467A', bg: '#FCE8EF',
   },
   {
-    icon: { ios: 'list.number', android: 'format_list_numbered', web: 'format_list_numbered' },
-    title: 'Step-by-step, on you',
-    body: 'Every step of a look shown on your own face.',
+    icon: { ios: 'faceid', android: 'face', web: 'face' },
+    title: 'Your potential',
+    body: 'Scan today and see your best look.',
+    tint: '#8B5CF6', bg: '#F1EBFE',
+  },
+  {
+    icon: { ios: 'paintpalette.fill', android: 'palette', web: 'palette' },
+    title: 'Undertone match',
+    body: 'Found from your scan, shades to match.',
+    tint: '#D97706', bg: '#FDF1E2',
   },
   {
     icon: { ios: 'bell.badge.fill', android: 'notifications_active', web: 'notifications_active' },
-    title: 'Never use old makeup',
-    body: 'Expiry tracking and reminders for your whole kit.',
+    title: 'Routine & reminders',
+    body: 'Your plan, plus alerts before products expire.',
+    tint: '#0F9D8A', bg: '#E3F5F1',
   },
 ];
 
 function Highlights() {
-  const { colors } = useTheme();
   const styles = useStyles();
   return (
     <View style={styles.highlights}>
       {HIGHLIGHTS.map((h, i) => (
-        <FadeIn key={h.title} delay={300 + i * 110} style={styles.highlight}>
-          <View style={styles.highlightIcon}>
-            <SymbolView name={h.icon} size={20} tintColor={colors.rose} fallback={<View style={styles.iconDot} />} />
+        <FadeIn key={h.title} delay={300 + i * 90} style={styles.highlight}>
+          <View style={[styles.highlightIcon, { backgroundColor: h.bg }]}>
+            <SymbolView name={h.icon} size={20} tintColor={h.tint} fallback={<View style={styles.iconDot} />} />
           </View>
-          <View style={styles.flex}>
-            <Text style={styles.highlightTitle}>{h.title}</Text>
-            <Text style={styles.highlightBody}>{h.body}</Text>
-          </View>
+          <Text style={styles.highlightTitle}>{h.title}</Text>
+          <Text style={styles.highlightBody}>{h.body}</Text>
         </FadeIn>
       ))}
     </View>
@@ -271,66 +277,6 @@ function Cta({ label, onPress, disabled, busy }: { label: string; onPress?: () =
   );
 }
 
-type PlanCardProps = {
-  on: boolean;
-  onPress: () => void;
-  badge: string | null;
-  name: string;
-  price: string;
-  per: string;
-  monthly: string | null;
-  save: number;
-  trial: string | null;
-};
-
-/** One plan in the picker: the selected one springs up a little and turns rose. */
-function PlanCard({ on, onPress, badge, name, price, per, monthly, save, trial }: PlanCardProps) {
-  const { colors } = useTheme();
-  const styles = useStyles();
-  const [sel] = useState(() => new Animated.Value(on ? 1 : 0));
-  const [press] = useState(() => new Animated.Value(1));
-  useEffect(() => {
-    Animated.spring(sel, { toValue: on ? 1 : 0, speed: 16, bounciness: 10, useNativeDriver: native }).start();
-  }, [on, sel]);
-  const springPress = (v: number) => Animated.spring(press, { toValue: v, speed: 40, bounciness: 6, useNativeDriver: native }).start();
-  const scale = Animated.multiply(sel.interpolate({ inputRange: [0, 1], outputRange: [0.97, 1.02] }), press);
-  return (
-    <Pressable
-      style={styles.flex}
-      onPress={onPress}
-      onPressIn={() => springPress(0.96)}
-      onPressOut={() => springPress(1)}
-      accessibilityRole="radio"
-      accessibilityState={{ selected: on }}
-    >
-      <Animated.View style={[styles.plan, on && styles.planOn, { transform: [{ scale }] }]}>
-        {badge && (
-          <View style={[styles.badge, !on && styles.badgeOff]}>
-            <Text style={styles.badgeText}>{badge}</Text>
-          </View>
-        )}
-        <Text style={[styles.planName, on && styles.planNameOn]}>{name}</Text>
-        <Text style={styles.planPrice}>{price}</Text>
-        <Text style={styles.planSub}>per {per}</Text>
-        {monthly && <Text style={styles.planMonthly}>{monthly}/mo</Text>}
-        {save > 0 && (
-          <View style={styles.save}>
-            <Text style={styles.saveText}>Save {save}%</Text>
-          </View>
-        )}
-        {trial && (
-          <View style={styles.planTrial}>
-            <SymbolView name={ICONS.check} size={11} weight="bold" tintColor={colors.good} fallback={null} />
-            <Text style={styles.planTrialText}>{trialLabel(trial)} free</Text>
-          </View>
-        )}
-        <View style={styles.flex} />
-        <View style={[styles.radio, on && styles.radioOn]}>{on && <View style={styles.radioDot} />}</View>
-      </Animated.View>
-    </Pressable>
-  );
-}
-
 type StoreProps = {
   showGift: boolean;
   onGiftReady: (ready: boolean) => void;
@@ -344,7 +290,9 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
   const styles = useStyles();
   const { session } = useAuth();
   const { verifyTransaction } = useSubscription();
-  const [selected, setSelected] = useState(SUBSCRIPTION_SKUS[0]);
+  // Like Cal AI: one plan, by the month or the year; yearly (with the free trial) picked by default.
+  const [billing, setBilling] = useState<Billing>('yearly');
+  const level: Level = 'pro';
   const [busy, setBusy] = useState<null | 'buy' | 'restore'>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -369,18 +317,34 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
     },
   });
 
+  // Ask Apple for the plans; if nothing comes back in 10 seconds, say so and offer to try again
+  // (usually the subscriptions aren't set up in App Store Connect yet, or there's no connection).
+  const [attempt, setAttempt] = useState(0);
+  const [slow, setSlow] = useState(false);
   useEffect(() => {
-    if (connected) fetchProducts({ skus: ALL_SKUS, type: 'subs' }).catch((e) => setError(String(e)));
-  }, [connected, fetchProducts]);
+    if (!connected) return;
+    fetchProducts({ skus: [...SUBSCRIPTION_SKUS, GIFT_SKU], type: 'subs' }).catch((e) => setError(String(e)));
+    const timer = setTimeout(() => setSlow(true), 10000);
+    return () => clearTimeout(timer);
+  }, [connected, fetchProducts, attempt]);
+  const retry = () => {
+    setSlow(false);
+    setError(null);
+    setAttempt((n) => n + 1);
+  };
 
-  // Keep the order from SUBSCRIPTION_SKUS (first = highlighted).
   const plans = SUBSCRIPTION_SKUS.map((id) => subscriptions.find((s) => s.id === id)).filter(
     (p): p is ProductSubscription => !!p,
   );
-  const plan = plans.find((p) => p.id === selected);
+  const sub = (l: Level, b: Billing) => subscriptions.find((s) => s.id === LEVELS.find((x) => x.key === l)!.sku[b]);
+  const plan = sub(level, billing);
+  // How much cheaper annual is than 12 months, from the real prices (Pro's, else any level's).
+  const annualOff = (['pro', 'starter', 'max'] as const)
+    .map((l) => { const y = sub(l, 'yearly'); return y ? savings(y, plans.filter((p) => LEVELS.find((x) => x.key === l)!.sku.monthly === p.id)) : 0; })
+    .find((n) => n > 0) ?? 0;
 
   // The gift: only when the App Store has the product and it really is cheaper than the regular yearly plan.
-  const yearly = plans.find((p) => p.id === SUBSCRIPTION_SKUS[0]);
+  const yearly = sub('pro', 'yearly');
   const gift = subscriptions.find((s) => s.id === GIFT_SKU);
   const giftOff = yearly?.price && gift?.price ? Math.round((1 - gift.price / yearly.price) * 100) : 0;
   const giftReady = !!gift && giftOff > 0;
@@ -394,7 +358,7 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
     let live = true;
     isEligibleForIntroOfferIOS(groupId)
       .then((ok) => live && setEligible({ group: groupId, ok }))
-      .catch(() => live && setEligible({ group: groupId, ok: false }));
+      .catch(() => live && setEligible({ group: groupId, ok: true }));
     return () => {
       live = false;
     };
@@ -403,13 +367,13 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
   const trialFor = (p: ProductSubscription) => (trialOk ? freeTrial(p) : null);
   const trial = plan ? trialFor(plan) : null;
 
-  const buy = async (p: ProductSubscription | undefined) => {
+  const buy = async (p: { id: string } | undefined, kind: 'subs' | 'in-app' = 'subs') => {
     if (!p || busy) return;
     setBusy('buy');
     setError(null);
     try {
       await requestPurchase({
-        type: 'subs',
+        type: kind,
         request: {
           // Links the App Store transaction to this account, so renewal notifications find the right user.
           apple: { sku: p.id, appAccountToken: session?.user.id ?? null, andDangerouslyFinishTransactionAutomatically: false },
@@ -493,50 +457,75 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
       {trial && plan ? (
         <TrialHeader trial={trial} price={plan.displayPrice} per={period(plan)} />
       ) : (
-        <Header title={'Unlock Baddies\nPremium'} />
+        <Header title={'Unlock Baddies\nPremium'} sub="Your face, your looks, your skin. All of it, unlocked." />
       )}
       <SocialProof delay={200} />
       {trial && plan && days ? <Timeline days={days} price={plan.displayPrice} /> : <Highlights />}
 
       <FadeIn delay={420} style={styles.plans}>
         {!connected || plans.length === 0 ? (
-          <View style={styles.plansLoading}>
-            <ActivityIndicator color={colors.rose} />
-            <Text style={styles.fine}>{connected ? 'Loading plans…' : 'Connecting to the App Store…'}</Text>
-          </View>
+          slow && plans.length === 0 ? (
+            <View style={styles.plansLoading}>
+              <Text style={styles.fine}>Couldn’t load plans from the App Store.</Text>
+              <Pressable onPress={retry} hitSlop={8} accessibilityRole="button">
+                <Text style={styles.retry}>Try again</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <View style={styles.plansLoading}>
+              <ActivityIndicator color={colors.rose} />
+              <Text style={styles.fine}>{connected ? 'Loading plans…' : 'Connecting to the App Store…'}</Text>
+            </View>
+          )
         ) : (
-          plans.map((p, i) => {
-            const t = trialFor(p);
-            const monthly = isIos(p) && p.subscriptionPeriodUnitIOS !== 'month' ? perMonth(p) : null;
-            return (
-              <PlanCard
-                key={p.id}
-                on={p.id === selected}
-                onPress={() => setSelected(p.id)}
-                badge={i === 0 ? 'BEST VALUE' : t ? `${trialLabel(t).toUpperCase()} FREE` : null}
-                name={p.displayName || p.title}
-                price={p.displayPrice}
-                per={period(p)}
-                monthly={monthly}
-                save={savings(p, plans)}
-                trial={t}
-              />
-            );
-          })
+          <View style={styles.planRow}>
+            {(['monthly', 'yearly'] as const).map((b) => {
+              const p = sub(level, b);
+              if (!p) return null;
+              const on = billing === b;
+              const t = trialFor(p);
+              return (
+                <PressableScale
+                  key={b}
+                  onPress={() => setBilling(b)}
+                  style={[styles.planCard, on && styles.planCardOn]}
+                  scaleTo={0.97}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                >
+                  {t ? (
+                    <View style={[styles.planBadge, !on && styles.planBadgeOff]}>
+                      <Text style={[styles.planBadgeText, !on && styles.planBadgeTextOff]}>{trialLabel(t).toUpperCase()} FREE</Text>
+                    </View>
+                  ) : b === 'yearly' && annualOff > 0 ? (
+                    <View style={[styles.planBadge, !on && styles.planBadgeOff]}>
+                      <Text style={[styles.planBadgeText, !on && styles.planBadgeTextOff]}>SAVE {annualOff}%</Text>
+                    </View>
+                  ) : null}
+                  <Text style={styles.planName}>{b === 'monthly' ? 'Monthly' : 'Yearly'}</Text>
+                  <Text style={styles.planPrice}>{b === 'yearly' ? (perMonth(p) ?? p.displayPrice) : p.displayPrice}</Text>
+                  <Text style={styles.planPer}>{b === 'yearly' ? `/mo · ${p.displayPrice}/yr` : '/mo'}</Text>
+                  <View style={[styles.planCheck, on && styles.planCheckOn]}>
+                    {on && <SymbolView name={ICONS.check} size={12} weight="bold" tintColor="#fff" fallback={null} />}
+                  </View>
+                </PressableScale>
+              );
+            })}
+          </View>
         )}
       </FadeIn>
 
       {trial && (
         <View style={styles.noPay}>
           <SymbolView name={ICONS.check} size={14} weight="bold" tintColor={colors.good} fallback={<Text style={styles.noPayCheck}>✓</Text>} />
-          <Text style={styles.noPayText}>No payment due now</Text>
+          <Text style={styles.noPayText}>No payment due now · Cancel anytime</Text>
         </View>
       )}
 
       {error && <Text style={styles.error}>{error}</Text>}
 
       <Cta
-        label={trial ? 'Start my free trial' : 'Continue'}
+        label={trial ? `Start my ${trialLabel(trial).replace(/s$/, '').replace(' ', '-')} free trial` : 'Continue'}
         onPress={() => buy(plan)}
         disabled={!plan || !!busy}
         busy={busy === 'buy'}
@@ -550,7 +539,6 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
         </Text>
       )}
 
-      <Compare />
       <Legal onRestore={restore} restoring={busy === 'restore'} />
     </>
   );
@@ -564,7 +552,7 @@ function Check({ premium }: { premium?: boolean }) {
       name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }}
       size={20}
       tintColor={tint}
-      fallback={<Text style={{ color: tint, fontWeight: '800' }}>✓</Text>}
+      fallback={<Text style={{ color: tint, fontWeight: '600' }}>✓</Text>}
       accessibilityLabel="Included"
     />
   );
@@ -697,12 +685,30 @@ function freeTrial(p: ProductSubscription): string | null {
 
 const useStyles = createStyles((colors) => ({
   root: { flex: 1 },
-  close: {
-    position: 'absolute', top: 12, right: 24, zIndex: 2, width: 34, height: 34, borderRadius: 17,
-    backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center',
+  planRow: { flexDirection: 'row', gap: 12, paddingTop: 12 },
+  planCard: {
+    flex: 1, borderRadius: 22, borderCurve: 'continuous', borderWidth: 2, borderColor: colors.line, backgroundColor: colors.card,
+    paddingHorizontal: 16, paddingTop: 22, paddingBottom: 16, minHeight: 132,
   },
-  closeText: { fontSize: 20, color: colors.ink, fontWeight: '600' },
+  planCardOn: { borderColor: colors.ink, backgroundColor: colors.card },
+  planBadge: {
+    position: 'absolute', top: -12, left: 14, right: 14,
+    backgroundColor: colors.ink, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 4, alignItems: 'center',
+  },
+  planBadgeOff: { backgroundColor: colors.fill },
+  planBadgeText: { color: colors.bg, fontSize: 11, fontWeight: '800', letterSpacing: 0.4 },
+  planBadgeTextOff: { color: colors.muted },
+  planName: { fontSize: 16, fontWeight: '600', color: colors.ink },
+  planPrice: { fontSize: 24, fontWeight: '800', color: colors.ink, marginTop: 8, letterSpacing: -0.5 },
+  planPer: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  planCheck: {
+    position: 'absolute', right: 12, bottom: 14, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.line,
+    alignItems: 'center', justifyContent: 'center',
+  },
+  planCheckOn: { backgroundColor: colors.ink, borderColor: colors.ink },
+  close: { position: 'absolute', top: 10, right: 20, zIndex: 2 },
   flex: { flex: 1 },
+  retry: { fontSize: 15, fontWeight: '600', color: colors.rose, marginTop: 4 },
   scroll: { paddingHorizontal: 24, paddingTop: 40, paddingBottom: 48 },
 
   hero: { alignSelf: 'center', width: 148, height: 148, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
@@ -716,14 +722,14 @@ const useStyles = createStyles((colors) => ({
   heroFallback: { fontFamily: scriptFont, fontSize: 34, lineHeight: 52, color: '#fff' },
 
   logo: { fontFamily: scriptFont, fontSize: 28, lineHeight: 46, color: colors.rose, textAlign: 'center' },
-  title: { fontSize: 32, lineHeight: 38, fontWeight: '800', color: colors.ink, textAlign: 'center', letterSpacing: -0.8 },
+  title: { fontSize: 32, lineHeight: 38, fontWeight: '600', color: colors.ink, textAlign: 'center', letterSpacing: -0.8 },
   sub: { fontSize: 16, color: colors.muted, textAlign: 'center', lineHeight: 22, marginTop: 10, paddingHorizontal: 8 },
 
   eyebrow: {
-    fontSize: 13, fontWeight: '800', color: colors.rose, textAlign: 'center', letterSpacing: 1.2, textTransform: 'uppercase',
+    fontSize: 13, fontWeight: '600', color: colors.rose, textAlign: 'center', letterSpacing: 1.2, textTransform: 'uppercase',
     marginTop: 4,
   },
-  trialBig: { fontSize: 44, lineHeight: 52, fontWeight: '900', color: colors.ink, textAlign: 'center', letterSpacing: -1.2, marginTop: 6 },
+  trialBig: { fontSize: 44, lineHeight: 52, fontWeight: '600', color: colors.ink, textAlign: 'center', letterSpacing: -1.2, marginTop: 6 },
   trialNum: { color: colors.rose, fontSize: 56 },
   trialFree: { color: colors.rose },
   // The renewal price sits right under the headline so the offer is never ambiguous.
@@ -731,13 +737,12 @@ const useStyles = createStyles((colors) => ({
 
   proof: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14 },
   stars: { flexDirection: 'row', gap: 2 },
-  starText: { color: colors.rose, fontSize: 14 },
   proofText: { fontSize: 13, fontWeight: '700', color: colors.muted },
 
   table: { marginTop: 32, backgroundColor: colors.card, borderRadius: 20, paddingVertical: 6, overflow: 'hidden' },
   tableHead: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 10, paddingBottom: 6 },
-  tableTitle: { fontSize: 13, fontWeight: '800', color: colors.ink },
-  colHead: { width: 64, textAlign: 'center', fontSize: 13, fontWeight: '800', color: colors.muted },
+  tableTitle: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  colHead: { width: 64, textAlign: 'center', fontSize: 13, fontWeight: '600', color: colors.muted },
   colPremium: { color: colors.rose },
   tableRow: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 46 },
   tableLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.line },
@@ -746,52 +751,33 @@ const useStyles = createStyles((colors) => ({
   colPremiumCell: { backgroundColor: colors.roseTint },
   dash: { color: colors.tertiary, fontSize: 16, fontWeight: '700' },
 
-  plans: { marginTop: 32, flexDirection: 'row', gap: 12 },
+  plans: { marginTop: 28 },
+  radio: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, borderColor: colors.control, alignItems: 'center', justifyContent: 'center' },
   plansLoading: { flex: 1, alignItems: 'center', gap: 8, paddingVertical: 24 },
   plan: {
     flex: 1, alignItems: 'center', backgroundColor: colors.card, borderRadius: 20,
     borderWidth: 2, borderColor: colors.line, paddingHorizontal: 12, paddingTop: 24, paddingBottom: 16,
   },
-  planOn: {
-    borderColor: colors.rose, backgroundColor: colors.roseTint,
-    shadowColor: colors.rose, shadowOpacity: 0.2, shadowRadius: 14, shadowOffset: { width: 0, height: 6 }, elevation: 4,
-  },
   badge: {
     position: 'absolute', top: -12, alignSelf: 'center', backgroundColor: colors.rose, borderRadius: 999,
     paddingHorizontal: 10, paddingVertical: 4,
   },
-  badgeOff: { backgroundColor: colors.inverse },
-  badgeText: { color: '#fff', fontSize: 11, fontWeight: '800', letterSpacing: 0.5 },
-  radio: {
-    marginTop: 12, width: 24, height: 24, borderRadius: 12, borderWidth: 2, borderColor: colors.control, alignItems: 'center',
-    justifyContent: 'center',
-  },
-  radioOn: { borderColor: colors.rose },
-  radioDot: { width: 12, height: 12, borderRadius: 6, backgroundColor: colors.rose },
-  planName: { fontSize: 15, fontWeight: '700', color: colors.muted },
-  planNameOn: { color: colors.rose },
-  planPrice: { fontSize: 26, fontWeight: '800', color: colors.ink, marginTop: 6, letterSpacing: -0.5 },
   planSub: { fontSize: 13, color: colors.muted, marginTop: 2, textAlign: 'center' },
-  planMonthly: { fontSize: 13, color: colors.ink, fontWeight: '700', marginTop: 6 },
-  save: { marginTop: 8, backgroundColor: colors.roseSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
-  saveText: { color: colors.rose, fontSize: 12, fontWeight: '800' },
-  planTrial: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 8 },
-  planTrialText: { color: colors.good, fontSize: 12, fontWeight: '800' },
   noPay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 20 },
-  noPayCheck: { color: colors.good, fontWeight: '800' },
+  noPayCheck: { color: colors.good, fontWeight: '600' },
   noPayText: { fontSize: 15, fontWeight: '700', color: colors.ink },
 
-  highlights: { marginTop: 28, gap: 12 },
+  highlights: { marginTop: 24, flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
   highlight: {
-    flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.card, borderRadius: 20,
-    paddingHorizontal: 16, paddingVertical: 14,
+    width: '48.5%', backgroundColor: colors.card, borderRadius: 22, borderCurve: 'continuous', padding: 14,
+    borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   highlightIcon: {
-    width: 44, height: 44, borderRadius: 14, backgroundColor: colors.roseSoft, alignItems: 'center', justifyContent: 'center',
+    width: 40, height: 40, borderRadius: 13, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center', marginBottom: 12,
   },
   iconDot: { width: 10, height: 10, borderRadius: 5, backgroundColor: colors.rose },
-  highlightTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
-  highlightBody: { fontSize: 14, color: colors.muted, marginTop: 2, lineHeight: 19 },
+  highlightTitle: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  highlightBody: { fontSize: 13, color: colors.muted, marginTop: 3, lineHeight: 17 },
 
   timeline: { marginTop: 28, backgroundColor: colors.card, borderRadius: 20, paddingHorizontal: 18, paddingTop: 20, paddingBottom: 4 },
   tlRow: { flexDirection: 'row', gap: 14 },
@@ -803,7 +789,7 @@ const useStyles = createStyles((colors) => ({
   tlLine: { flex: 1, width: 3, borderRadius: 2, backgroundColor: colors.roseSoft, marginVertical: 4, minHeight: 22 },
   tlText: { flex: 1, paddingBottom: 20 },
   tlTextLast: { paddingBottom: 16 },
-  tlWhen: { fontSize: 16, fontWeight: '800', color: colors.ink, marginTop: 4 },
+  tlWhen: { fontSize: 16, fontWeight: '600', color: colors.ink, marginTop: 4 },
   tlWhat: { fontSize: 14, color: colors.muted, marginTop: 2, lineHeight: 19 },
 
   gift: { alignItems: 'stretch' },
@@ -814,11 +800,11 @@ const useStyles = createStyles((colors) => ({
   giftBadge: {
     position: 'absolute', top: -13, backgroundColor: colors.rose, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 5,
   },
-  giftBadgeText: { color: '#fff', fontWeight: '800', fontSize: 13, letterSpacing: 0.5 },
+  giftBadgeText: { color: '#fff', fontWeight: '600', fontSize: 13, letterSpacing: 0.5 },
   giftPlan: { fontSize: 16, fontWeight: '700', color: colors.muted },
   giftPrices: { flexDirection: 'row', alignItems: 'baseline', gap: 8, marginTop: 6 },
   giftOld: { fontSize: 18, color: colors.tertiary, textDecorationLine: 'line-through' },
-  giftNew: { fontSize: 32, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
+  giftNew: { fontSize: 32, fontWeight: '600', color: colors.ink, letterSpacing: -0.5 },
   giftPer: { fontSize: 15, color: colors.muted },
   noThanks: { alignSelf: 'center', marginTop: 16, padding: 6 },
   noThanksText: { color: colors.muted, fontSize: 15, fontWeight: '600' },
@@ -834,7 +820,7 @@ const useStyles = createStyles((colors) => ({
   },
   ctaClip: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 999, overflow: 'hidden' },
   ctaOff: { opacity: 0.5, shadowOpacity: 0, elevation: 0 },
-  ctaText: { color: '#fff', fontWeight: '800', fontSize: 17, letterSpacing: 0.2 },
+  ctaText: { color: '#fff', fontWeight: '600', fontSize: 17, letterSpacing: 0.2 },
   // Apple requires the billed amount to be clear and prominent, not fine print.
   ctaSub: { textAlign: 'center', color: colors.ink, fontSize: 15, fontWeight: '700', marginTop: 12 },
 

@@ -1,9 +1,10 @@
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar } from '../components/Avatar';
 import { FollowButton } from '../components/FollowButton';
 import { openUser } from '../openUser';
+import { usePaged } from '../paging';
 import { FollowList, PublicProfile, useSocial } from '../SocialContext';
 import { createStyles, useTheme } from '../theme';
 
@@ -22,27 +23,19 @@ export function PeopleScreen({ initialTab, onClose }: { initialTab: PeopleTab; o
   const { me, list, search, version } = useSocial();
   const [tab, setTab] = useState<PeopleTab>(initialTab);
   const [query, setQuery] = useState('');
-  const [people, setPeople] = useState<PublicProfile[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    if (!me) return;
-    let live = true;
-    // Following list refreshes after a follow/unfollow; followers and search don't need to.
-    const load = tab === 'find' ? search(query) : list(me.id, tab);
-    const timer = setTimeout(
-      () =>
-        load
-          .then((p) => live && (setPeople(p), setError(null)))
-          .catch((e: Error) => live && setError(e.message)),
-      tab === 'find' ? 250 : 0,
-    );
-    return () => {
-      live = false;
-      clearTimeout(timer);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `version` only matters for the Following tab
-  }, [me, tab, query, tab === 'following' ? version : 0]);
+  // Following list refreshes after a follow/unfollow; followers and search don't need to.
+  const followingVersion = tab === 'following' ? version : 0;
+  const myId = me?.id;
+  const fetchPage = useCallback(
+    (offset: number, limit: number) => {
+      void followingVersion;
+      return tab === 'find' ? search(query, offset, limit) : list(myId!, tab, offset, limit);
+    },
+    [tab, query, myId, search, list, followingVersion],
+  );
+  const { items: people, error, loadMore, loading, done } = usePaged<PublicProfile>(myId ? fetchPage : null, (p) => p.id, {
+    delay: tab === 'find' ? 250 : 0,
+  });
 
   return (
     <View style={styles.root}>
@@ -59,10 +52,7 @@ export function PeopleScreen({ initialTab, onClose }: { initialTab: PeopleTab; o
           <Pressable
             key={t.key}
             style={[styles.tab, tab === t.key && styles.tabOn]}
-            onPress={() => {
-              setPeople(null);
-              setTab(t.key);
-            }}
+            onPress={() => setTab(t.key)}
             accessibilityRole="tab"
             accessibilityState={{ selected: tab === t.key }}
           >
@@ -95,6 +85,9 @@ export function PeopleScreen({ initialTab, onClose }: { initialTab: PeopleTab; o
           data={people}
           keyExtractor={(p) => p.id}
           contentContainerStyle={styles.list}
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={loading && !done ? <ActivityIndicator style={{ marginVertical: 16 }} color={colors.rose} /> : undefined}
           ListEmptyComponent={
             <Text style={styles.empty}>
               {tab === 'followers'
@@ -147,8 +140,6 @@ const useStyles = createStyles((colors) => ({
     flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10,
     borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator,
   },
-  avatar: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  avatarText: { color: '#fff', fontWeight: '800', fontSize: 17 },
   person: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },
   displayName: { fontSize: 16, fontWeight: '700', color: colors.ink },
   username: { fontSize: 15, fontWeight: '600', color: colors.ink },

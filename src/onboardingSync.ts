@@ -3,10 +3,10 @@ import { isSupabaseConfigured, supabase } from './lib/supabase';
 
 /**
  * Onboarding answers kept on the server (the `onboarding` table) so a new phone knows this account
- * has onboarded before. Name, gender, birthday, photos and AI-photo consent stay on the phone.
+ * has onboarded before and can restore them. Photos (local files) stay on the phone.
  */
 const SYNCED = [
-  'skill', 'skinType', 'undertone', 'concerns', 'coverage', 'budget', 'goals', 'frequency',
+  'firstName', 'gender', 'birthDate', 'aiPhotoConsent', 'skill', 'skinType', 'undertone', 'concerns', 'coverage', 'budget', 'goals', 'frequency',
   'heardFrom', 'triedOtherApps', 'termsAcceptedAt', 'referredBy', 'username',
 ] as const satisfies readonly (keyof Profile)[];
 

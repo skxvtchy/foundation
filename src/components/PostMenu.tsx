@@ -5,7 +5,7 @@ import { createStyles, useTheme } from '../theme';
 import { PostMenuProps } from './PostMenu.types';
 
 /** Android and web: the same options in a system alert. iOS uses the native menu (PostMenu.ios.tsx). */
-export function PostMenu({ username, saved, onView, onTry, onToggleSave, onReport, onBlock }: PostMenuProps) {
+export function PostMenu({ username, saved, onView, onTry, onToggleSave, onReport, onBlock, tint }: PostMenuProps) {
   const { colors } = useTheme();
   const styles = useStyles();
   const open = () =>
@@ -19,12 +19,12 @@ export function PostMenu({ username, saved, onView, onTry, onToggleSave, onRepor
     ]);
   return (
     <Pressable onPress={open} hitSlop={10} style={styles.btn} accessibilityRole="button" accessibilityLabel="More options">
-      <SymbolView name={{ ios: 'ellipsis', android: 'more_horiz', web: 'more_horiz' }} size={20} tintColor={colors.muted} fallback={<Text style={styles.dots}>•••</Text>} />
+      <SymbolView name={{ ios: 'ellipsis', android: 'more_horiz', web: 'more_horiz' }} size={20} tintColor={tint ?? colors.muted} fallback={<Text style={styles.dots}>•••</Text>} />
     </Pressable>
   );
 }
 
 const useStyles = createStyles((colors) => ({
   btn: { padding: 6 },
-  dots: { fontSize: 15, fontWeight: '900', color: colors.muted, letterSpacing: 1.5 },
+  dots: { fontSize: 15, fontWeight: '600', color: colors.muted, letterSpacing: 1.5 },
 }));

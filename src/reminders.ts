@@ -108,7 +108,8 @@ export async function syncExpiryReminders(products: TrackedProduct[]) {
 /** Reads the URL out of a tapped reminder, if it is one of ours. */
 export function reminderUrl(response: Notifications.NotificationResponse | null | undefined): string | null {
   const data = response?.notification.request.content.data;
-  return data?.kind === KIND && typeof data.url === 'string' ? data.url : null;
+  // Expiry reminders, and the one-time free-scan offer.
+  return (data?.kind === KIND || data?.kind === 'social-scan') && typeof data.url === 'string' ? data.url : null;
 }
 
 export const useLastReminderResponse = Notifications.useLastNotificationResponse;

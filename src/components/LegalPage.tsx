@@ -1,8 +1,9 @@
 import { Link, router } from 'expo-router';
-import { Platform, Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, ScrollView, Text, View } from 'react-native';
+import { GlassIconButton } from './GlassIconButton';
 import { LegalSection } from '../data/legal';
 import { LEGAL_UPDATED, SUPPORT_EMAIL } from '../legal';
-import { createStyles, scriptFont, useTheme } from '../theme';
+import { createStyles, scriptFont } from '../theme';
 import { Screen } from './Screen';
 
 const isWeb = Platform.OS === 'web';
@@ -10,7 +11,6 @@ const isWeb = Platform.OS === 'web';
 /** A Terms of Use / Privacy Policy page: a screen in the app and a page on the website. */
 export function LegalPage({ title, sections }: { title: string; sections: LegalSection[] }) {
   const styles = useStyles();
-  const { colors } = useTheme();
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
     <Screen>
@@ -20,9 +20,7 @@ export function LegalPage({ title, sections }: { title: string; sections: LegalS
             {isWeb ? (
               <Link href="/" style={styles.logo}>Baddies</Link>
             ) : (
-              <Pressable onPress={close} hitSlop={12} accessibilityRole="button" accessibilityLabel="Back">
-                <Text style={[styles.back, { color: colors.rose }]}>‹ Back</Text>
-              </Pressable>
+              <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={40} onPress={close} accessibilityLabel="Back" />
             )}
           </View>
           <Text style={styles.title} accessibilityRole="header">{title}</Text>
@@ -59,8 +57,7 @@ const useStyles = createStyles((colors) => ({
   column: { width: '100%', maxWidth: 720, alignSelf: 'center' },
   top: { height: 56, justifyContent: 'center' },
   logo: { fontFamily: scriptFont, fontSize: 28, color: colors.rose },
-  back: { fontSize: 17, fontWeight: '600' },
-  title: { fontSize: 32, lineHeight: 38, fontWeight: '800', color: colors.ink, letterSpacing: -0.8, marginTop: 8 },
+  title: { fontSize: 32, lineHeight: 38, fontWeight: '600', color: colors.ink, letterSpacing: -0.8, marginTop: 8 },
   updated: { fontSize: 14, color: colors.muted, marginTop: 6, marginBottom: 8 },
   section: { marginTop: 22 },
   heading: { fontSize: 18, fontWeight: '700', color: colors.ink, marginBottom: 8 },

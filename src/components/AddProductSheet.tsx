@@ -17,8 +17,11 @@ export function AddProductSheet({ open, onAdd, onClose }: Props) {
   const styles = useStyles();
   return (
     <Modal visible={open} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      {open && <Form onAdd={onAdd} onClose={onClose} />}
+      {/* The whole sheet moves up with the keyboard, so nothing hides behind it. */}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : 'height'} style={styles.wrap}>
+        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
+        {open && <Form onAdd={onAdd} onClose={onClose} />}
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
@@ -33,8 +36,7 @@ function Form({ onAdd, onClose }: Omit<Props, 'open'>) {
   const ok = name.trim().length > 0;
 
   return (
-    <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={styles.wrap} pointerEvents="box-none">
-      <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
+      <View style={[styles.sheet, { paddingBottom: Math.max(insets.bottom, 12) }]}>
         <View style={styles.grabber} />
         <View style={styles.header}>
           <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button">
@@ -51,6 +53,7 @@ function Form({ onAdd, onClose }: Omit<Props, 'open'>) {
           </Pressable>
         </View>
 
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 12 }} showsVerticalScrollIndicator={false}>
         <View style={styles.group}>
           <TextInput
             value={name}
@@ -75,7 +78,7 @@ function Form({ onAdd, onClose }: Omit<Props, 'open'>) {
         </View>
 
         <Text style={styles.label}>What kind?</Text>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.cats} keyboardShouldPersistTaps="handled">
+        <View style={styles.cats}>
           {KIT_SECTIONS.flatMap((s) => s.categories).map((c) => {
             const on = c === category;
             return (
@@ -91,31 +94,32 @@ function Form({ onAdd, onClose }: Omit<Props, 'open'>) {
               </Pressable>
             );
           })}
+        </View>
         </ScrollView>
       </View>
-    </KeyboardAvoidingView>
   );
 }
 
 const useStyles = createStyles((colors) => ({
   backdrop: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.35)' },
   wrap: { flex: 1, justifyContent: 'flex-end' },
-  sheet: { backgroundColor: colors.grouped, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 10 },
+  sheet: { backgroundColor: colors.card, borderTopLeftRadius: 26, borderTopRightRadius: 26, paddingTop: 10, maxHeight: '88%' },
   grabber: { alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: colors.line, marginBottom: 8 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 10 },
-  title: { fontSize: 17, fontWeight: '800', color: colors.ink },
+  title: { fontSize: 17, fontWeight: '600', color: colors.ink },
   cancel: { fontSize: 16, color: colors.muted },
-  add: { fontSize: 16, color: colors.rose, fontWeight: '800' },
-  group: { backgroundColor: colors.card, borderRadius: 16, marginHorizontal: 16, marginTop: 8 },
+  add: { fontSize: 16, color: colors.rose, fontWeight: '600' },
+  group: { backgroundColor: colors.fill, borderRadius: 16, marginHorizontal: 16, marginTop: 8 },
   input: { paddingHorizontal: 16, paddingVertical: 15, fontSize: 16, color: colors.ink },
   sep: { height: StyleSheet.hairlineWidth, backgroundColor: colors.line, marginLeft: 16 },
   label: { fontSize: 13, fontWeight: '700', color: colors.muted, marginTop: 20, marginBottom: 10, paddingHorizontal: 20 },
-  cats: { paddingHorizontal: 16, gap: 8 },
+  // Wrapping rows of chips: a masonry-style flow you scroll through with the rest of the sheet.
+  cats: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 16, gap: 8 },
   cat: {
-    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.card, borderRadius: 999,
+    flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.fill, borderRadius: 999,
     paddingLeft: 5, paddingRight: 14, paddingVertical: 5, borderWidth: 1.5, borderColor: 'transparent',
   },
   catOn: { borderColor: colors.rose, backgroundColor: colors.roseSoft },
   catText: { fontSize: 14, fontWeight: '600', color: colors.ink },
-  catTextOn: { color: colors.rose, fontWeight: '800' },
+  catTextOn: { color: colors.rose, fontWeight: '600' },
 }));

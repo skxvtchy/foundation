@@ -58,7 +58,7 @@ export function ProductsScreen({ profile }: Props) {
 
 const useStyles = createStyles((colors) => ({
   body: { padding: 20, paddingTop: 4, paddingBottom: 40 },
-  title: { fontSize: 22, fontWeight: '800', color: colors.ink, marginBottom: 12 },
+  title: { fontSize: 22, fontWeight: '600', color: colors.ink, marginBottom: 12 },
   tags: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
   tag: { backgroundColor: colors.roseSoft, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5 },
   tagText: { color: colors.rose, fontSize: 12, fontWeight: '600' },

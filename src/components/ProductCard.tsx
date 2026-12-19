@@ -64,7 +64,7 @@ const useStyles = createStyles((colors) => ({
   head: { flexDirection: 'row', gap: 12, alignItems: 'center' },
   topRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   category: { color: colors.rose, fontWeight: '700', fontSize: 11, letterSpacing: 1.5 },
-  tier: { color: colors.good, fontWeight: '800', fontSize: 14 },
+  tier: { color: colors.good, fontWeight: '600', fontSize: 14 },
   brand: { color: colors.muted, fontSize: 13, marginTop: 4, fontWeight: '600' },
   name: { color: colors.ink, fontSize: 17, fontWeight: '700', marginTop: 2 },
   blurb: { color: colors.ink, fontSize: 15, lineHeight: 21, marginTop: 6 },

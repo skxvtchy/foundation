@@ -1,4 +1,5 @@
 import { SymbolView } from 'expo-symbols';
+import { Image } from '../components/CachedImage';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { UNDERTONE_QUESTIONS, UNDERTONE_RESULTS, Undertone } from '../data/undertone';
@@ -7,11 +8,14 @@ import { radius, createStyles, useTheme } from '../theme';
 
 type Props = {
   currentUndertone: Undertone;
+  /** Your newest face-scan photo, shown above the quiz so you answer looking at your own skin. */
+  scanPhoto?: string;
+  onScan: () => void;
   onSave: (u: Undertone) => void;
   onBack: () => void;
 };
 
-export function UndertoneScreen({ currentUndertone, onSave, onBack }: Props) {
+export function UndertoneScreen({ currentUndertone, scanPhoto, onScan, onSave, onBack }: Props) {
   const { colors } = useTheme();
   const styles = useStyles();
   const [answers, setAnswers] = useState<Undertone[]>([]);
@@ -35,6 +39,30 @@ export function UndertoneScreen({ currentUndertone, onSave, onBack }: Props) {
         </Pressable>
       </View>
       <ScrollView contentContainerStyle={styles.body}>
+        {/* Undertone starts from your scan: you read it off your own photo. */}
+        {scanPhoto ? (
+          <View style={styles.scanRow}>
+            <Image source={{ uri: scanPhoto }} style={styles.scanImg} />
+            <View style={{ flex: 1 }}>
+              <Text style={styles.scanTitle}>From your face scan</Text>
+              <Text style={styles.scanText}>Look at your photo in daylight as you answer.</Text>
+              <Pressable onPress={onScan} hitSlop={6} accessibilityRole="button">
+                <Text style={styles.scanLink}>Scan again</Text>
+              </Pressable>
+            </View>
+          </View>
+        ) : (
+          <PressableScale style={styles.scanRow} onPress={onScan} accessibilityRole="button">
+            <View style={[styles.scanImg, styles.scanEmpty]}>
+              <SymbolView name={{ ios: 'faceid', android: 'face', web: 'face' }} size={26} tintColor={colors.rose} fallback={null} />
+            </View>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.scanTitle}>Start with a face scan</Text>
+              <Text style={styles.scanText}>Your undertone is easiest to see on a clear photo of your face.</Text>
+              <Text style={styles.scanLink}>Scan my face</Text>
+            </View>
+          </PressableScale>
+        )}
         {!finished ? (
           <FadeIn key={idx}>
             <View style={styles.progress}>
@@ -93,14 +121,23 @@ export function UndertoneScreen({ currentUndertone, onSave, onBack }: Props) {
 }
 
 const useStyles = createStyles((colors) => ({
-  header: { paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.line },
+  scanRow: {
+    flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, marginBottom: 20, borderRadius: radius + 4,
+    borderCurve: 'continuous', borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,
+  },
+  scanImg: { width: 72, height: 90, borderRadius: radius, backgroundColor: colors.fill },
+  scanEmpty: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.roseTint },
+  scanTitle: { fontSize: 15, fontWeight: '600', color: colors.ink },
+  scanText: { fontSize: 13, color: colors.muted, marginTop: 2, lineHeight: 18 },
+  scanLink: { fontSize: 14, fontWeight: '600', color: colors.rose, marginTop: 6 },
+  header: { paddingHorizontal: 20, paddingVertical: 12, backgroundColor: colors.bg },
   backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
   back: { color: colors.rose, fontSize: 16, fontWeight: '600' },
   body: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 48 },
   progress: { height: 4, borderRadius: 2, backgroundColor: colors.fill, overflow: 'hidden', marginBottom: 18 },
   progressFill: { height: '100%', borderRadius: 2, backgroundColor: colors.rose },
   kicker: { color: colors.rose, fontWeight: '700', letterSpacing: 1.5, fontSize: 12, marginBottom: 8 },
-  title: { fontSize: 26, fontWeight: '800', color: colors.ink, marginBottom: 12, letterSpacing: -0.4 },
+  title: { fontSize: 26, fontWeight: '600', color: colors.ink, marginBottom: 12, letterSpacing: -0.4 },
   paragraph: { fontSize: 17, lineHeight: 26, color: colors.ink },
   option: {
     flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.card, borderRadius: 14,

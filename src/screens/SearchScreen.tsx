@@ -1,10 +1,11 @@
 import { SymbolView } from 'expo-symbols';
-import { useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { Avatar } from '../components/Avatar';
 import { FollowButton } from '../components/FollowButton';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { openUser } from '../openUser';
+import { usePaged } from '../paging';
 import { PublicProfile, useSocial } from '../SocialContext';
 import { createStyles, useTheme } from '../theme';
 
@@ -14,29 +15,11 @@ export function SearchScreen({ onClose }: { onClose: () => void }) {
   const styles = useStyles();
   const { me, search } = useSocial();
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<{ q: string; people: PublicProfile[] } | null>(null);
-  const [error, setError] = useState<string | null>(null);
   const q = query.trim().replace(/^@/, '');
-
-  useEffect(() => {
-    if (!me || !q) return;
-    let live = true;
-    const t = setTimeout(() => {
-      search(q)
-        .then((people) => {
-          if (!live) return;
-          setError(null);
-          setResults({ q, people });
-        })
-        .catch((e: Error) => live && setError(e.message));
-    }, 250);
-    return () => {
-      live = false;
-      clearTimeout(t);
-    };
-  }, [me, q, search]);
-
-  const people = results?.q === q ? results.people : null;
+  const fetchPage = useCallback((offset: number, limit: number) => search(q, offset, limit), [q, search]);
+  const { items: people, error, loadMore, loading, done } = usePaged<PublicProfile>(me && q ? fetchPage : null, (p) => p.id, {
+    delay: 250,
+  });
 
   return (
     <View style={{ flex: 1 }}>
@@ -77,6 +60,9 @@ export function SearchScreen({ onClose }: { onClose: () => void }) {
           keyExtractor={(p) => p.id}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{ paddingVertical: 8 }}
+          onEndReached={loadMore}
+          onEndReachedThreshold={0.5}
+          ListFooterComponent={loading && !done ? <ActivityIndicator style={{ marginVertical: 16 }} color={colors.rose} /> : undefined}
           ListEmptyComponent={<Text style={styles.empty}>No one found for “{q}”.</Text>}
           renderItem={({ item }) => (
             <View style={styles.row}>

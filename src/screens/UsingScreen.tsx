@@ -118,7 +118,7 @@ const useStyles = createStyles((colors) => ({
     flexDirection: 'row', alignItems: 'center', gap: 16, backgroundColor: colors.inverse, borderRadius: radius + 4,
     borderCurve: 'continuous', paddingVertical: 18, paddingHorizontal: 20,
   },
-  summaryBig: { color: '#fff', fontSize: 36, fontWeight: '900' },
+  summaryBig: { color: '#fff', fontSize: 36, fontWeight: '600' },
   summaryText: { color: '#fff', fontSize: 16, fontWeight: '700', lineHeight: 21 },
   summaryMuted: { color: 'rgba(255,255,255,0.65)', fontSize: 13, fontWeight: '600' },
   section: { fontSize: 18, fontWeight: '700', color: colors.ink, marginTop: 24, marginBottom: 10, letterSpacing: -0.2 },
@@ -138,6 +138,6 @@ const useStyles = createStyles((colors) => ({
   emptyIcon: {
     width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.roseSoft,
   },
-  emptyTitle: { fontSize: 20, fontWeight: '800', color: colors.ink, marginTop: 16, textAlign: 'center' },
+  emptyTitle: { fontSize: 20, fontWeight: '600', color: colors.ink, marginTop: 16, textAlign: 'center' },
   emptyText: { color: colors.muted, fontSize: 15, lineHeight: 21, textAlign: 'center', marginTop: 6 },
 }));

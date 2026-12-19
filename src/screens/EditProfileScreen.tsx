@@ -1,6 +1,10 @@
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useEffect, useState } from 'react';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { GlassIconButton } from '../components/GlassIconButton';
+import { PressableScale } from '../components/Motion';
+import { Privacy, SHARED, loadPrivacy, savePrivacy } from '../privacy';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native';
 import { Avatar, cleanUsername } from '../components/Avatar';
 import { Profile } from '../data/products';
 import { pickPhoto, savePhoto } from '../photos';
@@ -25,6 +29,22 @@ export function EditProfileScreen({ profile, onSave, onClose }: Props) {
   const [username, setUsername] = useState(startUsername || cleanUsername(profile.email.split('@')[0]));
   const [bio, setBio] = useState(me?.bio ?? profile.bio ?? '');
   const [saving, setSaving] = useState(false);
+  const [isPublic, setIsPublic] = useState(me?.is_public ?? true);
+  const insets = useSafeAreaInsets();
+  const [privacy, setPrivacy] = useState<Privacy>(SHARED);
+  const [privacyStart, setPrivacyStart] = useState<Privacy>(SHARED);
+  useEffect(() => {
+    if (!me) return;
+    let live = true;
+    loadPrivacy(me.id).then((p) => {
+      if (!live) return;
+      setPrivacy(p);
+      setPrivacyStart(p);
+    });
+    return () => {
+      live = false;
+    };
+  }, [me]);
   const status = useUsernameCheck(username, startUsername || undefined);
   const canSave = !saving && (status === 'available' || status === 'unchecked');
   const bad = status === 'taken' || status === 'invalid';
@@ -57,6 +77,8 @@ export function EditProfileScreen({ profile, onSave, onClose }: Props) {
       if (me) {
         await social.updateMe({ username, display_name: null, bio: description || null });
         if (avatarChanged && avatar) await social.uploadAvatar(avatar);
+        if (isPublic !== me.is_public) await social.setPublic(isPublic);
+        if (JSON.stringify(privacy) !== JSON.stringify(privacyStart)) await savePrivacy(me.id, privacy);
       }
       onSave({ ...profile, username, displayName: undefined, bio: description || undefined, avatarUri: avatar });
       onClose();
@@ -68,15 +90,12 @@ export function EditProfileScreen({ profile, onSave, onClose }: Props) {
   };
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.grouped }}>
+    <View style={{ flex: 1, backgroundColor: colors.grouped, paddingTop: insets.top }}>
+      {/* Full page: X closes without saving; the Save button at the bottom saves */}
       <View style={styles.header}>
-        <Pressable onPress={onClose} hitSlop={8} style={styles.side} accessibilityRole="button">
-          <Text style={styles.cancel}>Cancel</Text>
-        </Pressable>
+        <GlassIconButton icon={{ ios: 'xmark', android: 'close', web: 'close' }} size={40} onPress={onClose} accessibilityLabel="Close without saving" />
         <Text style={styles.title}>Edit profile</Text>
-        <Pressable onPress={save} disabled={!canSave} hitSlop={8} style={styles.side} accessibilityRole="button">
-          {saving ? <ActivityIndicator color={colors.rose} /> : <Text style={[styles.save, !canSave && { opacity: 0.35 }]}>Done</Text>}
-        </Pressable>
+        <View style={{ width: 40 }} />
       </View>
 
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
@@ -135,20 +154,56 @@ export function EditProfileScreen({ profile, onSave, onClose }: Props) {
             {bio.length}/{BIO_MAX}
           </Text>
         </View>
+        {/* Who can see you */}
+        {me && (
+          <>
+            <Text style={styles.section}>Privacy</Text>
+            <View style={styles.group}>
+              <ToggleRow label="Public profile" hint={isPublic ? 'Anyone can find you and see what you share.' : 'Only people who follow you can see what you share.'} value={isPublic} onChange={setIsPublic} />
+              <View style={styles.sep} />
+              <ToggleRow label="Share skincare" hint="Your skincare days on your profile and in feeds." value={!privacy.hide_skincare} onChange={(v) => setPrivacy((p) => ({ ...p, hide_skincare: !v }))} />
+              <View style={styles.sep} />
+              <ToggleRow label="Share makeup" hint="Your makeup looks on your profile and in feeds." value={!privacy.hide_makeup} onChange={(v) => setPrivacy((p) => ({ ...p, hide_makeup: !v }))} />
+              <View style={styles.sep} />
+              <ToggleRow label="Count my product ratings" hint="Adds your ratings, without your name, to public scores and top brands." value={!privacy.hide_ratings} onChange={(v) => setPrivacy((p) => ({ ...p, hide_ratings: !v }))} />
+            </View>
+          </>
+        )}
         {!me && <Text style={styles.note}>You’re not signed in to the community yet, so this is saved on this phone for now.</Text>}
       </ScrollView>
+      <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 16) }]}>
+        <PressableScale style={[styles.saveBtn, !canSave && { opacity: 0.4 }]} onPress={save} disabled={!canSave} accessibilityRole="button">
+          {saving ? <ActivityIndicator color="#fff" /> : <Text style={styles.saveText}>Save</Text>}
+        </PressableScale>
+      </View>
+    </View>
+  );
+}
+
+function ToggleRow({ label, hint, value, onChange }: { label: string; hint: string; value: boolean; onChange: (v: boolean) => void }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  return (
+    <View style={styles.row}>
+      <View style={{ flex: 1, paddingVertical: 12 }}>
+        <Text style={styles.toggleLabel}>{label}</Text>
+        <Text style={styles.rowHint}>{hint}</Text>
+      </View>
+      <Switch value={value} onValueChange={onChange} trackColor={{ true: colors.rose }} accessibilityLabel={label} />
     </View>
   );
 }
 
 const useStyles = createStyles((colors) => ({
-  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 12 },
-  side: { width: 70 },
+  header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 6, paddingBottom: 10 },
+  section: { fontSize: 13, fontWeight: '600', color: colors.muted, textTransform: 'uppercase', letterSpacing: 0.5, marginTop: 28, marginBottom: 8, marginLeft: 16 },
+  toggleLabel: { fontSize: 16, color: colors.ink, fontWeight: '600' },
+  footer: { paddingHorizontal: 20, paddingTop: 10, backgroundColor: colors.grouped },
+  saveBtn: { backgroundColor: colors.ink, borderRadius: 999, paddingVertical: 16, alignItems: 'center' },
+  saveText: { color: colors.bg, fontSize: 17, fontWeight: '600' },
   title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.ink },
-  cancel: { fontSize: 17, color: colors.muted },
-  save: { fontSize: 17, color: colors.rose, fontWeight: '800', textAlign: 'right' },
-  body: { padding: 16, paddingBottom: 48 },
-  avatarWrap: { alignItems: 'center', marginTop: 8, marginBottom: 28, gap: 12 },
+  body: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 },
+  avatarWrap: { alignItems: 'center', marginTop: 4, marginBottom: 24, gap: 10 },
   camBadge: {
     position: 'absolute', right: 0, bottom: 0, width: 34, height: 34, borderRadius: 17, backgroundColor: colors.rose,
     alignItems: 'center', justifyContent: 'center', borderWidth: 3, borderColor: colors.grouped,
@@ -158,6 +213,7 @@ const useStyles = createStyles((colors) => ({
   row: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, minHeight: 52, gap: 12 },
   rowTop: { alignItems: 'flex-start', paddingVertical: 14 },
   rowLabel: { width: 96, fontSize: 16, color: colors.ink, fontWeight: '600' },
+  rowHint: { fontSize: 13, color: colors.muted, marginTop: 2, lineHeight: 17 },
   rowField: { flex: 1, flexDirection: 'row', alignItems: 'center' },
   at: { fontSize: 16, color: colors.muted, marginRight: 1 },
   fieldInput: { flex: 1, fontSize: 16, color: colors.ink, paddingVertical: 14 },

@@ -10,7 +10,11 @@ import { AuthProvider, useAuth } from '../AuthContext';
 import { SocialProvider } from '../SocialContext';
 import { SubscriptionProvider, useSubscription } from '../SubscriptionContext';
 import { AnimatedSplash } from '../components/AnimatedSplash';
+import { AppDataSync } from '../components/AppDataSync';
+import { OnboardingFinisher } from '../components/OnboardingFinisher';
 import { ReminderSync } from '../components/ReminderSync';
+import { RatingSync } from '../components/RatingSync';
+import { UpdatePrompt } from '../components/UpdatePrompt';
 import { UsernameSync } from '../components/UsernameSync';
 import { ThemeProvider, useTheme } from '../theme';
 import { useWebStyles } from '../webStyles';
@@ -22,6 +26,10 @@ SplashScreen.preventAutoHideAsync().catch(() => {});
 const isWeb = Platform.OS === 'web';
 // On the website any app URL (/, /settings, …) shows the waitlist instead.
 const webRedirect = isWeb ? { name: 'waitlist' } : undefined;
+// In the app every blocked screen must name where to go. Without a `redirectTo`, Expo Router falls back
+// to the first route that has no guard at all, which is Terms, so signed-out launches opened on Terms.
+const signedOutRedirect = isWeb ? webRedirect : { name: 'sign-in' };
+const signedInRedirect = isWeb ? webRedirect : { name: '(tabs)' };
 
 function RootStack() {
   const { colors, scheme } = useTheme();
@@ -32,7 +40,13 @@ function RootStack() {
   const [fontsLoaded] = useFonts({ Pacifico_400Regular });
   const [splashDone, setSplashDone] = useState(false);
   const finishSplash = useCallback(() => setSplashDone(true), []);
-  if (!loaded || !fontsLoaded || !ready || !subscription.ready) return null;
+  // Hold the first render until everything is ready (the splash covers it). After that, never unmount
+  // the navigator: signing up mid-onboarding starts a fresh subscription check, and returning null then
+  // blanked the screen and threw away the onboarding progress, landing people back at its start.
+  const [booted, setBooted] = useState(false);
+  const allReady = loaded && fontsLoaded && ready && subscription.ready;
+  if (allReady && !booted) setBooted(true);
+  if (!booted && !allReady) return null;
   // Everyone starts at the welcome screen: "Get started" runs onboarding, which ends by creating
   // the account. Before Supabase is set up, the welcome screen offers a development-only way past it.
   const signedIn = !!session || devSkipped;
@@ -43,8 +57,9 @@ function RootStack() {
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.bg },
-        // Swipe from the left edge to go back on every pushed page; Android slides the same way.
+        // Swipe left to right anywhere on a pushed page (not just the edge) to go back; Android slides the same way.
         gestureEnabled: true,
+        fullScreenGestureEnabled: true,
         animation: 'slide_from_right',
       }}
     >
@@ -52,7 +67,7 @@ function RootStack() {
       <Stack.Protected guard={isWeb}>
         <Stack.Screen name="waitlist" />
       </Stack.Protected>
-      <Stack.Protected guard={app && signedIn} redirectTo={webRedirect}>
+      <Stack.Protected guard={app && signedIn} redirectTo={signedOutRedirect}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="undertone" />
         <Stack.Screen name="entry" />
@@ -62,11 +77,24 @@ function RootStack() {
         <Stack.Screen name="search" options={{ animation: 'fade' }} />
         <Stack.Screen name="share" />
         <Stack.Screen name="history" />
+        <Stack.Screen name="profile" />
+        <Stack.Screen name="routine" />
+        <Stack.Screen name="reminders" />
+        {/* A native bottom sheet you can drag down to close */}
+        <Stack.Screen
+          name="skin-profile"
+          options={{ presentation: "formSheet", sheetAllowedDetents: [0.92], sheetGrabberVisible: true, sheetCornerRadius: 38, fullScreenGestureEnabled: false }}
+        />
+        <Stack.Screen name="progress" />
+        <Stack.Screen name="plan" />
+        <Stack.Screen name="product/[id]" />
+        <Stack.Screen name="post/[id]" />
+        <Stack.Screen name="scan" options={{ presentation: 'fullScreenModal' }} />
         <Stack.Screen name="user/[username]" />
-        <Stack.Screen name="edit-profile" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="edit-profile" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
       </Stack.Protected>
-      <Stack.Protected guard={app && !signedIn} redirectTo={webRedirect}>
+      <Stack.Protected guard={app && !signedIn} redirectTo={signedInRedirect}>
         <Stack.Screen name="sign-in" options={{ gestureEnabled: false }} />
       </Stack.Protected>
       {/* Open to everyone: new people answer the questions first and create their account at the end. */}
@@ -77,9 +105,13 @@ function RootStack() {
       <Stack.Screen name="terms" />
       <Stack.Screen name="privacy" />
     </Stack>
+    <OnboardingFinisher />
     <ReminderSync />
+    <RatingSync />
+    <AppDataSync />
     <UsernameSync />
     {!splashDone && !isWeb && <AnimatedSplash onDone={finishSplash} />}
+    {splashDone && <UpdatePrompt />}
     </>
   );
 }

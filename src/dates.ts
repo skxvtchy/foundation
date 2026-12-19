@@ -24,7 +24,10 @@ export function addDays(key: string, n: number): string {
 export function formatDate(key: string): string {
   if (key === today()) return 'Today';
   if (key === addDays(today(), -1)) return 'Yesterday';
-  return fromKey(key).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  // Short: "Dec 16", with the year only when it isn't this year ("Dec 16, 2025").
+  const d = fromKey(key);
+  const sameYear = d.getFullYear() === new Date().getFullYear();
+  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) });
 }
 
 export function daysBetween(a: string, b: string): number {

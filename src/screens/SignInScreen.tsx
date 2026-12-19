@@ -2,16 +2,18 @@ import * as AppleAuthentication from 'expo-apple-authentication';
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { ComponentRef, useEffect, useRef, useState } from 'react';
 import {
-  AccessibilityInfo, ActivityIndicator, Alert, Animated, Easing, ImageSourcePropType, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  AccessibilityInfo, ActivityIndicator, Alert, Animated, Easing, ImageSourcePropType, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View,
   ViewStyle, useWindowDimensions,
 } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '../AppDataContext';
 import { FadeIn, PressableScale, Pulse } from '../components/Motion';
 import { useAuth } from '../AuthContext';
+import { useSubscription } from '../SubscriptionContext';
 import { Profile } from '../data/products';
 import { openLegal } from '../legal';
 import { scriptFont, createStyles, useTheme } from '../theme';
+import { formatCooldown, useResendCooldown } from '../useResendCooldown';
 
 /**
  * landing → "Get started" → onboarding, which ends with this screen in `signup` mode
@@ -54,6 +56,7 @@ export function SignInScreen({ embedded }: Props = {}) {
   const styles = useStyles();
   const auth = useAuth();
   const { setProfile } = useApp();
+  const { setDevPremium } = useSubscription();
   const [mode, setMode] = useState<Mode>(embedded ? 'signup' : 'landing');
   const [intent, setIntent] = useState<Intent>('signup');
   const [email, setEmail] = useState('');
@@ -61,6 +64,7 @@ export function SignInScreen({ embedded }: Props = {}) {
   const [busy, setBusy] = useState<null | 'email' | 'google' | 'apple'>(null);
   const [error, setError] = useState<string | null>(null);
   const [appleAvailable, setAppleAvailable] = useState(false);
+  const resend = useResendCooldown();
   const inputRef = useRef<ComponentRef<typeof TextInput>>(null);
   const win = useWindowDimensions();
   // Portrait cards sized to fit the screen: at most ~44% of its width or of its height.
@@ -105,6 +109,7 @@ export function SignInScreen({ embedded }: Props = {}) {
     if (!isValidEmail(email)) return;
     run('email', async () => {
       await auth.sendCode(cleanEmail, intent === 'signup');
+      resend.start();
       go('code');
     });
   };
@@ -118,6 +123,8 @@ export function SignInScreen({ embedded }: Props = {}) {
   if (mode === 'landing') {
     return (
       <View style={styles.root}>
+        {/* A soft rose glow behind the photos */}
+        <View style={styles.glow} pointerEvents="none" />
         <View
           style={[styles.collage, { height: photoH + 48 }]}
           accessibilityElementsHidden
@@ -130,10 +137,18 @@ export function SignInScreen({ embedded }: Props = {}) {
         </View>
         <FadeIn delay={500} distance={16} duration={600} style={styles.landingTop}>
           <Text style={styles.landingLogo}>Baddies</Text>
-          <Text style={styles.landingTitle}>Makeup that{'\n'}actually suits you</Text>
-          <Text style={styles.landingSub}>
-            Shades matched to your skin, looks tried on your own face, and step-by-step guides.
+          <Text style={styles.landingTitle}>
+            Makeup that{'\n'}actually <Text style={{ color: colors.rose }}>suits you</Text>
           </Text>
+          <Text style={styles.landingSub}>Shades matched to your skin and looks tried on your own face.</Text>
+          <View style={styles.perks}>
+            {PERKS.map((p) => (
+              <View key={p.label} style={styles.perk}>
+                <SymbolView name={p.icon} size={13} tintColor={colors.rose} />
+                <Text style={styles.perkText}>{p.label}</Text>
+              </View>
+            ))}
+          </View>
         </FadeIn>
         <FadeIn delay={700} distance={16} duration={600} style={styles.landingBottom}>
           <PrimaryButton label="Get started" onPress={() => router.push('/onboarding')} style={styles.noMargin} />
@@ -147,18 +162,27 @@ export function SignInScreen({ embedded }: Props = {}) {
             <View style={styles.devBox}>
               <Text style={styles.devLabel}>DEVELOPMENT ONLY</Text>
               <View style={styles.devRow}>
-                <Pressable style={styles.devBtn} onPress={auth.skipForDev} accessibilityRole="button">
-                  <Text style={styles.devBtnText}>Skip sign-up →{'\n'}onboarding</Text>
+                <Pressable
+                  style={styles.devBtn}
+                  onPress={() => {
+                    setProfile(DEV_PROFILE);
+                    setDevPremium?.(false);
+                    auth.skipForDev?.();
+                  }}
+                  accessibilityRole="button"
+                >
+                  <Text style={styles.devBtnText}>Skip to app{'\n'}(free)</Text>
                 </Pressable>
                 <Pressable
                   style={styles.devBtn}
                   onPress={() => {
                     setProfile(DEV_PROFILE);
+                    setDevPremium?.(true);
                     auth.skipForDev?.();
                   }}
                   accessibilityRole="button"
                 >
-                  <Text style={styles.devBtnText}>Skip sign-up &{'\n'}onboarding → app</Text>
+                  <Text style={styles.devBtnText}>Skip to app{'\n'}with Premium</Text>
                 </Pressable>
               </View>
             </View>
@@ -190,18 +214,25 @@ export function SignInScreen({ embedded }: Props = {}) {
             <View style={styles.social}>
               {appleAvailable && (
                 <FadeIn delay={80}>
-                  <AppleAuthentication.AppleAuthenticationButton
-                    buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
-                    buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-                    cornerRadius={RADIUS}
-                    style={styles.appleBtn}
+                  {/* Same pill as Google and email; Apple's guidelines allow a custom button with the Apple logo */}
+                  <PressableScale
+                    scaleTo={0.98}
+                    style={styles.socialBtn}
                     onPress={() => run('apple', auth.logInWithApple)}
-                  />
-                  {busy === 'apple' && (
-                    <View style={styles.socialBusy}>
-                      <ActivityIndicator color="#fff" />
-                    </View>
-                  )}
+                    accessibilityRole="button"
+                    accessibilityLabel="Continue with Apple"
+                  >
+                    {busy === 'apple' ? (
+                      <ActivityIndicator color={colors.ink} />
+                    ) : (
+                      <>
+                        <View style={styles.socialIcon}>
+                          <SymbolView name={{ ios: 'apple.logo', android: 'phone_iphone', web: 'phone_iphone' }} size={20} tintColor={colors.ink} />
+                        </View>
+                        <Text style={styles.socialText}>Continue with Apple</Text>
+                      </>
+                    )}
+                  </PressableScale>
                 </FadeIn>
               )}
               <FadeIn delay={130}>
@@ -216,7 +247,9 @@ export function SignInScreen({ embedded }: Props = {}) {
                   <ActivityIndicator color={colors.ink} />
                 ) : (
                   <>
-                    <Text style={styles.gMark}>G</Text>
+                    <View style={styles.socialIcon}>
+                      <Text style={styles.gMark}>G</Text>
+                    </View>
                     <Text style={styles.socialText}>Continue with Google</Text>
                   </>
                 )}
@@ -224,7 +257,9 @@ export function SignInScreen({ embedded }: Props = {}) {
               </FadeIn>
               <FadeIn delay={180}>
               <PressableScale scaleTo={0.98} style={styles.socialBtn} onPress={() => go('email')} accessibilityRole="button">
-                <SymbolView name={{ ios: 'envelope.fill', android: 'mail', web: 'mail' }} size={18} tintColor={colors.ink} />
+                <View style={styles.socialIcon}>
+                  <SymbolView name={{ ios: 'envelope.fill', android: 'mail', web: 'mail' }} size={18} tintColor={colors.ink} />
+                </View>
                 <Text style={styles.socialText}>Continue with email</Text>
               </PressableScale>
               </FadeIn>
@@ -319,14 +354,20 @@ export function SignInScreen({ embedded }: Props = {}) {
             <View style={styles.verifyLinks}>
               <Pressable
                 hitSlop={8}
+                disabled={!resend.canResend || !!busy}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !resend.canResend }}
                 onPress={() =>
                   run('email', async () => {
                     await auth.sendCode(cleanEmail, intent === 'signup');
+                    resend.start();
                     Alert.alert('Code sent', `A new code is on its way to ${cleanEmail}.`);
                   })
                 }
               >
-                <Text style={styles.link}>Resend code</Text>
+                <Text style={[styles.link, !resend.canResend && styles.linkWaiting]}>
+                  {resend.canResend ? 'Resend code' : `Resend code in ${formatCooldown(resend.seconds)}`}
+                </Text>
               </Pressable>
               <Text style={styles.dot}>·</Text>
               <Pressable hitSlop={8} onPress={() => go('email')}>
@@ -415,6 +456,12 @@ function PrimaryButton({
 }
 
 const GUTTER = 24;
+
+const PERKS: { label: string; icon: SymbolViewProps['name'] }[] = [
+  { label: 'Shade match', icon: { ios: 'eyedropper', android: 'colorize', web: 'colorize' } },
+  { label: 'Try-on', icon: { ios: 'wand.and.stars', android: 'auto_awesome', web: 'auto_awesome' } },
+  { label: 'Skin journal', icon: { ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' } },
+];
 const RADIUS = 16;
 
 const useStyles = createStyles((colors) => ({
@@ -430,15 +477,20 @@ const useStyles = createStyles((colors) => ({
     backgroundColor: colors.roseSoft, shadowColor: colors.shadow, shadowOpacity: 0.18, shadowRadius: 16,
     shadowOffset: { width: 0, height: 8 }, elevation: 6,
   },
-  landingTop: { flex: 1, justifyContent: 'center', paddingHorizontal: GUTTER, paddingBottom: 12 },
-  landingLogo: { fontFamily: scriptFont, fontSize: 40, lineHeight: 64, color: colors.rose },
-  landingTitle: { fontSize: 34, lineHeight: 40, fontWeight: '800', color: colors.ink, letterSpacing: -1, marginTop: 2 },
-  landingSub: { fontSize: 17, lineHeight: 24, color: colors.muted, marginTop: 12 },
+  landingTop: { flex: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: GUTTER, paddingBottom: 12 },
+  // Ends just under the photos, so its edge never crosses the text.
+  glow: { position: 'absolute', top: -470, alignSelf: 'center', width: 760, height: 760, borderRadius: 380, backgroundColor: colors.roseSoft, opacity: 0.8 },
+  perks: { flexDirection: 'row', gap: 8, marginTop: 18, marginBottom: 10, flexWrap: 'wrap', justifyContent: 'center' },
+  perk: { flexDirection: 'row', alignItems: 'center', gap: 5, borderRadius: 999, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 11, paddingVertical: 7 },
+  perkText: { fontSize: 13, fontWeight: '600', color: colors.ink },
+  landingLogo: { fontFamily: scriptFont, fontSize: 36, lineHeight: 56, color: colors.rose, textAlign: 'center' },
+  landingTitle: { fontSize: 34, lineHeight: 40, fontWeight: '700', color: colors.ink, letterSpacing: -1, marginTop: 0, textAlign: 'center' },
+  landingSub: { fontSize: 16, lineHeight: 23, color: colors.muted, marginTop: 12, textAlign: 'center', maxWidth: 340 },
   landingBottom: { paddingHorizontal: GUTTER, paddingBottom: 16, gap: 4 },
   devBox: {
     borderWidth: 1, borderStyle: 'dashed', borderColor: colors.tertiary, borderRadius: 16, padding: 10, gap: 8, marginTop: 12,
   },
-  devLabel: { color: colors.muted, fontSize: 10, fontWeight: '800', letterSpacing: 1, textAlign: 'center' },
+  devLabel: { color: colors.muted, fontSize: 10, fontWeight: '600', letterSpacing: 1, textAlign: 'center' },
   devRow: { flexDirection: 'row', gap: 8 },
   devBtn: { flex: 1, borderRadius: 10, backgroundColor: colors.fill, paddingVertical: 8, alignItems: 'center' },
   devBtnText: { color: colors.ink, fontSize: 12, fontWeight: '600', textAlign: 'center' },
@@ -449,22 +501,19 @@ const useStyles = createStyles((colors) => ({
   backText: { fontSize: 22, color: colors.ink, fontWeight: '600' },
 
   scroll: { flexGrow: 1, paddingHorizontal: GUTTER, paddingTop: 24, paddingBottom: 24 },
-  title: { fontSize: 30, lineHeight: 36, fontWeight: '800', color: colors.ink, letterSpacing: -0.6 },
+  title: { fontSize: 30, lineHeight: 36, fontWeight: '600', color: colors.ink, letterSpacing: -0.6 },
   subtitle: { fontSize: 16, color: colors.muted, lineHeight: 23, marginTop: 10, marginBottom: 28 },
   strong: { color: colors.ink, fontWeight: '700' },
 
   social: { gap: 12 },
-  appleBtn: { width: '100%', height: 54 },
-  socialBusy: {
-    ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.6)', borderRadius: RADIUS, borderCurve: 'continuous',
-    alignItems: 'center', justifyContent: 'center',
-  },
   socialBtn: {
     height: 54, borderRadius: RADIUS, borderCurve: 'continuous', backgroundColor: colors.card, borderWidth: 1,
     borderColor: colors.separator,
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 10,
   },
-  gMark: { fontSize: 20, fontWeight: '800', color: '#4285F4' },
+  // Each icon sits at the same spot on the left, so the three labels line up
+  socialIcon: { position: 'absolute', left: 22, width: 24, alignItems: 'center' },
+  gMark: { fontSize: 20, fontWeight: '700', color: '#4285F4' },
   socialText: { fontSize: 17, fontWeight: '600', color: colors.ink },
 
   input: {
@@ -472,6 +521,7 @@ const useStyles = createStyles((colors) => ({
     borderCurve: 'continuous', paddingHorizontal: 18, fontSize: 17, color: colors.ink,
   },
   link: { color: colors.rose, fontSize: 15, fontWeight: '700' },
+  linkWaiting: { color: colors.muted, fontVariant: ['tabular-nums'] },
   error: {
     color: colors.bad, backgroundColor: colors.badSoft, borderRadius: 12, borderCurve: 'continuous', padding: 12, marginTop: 16,
     fontSize: 14, lineHeight: 20, overflow: 'hidden',
@@ -482,7 +532,7 @@ const useStyles = createStyles((colors) => ({
     marginTop: 24, shadowColor: colors.rose, shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 },
   },
   buttonOff: { opacity: 0.45, shadowOpacity: 0 },
-  buttonText: { color: '#fff', fontSize: 17, fontWeight: '800' },
+  buttonText: { color: '#fff', fontSize: 17, fontWeight: '600' },
 
   switchRow: { flexDirection: 'row', justifyContent: 'center', gap: 6, marginTop: 24 },
   switchText: { color: colors.muted, fontSize: 15 },
@@ -499,7 +549,7 @@ const useStyles = createStyles((colors) => ({
     backgroundColor: colors.card, alignItems: 'center', justifyContent: 'center',
   },
   codeBoxActive: { borderColor: colors.rose },
-  codeDigit: { fontSize: 26, fontWeight: '800', color: colors.ink },
+  codeDigit: { fontSize: 26, fontWeight: '600', color: colors.ink },
   hiddenInput: { position: 'absolute', width: 1, height: 1, opacity: 0 },
   verifyLinks: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 20 },
   dot: { color: colors.tertiary },

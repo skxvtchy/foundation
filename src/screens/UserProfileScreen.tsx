@@ -1,7 +1,8 @@
 import { router } from 'expo-router';
+import { Image } from '../components/CachedImage';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Image, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Avatar } from '../components/Avatar';
 import { FollowButton } from '../components/FollowButton';
 import { GlassIconButton } from '../components/GlassIconButton';
@@ -12,9 +13,8 @@ import { MEMBERS } from '../data/leaderboard';
 import { LOOKS } from '../data/looks';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { PublicProfile, useSocial } from '../SocialContext';
-import { createStyles, useTheme } from '../theme';
+import { createStyles, radius, useTheme } from '../theme';
 
-const CARD_RADIUS = 16;
 
 /** Someone else's profile, laid out like your own You page. */
 export function UserProfileScreen({ username, onBack }: { username: string; onBack: () => void }) {
@@ -25,6 +25,10 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
   const [stats, setStats] = useState<{ followers: number; following: number } | null>(null);
   const sample = MEMBERS.find((m) => m.user === username);
   const posts = FEED.filter((p) => p.user === username);
+  // Posts without a kind are makeup looks (the sample feed predates kinds).
+  const kindOf = (p: (typeof posts)[number]) => p.kind ?? (p.lookId ? 'makeup' : 'skincare');
+  const [kind, setKind] = useState<'skincare' | 'makeup'>(() => (posts.some((p) => kindOf(p) === 'skincare') ? 'skincare' : 'makeup'));
+  const shown = posts.filter((p) => kindOf(p) === kind);
 
   useEffect(() => {
     if (!me || !isSupabaseConfigured) return;
@@ -110,15 +114,38 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
             </View>
           )}
 
-          <FadeIn delay={120} style={styles.headStats}>
-            <HeadStat value={sample?.streak ?? 0} label="Streak" accent />
-            <View style={styles.vRule} />
+          {/* Streak card, the same as on Home */}
+          <FadeIn delay={120} style={styles.statsCard}>
+            <View style={styles.statMain}>
+              <View style={styles.flame}>
+                <SymbolView name={{ ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }} size={24} tintColor={colors.rose} fallback={null} />
+              </View>
+              <View>
+                <Text style={styles.statBig}>{sample?.streak ?? 0}</Text>
+                <Text style={styles.statLabel}>day streak</Text>
+              </View>
+            </View>
+            <View style={styles.statDivider} />
             <HeadStat value={sample?.days ?? 0} label="This month" />
-            <View style={styles.vRule} />
-            <HeadStat value={posts.length} label="Looks" />
+            <View style={styles.statDivider} />
+            <HeadStat value={posts.length} label="Posts" />
           </FadeIn>
 
           <Text style={styles.section}>Activities</Text>
+          {/* Skincare / Makeup, the same switcher as Home */}
+          <View style={styles.segment}>
+            {(['skincare', 'makeup'] as const).map((k) => (
+              <Pressable
+                key={k}
+                onPress={() => setKind(k)}
+                style={[styles.segBtn, kind === k && styles.segOn]}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: kind === k }}
+              >
+                <Text style={[styles.segText, kind === k && styles.segTextOn]}>{k === 'skincare' ? 'Skincare' : 'Makeup'}</Text>
+              </Pressable>
+            ))}
+          </View>
           {locked ? (
             <View style={styles.emptyCard}>
               <View style={styles.privateIcon}>
@@ -127,33 +154,31 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
               <Text style={styles.privateTitle}>This account is private</Text>
               <Text style={styles.empty}>Follow @{username} to see their activity.</Text>
             </View>
-          ) : posts.length === 0 ? (
+          ) : shown.length === 0 ? (
             <View style={styles.emptyCard}>
-              <Text style={styles.empty}>No activity yet.</Text>
+              <Text style={styles.empty}>No {kind === 'skincare' ? 'skincare' : 'makeup'} posts yet.</Text>
             </View>
           ) : (
-            posts.map((p, i) => {
+            shown.map((p, i) => {
               const look = LOOKS.find((l) => l.id === p.lookId);
               return (
                 <FadeIn key={p.id} delay={Math.min(160 + i * 50, 400)} style={styles.activity}>
-                  <View style={styles.activityHead}>
-                    <Avatar uri={person?.avatar_url} name={name} color={person?.avatar_color ?? p.avatar} size={36} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.activityName}>{name}</Text>
-                      <Text style={styles.activityDate}>{p.ago} ago</Text>
+                  {p.image ? (
+                    <Image source={p.image} style={styles.activityImg} />
+                  ) : (
+                    <View style={[styles.activityImg, styles.activityNoImg]}>
+                      <SymbolView name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }} size={22} tintColor={colors.rose} />
+                    </View>
+                  )}
+                  <View style={styles.activityBody}>
+                    <Text style={styles.activityDate}>{p.ago} ago</Text>
+                    <Text style={styles.activityTitle} numberOfLines={1}>{look ? look.name : kind === 'skincare' ? 'Skincare routine' : 'New look'}</Text>
+                    <Text style={styles.activityNote} numberOfLines={3}>{p.caption}</Text>
+                    <View style={styles.activityStats}>
+                      <ActivityStat label="Products" value={String(p.productIds.length)} />
+                      <ActivityStat label="Likes" value={p.likes.toLocaleString()} />
                     </View>
                   </View>
-                  <View style={styles.activityTitleRow}>
-                    <Text style={styles.activityTitle}>{look ? look.name : 'New look'}</Text>
-                    <SymbolView name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }} size={16} tintColor={colors.rose} fallback={null} />
-                  </View>
-                  <Text style={styles.activityNote} numberOfLines={2}>{p.caption}</Text>
-                  <View style={styles.activityStats}>
-                    <ActivityStat label="Products" value={String(p.productIds.length)} />
-                    <ActivityStat label="Likes" value={p.likes.toLocaleString()} />
-                    <ActivityStat label="Streak" value={sample ? `${sample.streak}d` : '–'} />
-                  </View>
-                  {p.image && <Image source={p.image} style={styles.activityImg} />}
                 </FadeIn>
               );
             })
@@ -200,47 +225,56 @@ const useStyles = createStyles((colors) => ({
   topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, marginTop: 4 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { flexShrink: 1, fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 },
+  name: { flexShrink: 1, fontSize: 24, fontWeight: '600', color: colors.ink, letterSpacing: -0.4 },
   summary: { fontSize: 14, color: colors.muted, marginTop: 2 },
   bio: { fontSize: 15, lineHeight: 21, color: colors.ink, marginTop: 14, paddingHorizontal: 20 },
   followRow: { flexDirection: 'row', gap: 24, marginTop: 10 },
-  countNum: { fontSize: 18, fontWeight: '800', color: colors.ink },
+  countNum: { fontSize: 18, fontWeight: '600', color: colors.ink },
   countLabel: { fontSize: 12, color: colors.muted },
   actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginTop: 18 },
   actionBtn: { alignItems: 'center', paddingVertical: 11, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.card },
   actionText: { fontSize: 15, fontWeight: '700', color: colors.ink },
   suggested: { marginTop: 22 },
-  headStats: {
-    flexDirection: 'row', alignItems: 'center', marginHorizontal: 20, marginTop: 24, paddingVertical: 16,
-    backgroundColor: colors.card, borderRadius: CARD_RADIUS, borderCurve: 'continuous',
+  statsCard: {
+    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.roseTint, borderRadius: radius + 4, marginHorizontal: 20,
+    marginTop: 24, paddingVertical: 18, paddingHorizontal: 18, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.roseSoft,
   },
+  statMain: { flex: 1.4, flexDirection: 'row', alignItems: 'center', gap: 12 },
+  flame: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },
+  statBig: { color: colors.ink, fontSize: 34, fontWeight: '400', fontVariant: ['tabular-nums'], lineHeight: 38 },
+  statLabel: { color: colors.muted, fontSize: 12, fontWeight: '500' },
+  statDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: colors.separator },
+  segment: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 999, padding: 3, marginHorizontal: 20, marginBottom: 14 },
+  segBtn: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: 'center' },
+  segOn: { backgroundColor: colors.card, shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
+  segText: { fontSize: 14, color: colors.muted },
+  segTextOn: { color: colors.ink, fontWeight: '500' },
   headStat: { flex: 1, alignItems: 'center' },
-  headStatValue: { fontSize: 24, fontWeight: '600', color: colors.ink, fontVariant: ['tabular-nums'] },
+  headStatValue: { fontSize: 22, fontWeight: '400', color: colors.ink, fontVariant: ['tabular-nums'] },
   headStatLabel: { fontSize: 12, color: colors.muted, marginTop: 2 },
-  vRule: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: colors.separator, marginVertical: 4 },
-  section: { fontSize: 22, fontWeight: '800', color: colors.ink, marginHorizontal: 20, marginTop: 28, marginBottom: 12 },
+  section: { fontSize: 20, fontWeight: '500', color: colors.ink, marginHorizontal: 20, marginTop: 28, marginBottom: 12 },
+  // Bordered cards with the photo on the left, like Home's rows.
   activity: {
-    marginHorizontal: 20, marginBottom: 12, backgroundColor: colors.card, borderRadius: CARD_RADIUS,
-    borderCurve: 'continuous', padding: 16, overflow: 'hidden',
+    flexDirection: 'row', gap: 14, marginHorizontal: 20, marginBottom: 10, padding: 10, borderRadius: radius + 4,
+    borderCurve: 'continuous', borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,
   },
-  activityHead: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  activityName: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  activityDate: { fontSize: 12, color: colors.muted, marginTop: 1 },
-  activityTitleRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 12 },
-  activityTitle: { flexShrink: 1, fontSize: 19, fontWeight: '800', color: colors.ink },
-  activityNote: { fontSize: 14, color: colors.ink, marginTop: 4, lineHeight: 19 },
-  activityStats: { flexDirection: 'row', marginTop: 12 },
-  activityStatLabel: { fontSize: 12, color: colors.muted },
-  activityStatValue: { fontSize: 20, fontWeight: '700', color: colors.ink, marginTop: 1 },
-  activityImg: { height: 260, marginTop: 14, marginHorizontal: -16, marginBottom: -16, backgroundColor: colors.line },
+  activityImg: { width: 104, height: 132, borderRadius: radius, backgroundColor: colors.fill },
+  activityNoImg: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.roseTint },
+  activityBody: { flex: 1, paddingVertical: 4 },
+  activityDate: { fontSize: 12, color: colors.muted },
+  activityTitle: { fontSize: 16, fontWeight: '500', color: colors.ink, marginTop: 2 },
+  activityNote: { fontSize: 13, color: colors.ink, marginTop: 4, lineHeight: 18 },
+  activityStats: { flexDirection: 'row', marginTop: 'auto', paddingTop: 8 },
+  activityStatLabel: { fontSize: 11, color: colors.muted },
+  activityStatValue: { fontSize: 15, fontWeight: '500', color: colors.ink, marginTop: 1 },
   emptyCard: {
     alignItems: 'center', gap: 6, marginHorizontal: 20, paddingVertical: 28, paddingHorizontal: 16,
-    backgroundColor: colors.card, borderRadius: CARD_RADIUS, borderCurve: 'continuous',
+    backgroundColor: colors.card, borderRadius: radius + 4, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.line,
   },
   privateIcon: {
     width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.roseSoft, marginBottom: 6,
   },
-  privateTitle: { fontSize: 17, fontWeight: '800', color: colors.ink },
+  privateTitle: { fontSize: 17, fontWeight: '600', color: colors.ink },
   empty: { fontSize: 15, color: colors.muted, textAlign: 'center', paddingHorizontal: 20 },
 }));

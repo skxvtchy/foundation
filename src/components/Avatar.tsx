@@ -1,4 +1,5 @@
-import { Image, Text, View } from 'react-native';
+import { Text, View } from 'react-native';
+import { Image } from './CachedImage';
 import { createStyles, useTheme } from '../theme';
 
 /** Profile picture, or the first letter of the name on a coloured circle. */
@@ -21,5 +22,5 @@ export const cleanUsername = (s: string) => s.trim().toLowerCase().replace(/^@/,
 const useStyles = createStyles((colors) => ({
   img: { backgroundColor: colors.line },
   circle: { alignItems: 'center', justifyContent: 'center' },
-  letter: { color: '#fff', fontWeight: '800' },
+  letter: { color: '#fff', fontWeight: '600' },
 }));

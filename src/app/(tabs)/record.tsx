@@ -43,12 +43,12 @@ const useStyles = createStyles((colors) => ({
     width: 76, height: 76, borderRadius: 38, alignItems: 'center', justifyContent: 'center',
     backgroundColor: colors.roseSoft, marginBottom: 18,
   },
-  title: { fontSize: 26, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 },
+  title: { fontSize: 26, fontWeight: '600', color: colors.ink, letterSpacing: -0.4 },
   sub: { fontSize: 15, color: colors.muted, textAlign: 'center', marginTop: 6, lineHeight: 21 },
   btn: {
     flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8,
     backgroundColor: colors.rose, borderRadius: 999, paddingVertical: 16,
   },
   btnAlt: { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line },
-  btnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  btnText: { color: '#fff', fontSize: 16, fontWeight: '600' },
 }));

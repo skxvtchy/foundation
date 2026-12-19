@@ -3,7 +3,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Animated, Easing, Image, ImageSourcePropType, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  Animated, Easing, Image, ImageSourcePropType, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { cleanUsername } from '../components/Avatar';
 import { BirthdayPicker } from '../components/BirthdayPicker';
@@ -31,11 +31,11 @@ const SKIN_IMAGES: Record<string, ImageSourcePropType[]> = {
   normal: [require('../../assets/skin/normal-light.jpg'), require('../../assets/skin/normal-medium.jpg'), require('../../assets/skin/normal-deep.jpg')],
 };
 
-type AnswerKey =
+export type AnswerKey =
   | 'gender' | 'source' | 'triedOther'
   | 'goals' | 'skill' | 'frequency' | 'skinType' | 'undertone' | 'concerns' | 'coverage' | 'budget';
 
-type Question = {
+export type Question = {
   key: AnswerKey;
   title: string;
   hint?: string;
@@ -43,7 +43,7 @@ type Question = {
   options: Option[];
 };
 
-const Q: Record<AnswerKey, Question> = {
+export const Q: Record<AnswerKey, Question> = {
   gender: {
     key: 'gender',
     title: 'Choose your gender',
@@ -175,6 +175,13 @@ type Props = {
   defaultEmail?: string;
   /** Signed in already (or skipped in development). When false, onboarding ends by creating the account. */
   signedIn: boolean;
+  /**
+   * Called with every answer on reaching the account step, before the account exists. When set, the
+   * caller finishes onboarding once the account signs in, instead of this screen.
+   */
+  onDraft?: (result: OnboardingResult) => void;
+  /** Development builds only: open on this step. */
+  startAt?: string;
 };
 
 type Step =
@@ -206,7 +213,7 @@ const SKILL_NOTE: Record<string, string> = {
 
 /**
  * First-run flow: about you → questions with short encouragement screens → thanks → notifications →
- * rating → invite code → photos → consent → selfie → scan → your plan → create account.
+ * rating → invite code → photos → consent → scan → your plan → selfie → create account.
  */
 function firstRunSteps(askEmail: boolean, askAccount: boolean): Step[] {
   return [
@@ -252,12 +259,21 @@ function firstRunSteps(askEmail: boolean, askAccount: boolean): Step[] {
     { kind: 'referral' },
     { kind: 'photos' },
     { kind: 'consent' },
-    { kind: 'selfie' },
     { kind: 'building' },
     { kind: 'plan' },
+    // The photo comes last, just before the account.
+    { kind: 'selfie' },
     ...(askAccount ? [{ kind: 'account' } as const] : []),
   ];
 }
+
+/** Onboarding pacing: each step eases in, then its options follow one by one. */
+const STEP_FADE = 700;
+const ITEM_FADE = 560;
+const STAGGER_START = 220;
+const STAGGER = 90;
+/** Steps with a text box that opens the keyboard. */
+const TEXT_STEPS = new Set<Step['kind']>(['email', 'name', 'username', 'referral']);
 
 /** Must be at least this old to use Baddies. */
 const MIN_AGE = 13;
@@ -277,7 +293,7 @@ function editSteps(askEmail: boolean): Step[] {
   ];
 }
 
-export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, signedIn }: Props) {
+export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, signedIn, onDraft, startAt }: Props) {
   const { colors } = useTheme();
   const styles = useStyles();
   const editing = !!initial;
@@ -289,7 +305,8 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
     initial?.birthDate ? new Date(`${initial.birthDate}T12:00:00`) : new Date(2000, 0, 1),
   );
   const oldEnough = ageOn(birthDate) >= MIN_AGE;
-  const [idx, setIdx] = useState(0);
+  // Development only: start at a given step (foundation://onboarding?step=selfie) to check one screen.
+  const [idx, setIdx] = useState(() => (__DEV__ && startAt ? Math.max(0, steps.findIndex((s) => s.kind === startAt)) : 0));
   const [email, setEmail] = useState(initial?.email ?? defaultEmail ?? '');
   const [touched, setTouched] = useState(false);
   const [code, setCode] = useState(initial?.referredBy ?? '');
@@ -330,8 +347,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
   const value = q ? answers[q.key] : undefined;
   const isLast = idx === steps.length - 1;
 
-  const finish = () =>
-    onDone({
+  const result = (): OnboardingResult => ({
       remindersOn,
       profile: {
         email: (defaultEmail ?? email).trim().toLowerCase(),
@@ -359,6 +375,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
         ...(initial?.avatarUri ? { avatarUri: initial.avatarUri } : {}),
       },
     });
+  const finish = () => onDone(result());
 
   const canContinue =
     step.kind === 'email'
@@ -442,7 +459,15 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
         if (requireOptionalNativeModule('ExpoStoreReview') == null) return;
         // eslint-disable-next-line @typescript-eslint/no-require-imports
         const StoreReview: typeof import('expo-store-review') = require('expo-store-review');
-        if (await StoreReview.isAvailableAsync()) await StoreReview.requestReview();
+        // Open the store's write-a-review page when the store URL is configured (ios.appStoreUrl /
+        // android.playStoreUrl in app.json); until then fall back to the in-app rating sheet.
+        const url = StoreReview.storeUrl();
+        if (url) {
+          const reviewUrl = Platform.OS === 'ios' ? `${url}${url.includes('?') ? '&' : '?'}action=write-review` : url;
+          await Linking.openURL(reviewUrl);
+        } else if (await StoreReview.isAvailableAsync()) {
+          await StoreReview.requestReview();
+        }
       });
     }
     if (step.kind === 'photos') {
@@ -454,8 +479,19 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
     advance();
   };
 
-  // Signed out: the account step ends onboarding as soon as the new account signs in.
-  const accountDone = step.kind === 'account' && !!defaultEmail;
+  // Reaching the account step: keep every answer on the phone first, so signing in can't lose them.
+  const atAccount = step.kind === 'account';
+  const resultRef = useRef(result);
+  useEffect(() => {
+    resultRef.current = result;
+  });
+  useEffect(() => {
+    if (atAccount) onDraft?.(resultRef.current());
+  }, [atAccount, onDraft]);
+
+  // Signed out: the account step ends onboarding as soon as the new account signs in
+  // (unless the caller finishes it from the saved draft).
+  const accountDone = atAccount && !!defaultEmail && !onDraft;
   const finishRef = useRef(finish);
   useEffect(() => {
     finishRef.current = finish;
@@ -512,8 +548,9 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
       </View>
 
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
-        {/* Keyed on the step so every new screen fades in, with its options staggered below. */}
-        <FadeIn key={idx} style={styles.stepBody}>
+        {/* Keyed on the step so every new screen fades in, with its options staggered below. Steps with a
+            text box appear straight away: the keyboard opening mid-fade could leave them invisible. */}
+        <FadeIn key={idx} animate={!TEXT_STEPS.has(step.kind)} duration={STEP_FADE} distance={18} style={styles.stepBody}>
         {step.kind === 'email' && (
           <>
             <Text style={styles.title}>What’s your email?</Text>
@@ -634,7 +671,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
             <HeroIcon icon={{ ios: 'hands.and.sparkles.fill', android: 'volunteer_activism', web: 'volunteer_activism' }} />
             <Text style={[styles.title, styles.center]}>Thank you for trusting us{firstName.trim() ? `, ${firstName.trim()}` : ''}</Text>
             <Text style={[styles.hint, styles.center, styles.noteBody]}>Now let’s personalize Baddies for you…</Text>
-            <FadeIn delay={250} style={styles.privacyCard}>
+            <FadeIn delay={450} duration={ITEM_FADE} style={styles.privacyCard}>
               <SymbolView name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }} size={18} tintColor={colors.rose} />
               <Text style={styles.privacyText}>
                 Your privacy and security matter to us. Your answers stay private and are only used to personalize Baddies.
@@ -647,7 +684,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
           <View style={styles.note}>
             <Pulse min={0.96} style={styles.stars}>
               {[0, 1, 2, 3, 4].map((i) => (
-                <FadeIn key={i} delay={120 + i * 80} distance={8}>
+                <FadeIn key={i} delay={200 + i * 130} duration={ITEM_FADE} distance={8}>
                   <SymbolView name={{ ios: 'star.fill', android: 'star', web: 'star' }} size={38} tintColor={STAR} />
                 </FadeIn>
               ))}
@@ -678,15 +715,16 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
               style={[styles.input, styles.codeInput, !codeOk && styles.inputBad]}
             />
             {!codeOk && <Text style={styles.error}>Codes are 6–12 letters and numbers.</Text>}
+            <Text style={[styles.hint, { marginTop: 18 }]}>Once you’re in, invite 3 friends and your first face scan is free.</Text>
           </>
         )}
 
         {step.kind === 'notifications' && (
           <PermissionPitch
             icon={{ ios: 'bell.badge.fill', android: 'notifications_active', web: 'notifications_active' }}
-            title="Stay on top of your kit"
-            body="Baddies can remind you before your opened products expire, so you never put old mascara near your eyes."
-            points={['A heads-up before products expire', 'Only about your own kit, never spam', 'Change it anytime in Settings']}
+            title="Turn on notifications"
+            body="A gentle nudge for your routine, a heads-up before opened products expire, and word when you unlock a free face scan."
+            points={['Morning and night routine reminders', 'Before your products expire', 'Free scans and rewards, never spam', 'Change it anytime in Settings']}
           />
         )}
 
@@ -709,30 +747,44 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
             <Text style={styles.hint}>
               We’ll use it to show looks and step-by-step makeup on you. Face the camera in good light, hair off your face.
             </Text>
-            <View style={styles.selfieFrame}>
+            {/* The frame itself is a button: tap it to take a selfie (or retake one). */}
+            <Pressable
+              style={[styles.selfieFrame, !selfieUri && styles.selfieFrameEmpty]}
+              onPress={() => chooseSelfie('camera')}
+              disabled={asking}
+              accessibilityRole="button"
+              accessibilityLabel={selfieUri ? 'Retake your selfie' : 'Take a selfie'}
+            >
               {selfieUri ? (
                 <Image source={{ uri: selfieUri }} style={styles.selfieImg} resizeMode="cover" />
               ) : (
                 <View style={styles.selfieEmpty}>
-                  <SymbolView name={{ ios: 'face.smiling', android: 'sentiment_satisfied', web: 'sentiment_satisfied' }} size={56} tintColor={colors.tertiary} />
-                  <Text style={styles.selfieEmptyText}>No photo yet</Text>
+                  <View style={styles.selfieIcon}>
+                    <SymbolView name={{ ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' }} size={26} tintColor={colors.rose} />
+                  </View>
+                  <Text style={styles.selfieEmptyText}>Tap to take a selfie</Text>
                 </View>
               )}
-            </View>
+            </Pressable>
             <View style={styles.selfieBtns}>
-              <PressableScale
-                style={[styles.selfieBtn, styles.selfieBtnPrimary]}
-                onPress={() => chooseSelfie('camera')}
-                disabled={asking}
-                accessibilityRole="button"
-              >
-                <SymbolView name={{ ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' }} size={16} tintColor="#fff" />
-                <Text style={[styles.selfieBtnText, { color: '#fff' }]}>{selfieUri ? 'Retake' : 'Take a selfie'}</Text>
-              </PressableScale>
-              <PressableScale style={styles.selfieBtn} onPress={() => chooseSelfie('library')} disabled={asking} accessibilityRole="button">
-                <SymbolView name={{ ios: 'photo.on.rectangle', android: 'photo_library', web: 'photo_library' }} size={16} tintColor={colors.ink} />
-                <Text style={styles.selfieBtnText}>Upload a photo</Text>
-              </PressableScale>
+              {/* PressableScale styles its inner view, so the equal widths go on a wrapper. */}
+              <View style={styles.selfieBtnWrap}>
+                <PressableScale
+                  style={[styles.selfieBtn, styles.selfieBtnPrimary]}
+                  onPress={() => chooseSelfie('camera')}
+                  disabled={asking}
+                  accessibilityRole="button"
+                >
+                  <SymbolView name={{ ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' }} size={16} tintColor="#fff" />
+                  <Text style={[styles.selfieBtnText, { color: '#fff' }]} numberOfLines={1} adjustsFontSizeToFit>{selfieUri ? 'Retake' : 'Camera'}</Text>
+                </PressableScale>
+              </View>
+              <View style={styles.selfieBtnWrap}>
+                <PressableScale style={styles.selfieBtn} onPress={() => chooseSelfie('library')} disabled={asking} accessibilityRole="button">
+                  <SymbolView name={{ ios: 'photo.on.rectangle', android: 'photo_library', web: 'photo_library' }} size={16} tintColor={colors.ink} />
+                  <Text style={styles.selfieBtnText} numberOfLines={1} adjustsFontSizeToFit>Library</Text>
+                </PressableScale>
+              </View>
             </View>
             <Text style={styles.permFine}>Your photo stays on your phone unless you use AI try-on.</Text>
           </>
@@ -800,7 +852,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
                 };
                 if (o.images) {
                   return (
-                    <FadeIn key={o.value} delay={80 + i * 50}>
+                    <FadeIn key={o.value} delay={STAGGER_START + i * STAGGER} duration={ITEM_FADE}>
                     <PressableScale scaleTo={0.98} style={[styles.imageCard, on && styles.optionOn]} onPress={() => select(o.value)} {...a11y}>
                       <View style={styles.imageRow}>
                         {o.images.map((src, i) => (
@@ -816,7 +868,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
                   );
                 }
                 return (
-                  <FadeIn key={o.value} delay={80 + i * 50}>
+                  <FadeIn key={o.value} delay={STAGGER_START + i * STAGGER} duration={ITEM_FADE}>
                   <PressableScale scaleTo={0.98} style={[styles.option, on && styles.optionOn]} onPress={() => select(o.value)} {...a11y}>
                     {o.icon && (
                       <View style={[styles.optionIcon, on && styles.optionIconOn]}>
@@ -889,7 +941,7 @@ function PermissionPitch({
       <Text style={styles.hint}>{body}</Text>
       <View style={styles.permPoints}>
         {points.map((p, i) => (
-          <FadeIn key={p} delay={150 + i * 70} style={styles.permPoint}>
+          <FadeIn key={p} delay={300 + i * 120} duration={ITEM_FADE} style={styles.permPoint}>
             <SymbolView name={{ ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' }} size={20} tintColor={colors.good} />
             <Text style={styles.permPointText}>{p}</Text>
           </FadeIn>
@@ -1011,7 +1063,7 @@ function Plan({ answers, firstName }: { answers: Answers; firstName: string }) {
       </View>
       <View style={styles.planList}>
         {steps.map((st, i) => (
-          <FadeIn key={st.title} delay={150 + i * 70} style={styles.planRow}>
+          <FadeIn key={st.title} delay={300 + i * 120} duration={ITEM_FADE} style={styles.planRow}>
             <View style={styles.planNum}>
               <Text style={styles.planNumText}>{i + 1}</Text>
             </View>
@@ -1188,7 +1240,7 @@ const useStyles = createStyles((colors) => ({
   fill: { height: '100%', borderRadius: 3, backgroundColor: colors.rose },
   body: { flexGrow: 1, paddingHorizontal: GUTTER, paddingTop: 24, paddingBottom: 24 },
   stepBody: { flexGrow: 1 },
-  title: { fontSize: 30, lineHeight: 36, fontWeight: '800', color: colors.ink, letterSpacing: -0.6 },
+  title: { fontSize: 30, lineHeight: 36, fontWeight: '600', color: colors.ink, letterSpacing: -0.6 },
   hint: { color: colors.muted, fontSize: 16, lineHeight: 23, marginTop: 10 },
   options: { marginTop: 28, gap: 10 },
   option: {
@@ -1273,16 +1325,21 @@ const useStyles = createStyles((colors) => ({
 
   // Selfie
   selfieFrame: {
-    marginTop: 24, alignSelf: 'center', width: '58%', aspectRatio: 3 / 4, borderRadius: 28, ...continuous,
+    marginTop: 22, alignSelf: 'center', width: '56%', aspectRatio: 3 / 4, borderRadius: 28, ...continuous,
     overflow: 'hidden', backgroundColor: colors.fill,
   },
+  selfieFrameEmpty: { backgroundColor: colors.card, borderWidth: 2, borderStyle: 'dashed', borderColor: colors.rose },
   selfieImg: { width: '100%', height: '100%' },
-  selfieEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 10 },
-  selfieEmptyText: { color: colors.muted, fontWeight: '600' },
-  selfieBtns: { flexDirection: 'row', gap: 10, marginTop: 24 },
+  selfieEmpty: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 12, padding: 16 },
+  selfieIcon: {
+    width: 60, height: 60, borderRadius: 30, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.roseSoft,
+  },
+  selfieEmptyText: { color: colors.ink, fontWeight: '700', fontSize: 15, textAlign: 'center' },
+  selfieBtns: { flexDirection: 'row', gap: 10, marginTop: 20 },
+  selfieBtnWrap: { flex: 1 },
   selfieBtn: {
-    flex: 1, height: 50, borderRadius: 999, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center',
-    backgroundColor: colors.fill,
+    minHeight: 50, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 999, flexDirection: 'row', gap: 8,
+    alignItems: 'center', justifyContent: 'center', backgroundColor: colors.fill,
   },
   selfieBtnPrimary: { backgroundColor: colors.rose },
   selfieBtnText: { fontSize: 15, fontWeight: '700', color: colors.ink },
@@ -1341,11 +1398,11 @@ const useStyles = createStyles((colors) => ({
     borderWidth: StyleSheet.hairlineWidth, borderColor: colors.line,
   },
   planNum: { width: 28, height: 28, borderRadius: 14, backgroundColor: colors.inverse, alignItems: 'center', justifyContent: 'center' },
-  planNumText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  planNumText: { color: '#fff', fontWeight: '600', fontSize: 14 },
   planRowHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   planStepTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
   planStepBody: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 3 },
-  pct: { fontSize: 72, fontWeight: '800', color: colors.ink, textAlign: 'center', letterSpacing: -2, fontVariant: ['tabular-nums'] },
+  pct: { fontSize: 72, fontWeight: '600', color: colors.ink, textAlign: 'center', letterSpacing: -2, fontVariant: ['tabular-nums'] },
   buildTitle: { fontSize: 22, fontWeight: '700', color: colors.ink, textAlign: 'center', marginTop: 4 },
   buildTrack: { height: 8, borderRadius: 4, backgroundColor: colors.fill, marginTop: 28, overflow: 'hidden' },
   buildFill: { height: '100%', borderRadius: 4, backgroundColor: colors.rose },

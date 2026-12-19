@@ -45,7 +45,7 @@ const useStyles = createStyles((colors) => ({
     flex: 1, borderRadius: 14, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.rose,
     backgroundColor: colors.roseSoft, alignItems: 'center', justifyContent: 'center', paddingVertical: 12,
   },
-  code: { fontSize: 20, fontWeight: '800', letterSpacing: 3, color: colors.ink },
+  code: { fontSize: 20, fontWeight: '600', letterSpacing: 3, color: colors.ink },
   shareBtn: { backgroundColor: colors.inverse, borderRadius: 14, paddingHorizontal: 22, justifyContent: 'center' },
   shareText: { color: '#fff', fontWeight: '700', fontSize: 15 },
 }));

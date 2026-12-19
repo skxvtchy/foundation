@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { scheduleSocialScanOfferOnce } from '../socialScan';
 import { useEffect, useMemo } from 'react';
 import { useApp } from '../AppDataContext';
 import { useSubscription } from '../SubscriptionContext';
@@ -29,6 +30,11 @@ export function ReminderSync() {
     if (!loaded) return;
     syncExpiryReminders(remindersOn && active ? tracked : []).catch(() => {});
   }, [loaded, remindersOn, active, tracked]);
+
+  // The free-scan offer (follow 5, like or comment on 5): announced once, only to people without Premium.
+  useEffect(() => {
+    if (loaded && !active) void scheduleSocialScanOfferOnce();
+  }, [loaded, active]);
 
   const response = useLastReminderResponse();
   useEffect(() => {

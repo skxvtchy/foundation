@@ -6,6 +6,7 @@ import { useAuth } from '../AuthContext';
 import { FadeIn, PressableScale, Pulse } from '../components/Motion';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { createStyles, scriptFont, useTheme } from '../theme';
+import { formatCooldown, useResendCooldown } from '../useResendCooldown';
 
 type Intent = 'join' | 'signin';
 type Status = { joinedAt: string | null; position: number | null; total: number; onboarded: boolean };
@@ -36,6 +37,7 @@ function SignedOut() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const resend = useResendCooldown();
   const clean = email.trim().toLowerCase();
 
   const run = async (fn: () => Promise<unknown>) => {
@@ -55,6 +57,7 @@ function SignedOut() {
     if (!isValidEmail(email)) return;
     run(async () => {
       await auth.sendCode(clean, intent === 'join');
+      resend.start();
       setCode('');
       setStep('code');
     });
@@ -148,12 +151,18 @@ function SignedOut() {
             <View style={styles.row}>
               <Pressable
                 hitSlop={8}
+                disabled={!resend.canResend || busy}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: !resend.canResend }}
                 onPress={() => run(async () => {
                   await auth.sendCode(clean, intent === 'join');
+                  resend.start();
                   setNotice(`A new code is on its way to ${clean}.`);
                 })}
               >
-                <Text style={styles.link}>Resend code</Text>
+                <Text style={[styles.link, !resend.canResend && styles.linkWaiting]}>
+                  {resend.canResend ? 'Resend code' : `Resend code in ${formatCooldown(resend.seconds)}`}
+                </Text>
               </Pressable>
               <Text style={styles.dot}>·</Text>
               <Pressable hitSlop={8} onPress={() => setStep('email')}>
@@ -300,7 +309,7 @@ const useStyles = createStyles((colors) => ({
   logo: { fontFamily: scriptFont, fontSize: 40, lineHeight: 64, color: colors.rose, marginBottom: 24 },
   kickerRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   kicker: { fontSize: 13, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', color: colors.rose },
-  title: { fontSize: 38, lineHeight: 44, fontWeight: '800', letterSpacing: -1, color: colors.ink, marginTop: 10 },
+  title: { fontSize: 38, lineHeight: 44, fontWeight: '600', letterSpacing: -1, color: colors.ink, marginTop: 10 },
   sub: { fontSize: 16, lineHeight: 24, color: colors.muted, marginTop: 12 },
   strong: { fontWeight: '700', color: colors.ink },
   card: {
@@ -308,12 +317,12 @@ const useStyles = createStyles((colors) => ({
     borderWidth: 1, borderColor: colors.line,
     shadowColor: colors.shadow, shadowOpacity: 0.06, shadowRadius: 24, shadowOffset: { width: 0, height: 8 },
   },
-  cardTitle: { fontSize: 24, fontWeight: '800', color: colors.ink, letterSpacing: -0.5 },
+  cardTitle: { fontSize: 24, fontWeight: '600', color: colors.ink, letterSpacing: -0.5 },
   heroIcon: {
     width: 64, height: 64, borderRadius: 20, ...continuous, backgroundColor: colors.roseSoft,
     alignItems: 'center', justifyContent: 'center', marginBottom: 16,
   },
-  position: { fontSize: 56, fontWeight: '800', color: colors.ink, letterSpacing: -2, marginTop: 4, fontVariant: ['tabular-nums'] },
+  position: { fontSize: 56, fontWeight: '600', color: colors.ink, letterSpacing: -2, marginTop: 4, fontVariant: ['tabular-nums'] },
   tabs: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 14, ...continuous, padding: 4, marginBottom: 20 },
   tab: { flex: 1, paddingVertical: 10, borderRadius: 10, ...continuous, alignItems: 'center' },
   tabOn: { backgroundColor: colors.card, shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 4, shadowOffset: { width: 0, height: 1 } },
@@ -331,6 +340,7 @@ const useStyles = createStyles((colors) => ({
   hint: { fontSize: 13, color: colors.muted, marginTop: 12, lineHeight: 18 },
   row: { flexDirection: 'row', gap: 8, marginTop: 16, justifyContent: 'center' },
   link: { fontSize: 14, color: colors.rose, fontWeight: '600' },
+  linkWaiting: { color: colors.muted, fontVariant: ['tabular-nums'] },
   dot: { color: colors.tertiary },
   notice: { fontSize: 14, color: colors.good, marginTop: 12 },
   error: { fontSize: 14, color: colors.bad, marginTop: 12, lineHeight: 20 },

@@ -114,6 +114,12 @@ export const admin = () =>
     auth: { persistSession: false },
   });
 
+// Lifetime is a one-time purchase with no expiry date: it stays active unless Apple revokes it.
+export const LIFETIME_SKU = 'baddies.lifetime';
+const FOREVER = '9999-12-31T00:00:00.000Z';
+const expiresIso = (tx: AppleTransaction) =>
+  tx.productId === LIFETIME_SKU ? FOREVER : tx.expiresDate ? new Date(tx.expiresDate).toISOString() : null;
+
 /** Saves the transaction's subscription state for userId. */
 export async function saveSubscription(userId: string, tx: AppleTransaction) {
   const { error } = await admin()
@@ -122,7 +128,7 @@ export async function saveSubscription(userId: string, tx: AppleTransaction) {
       original_transaction_id: tx.originalTransactionId,
       user_id: userId,
       product_id: tx.productId,
-      expires_at: tx.expiresDate ? new Date(tx.expiresDate).toISOString() : null,
+      expires_at: expiresIso(tx),
       revoked_at: tx.revocationDate ? new Date(tx.revocationDate).toISOString() : null,
       environment: tx.environment,
       updated_at: new Date().toISOString(),
@@ -130,7 +136,8 @@ export async function saveSubscription(userId: string, tx: AppleTransaction) {
   if (error) throw new HttpError(500, error.message);
 }
 
-export const isActive = (tx: AppleTransaction) => !tx.revocationDate && (tx.expiresDate ?? 0) > Date.now();
+export const isActive = (tx: AppleTransaction) =>
+  !tx.revocationDate && (tx.productId === LIFETIME_SKU || (tx.expiresDate ?? 0) > Date.now());
 
 export class HttpError extends Error {
   constructor(public status: number, message: string) {

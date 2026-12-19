@@ -1,46 +1,48 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import { Appearance, StyleSheet, useColorScheme } from 'react-native';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useMemo } from 'react';
+import { Appearance, StyleSheet } from 'react-native';
 
 const lightColors = {
-  bg: '#FFF8F5',
+  bg: '#FFFFFF',
   card: '#FFFFFF',
-  ink: '#2B1E24',
-  muted: '#7D6A72',
-  rose: '#D9507A',
-  roseSoft: '#FCE4EC',
+  ink: '#0D0D0D',
+  muted: '#767676',
+  /** Brand accent: bright pink, used sparingly (selected states, links, the plan card). */
+  rose: '#F0287A',
+  /** Blush. */
+  roseSoft: '#FFE4EF',
   /** Very light rose wash behind a selected plan / premium column. */
-  roseTint: '#FFF5F8',
-  peach: '#FFE8DC',
-  line: '#F0DDE3',
-  good: '#2E9E6A',
-  goodSoft: '#E3F5EC',
-  bad: '#C8414B',
-  badSoft: '#FBE5E7',
+  roseTint: '#FFF5F9',
+  peach: '#F6ECE6',
+  line: '#EEEEEE',
+  good: '#4E8A6C',
+  goodSoft: '#E5F0EA',
+  bad: '#B9434E',
+  badSoft: '#F8E6E8',
   /** Amber text for "expiring soon" badges. */
-  warn: '#B4572A',
+  warn: '#A8592F',
   /** Pale gold behind earned badges. */
-  gold: '#FFEDB8',
+  gold: '#F8ECC9',
   /** Pink used by bar and heatmap fills. */
-  chart: '#F2A7BE',
+  chart: '#FF9CC4',
   /** iOS-style grouped background: white cards sit on it without borders. */
-  grouped: '#F6F1F2',
+  grouped: '#FFFFFF',
   /** Neutral fill for pills, segmented controls, inputs and pressed rows. */
-  fill: '#F3EDEF',
+  fill: '#F3F3F3',
   /** Border of an unchecked checkbox / radio. */
-  control: '#D8CDD1',
+  control: '#D4D4D4',
   /** Background of a disabled primary button. */
-  disabled: '#CFC4C8',
+  disabled: '#D0D0D0',
   /** Hairline separators and the tertiary label tone (chevrons, empty states). */
-  separator: 'rgba(43,30,36,0.12)',
-  tertiary: '#B9ABB1',
+  separator: 'rgba(0,0,0,0.10)',
+  tertiary: '#B3B3B3',
   /** Frosted surface of floating glass buttons. */
-  glass: 'rgba(255,255,255,0.62)',
+  glass: 'rgba(255,255,255,0.7)',
   glassBorder: 'rgba(255,255,255,0.9)',
   /** Dark surface under white text (primary buttons, selected pills, stat cards). */
-  inverse: '#2B1E24',
+  inverse: '#0D0D0D',
   /** Shadow tint. */
-  shadow: '#2B1E24',
+  shadow: '#000000',
 };
 
 export type Palette = typeof lightColors;
@@ -52,7 +54,7 @@ const darkColors: Palette = {
   card: '#221A1E',
   ink: '#F6ECEF',
   muted: '#A8959C',
-  rose: '#E8638D',
+  rose: '#FF4A92',
   roseSoft: '#45202D',
   roseTint: '#2C1820',
   peach: '#3B2A21',
@@ -109,28 +111,20 @@ function applyNative(p: AppearancePreference) {
   }
 }
 
+/**
+ * Baddies is light mode only: the app always uses the light palette, and system UI (alerts, pickers,
+ * keyboards) is forced light to match, whatever the phone is set to. The dark palette is kept above
+ * in case dark mode comes back.
+ */
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const system = useColorScheme();
-  const [preference, setPref] = useState<AppearancePreference>('system');
-
+  const preference: AppearancePreference = 'light';
   useEffect(() => {
-    AsyncStorage.getItem(STORAGE_KEY)
-      .then((v) => {
-        if (v === 'light' || v === 'dark') {
-          setPref(v);
-          applyNative(v);
-        }
-      })
-      .catch(() => {});
+    applyNative('light');
+    // Forget any theme chosen before dark mode was removed.
+    AsyncStorage.removeItem(STORAGE_KEY).catch(() => {});
   }, []);
-
-  const setPreference = useCallback((p: AppearancePreference) => {
-    setPref(p);
-    applyNative(p);
-    AsyncStorage.setItem(STORAGE_KEY, p).catch(() => {});
-  }, []);
-
-  const scheme: ColorScheme = preference === 'system' ? (system === 'dark' ? 'dark' : 'light') : preference;
+  const setPreference = useCallback((_p: AppearancePreference) => {}, []);
+  const scheme: ColorScheme = 'light';
   const value = useMemo(
     () => ({ scheme, colors: palettes[scheme], preference, setPreference }),
     [scheme, preference, setPreference],

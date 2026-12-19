@@ -148,3 +148,35 @@ export function buildStepPrompt(lookId, stepIndex, undertone, custom, refCount =
     .filter(Boolean)
     .join(' ');
 }
+
+const SO_FAR_FRAME =
+  'This photo shows a bare face. Show the makeup partway through a tutorial: apply ONLY these steps, in order, and nothing from later steps: ';
+
+/**
+ * Every step up to and including stepIndex, applied to the bare selfie in one edit. Lets all of a
+ * look's step photos be made at the same time instead of each waiting for the one before.
+ */
+export function buildStepsSoFarPrompt(lookId, stepIndex, undertone, custom, refCount = 0) {
+  const isCustom = lookId === CUSTOM_ID;
+  const text = isCustom ? cleanCustom(custom) : null;
+  const all = isCustom ? CUSTOM_STEPS : LOOK_STEPS[lookId];
+  if (!all || stepIndex < 0 || stepIndex >= all.length) return null;
+  if (isCustom && !text && refCount === 0) return null;
+  const list = all
+    .slice(0, stepIndex + 1)
+    .map((s, i) => `${i + 1}. ${isCustom ? `apply ${s}` : s}`)
+    .join(' ');
+  const intro = isCustom
+    ? refCount > 0
+      ? `${refsIntro(refCount)} Use the reference makeup${text ? ` (notes: "${text}")` : ''} for colors and style. `
+      : `For this makeup look: "${text}". `
+    : '';
+  return [intro + SO_FAR_FRAME + list, refCount > 0 ? '' : UNDERTONE_HINT[undertone] ?? '', KEEP_IDENTITY]
+    .filter(Boolean)
+    .join(' ');
+}
+
+/** How many steps a look has (null if unknown). */
+export function stepCount(lookId) {
+  return lookId === CUSTOM_ID ? CUSTOM_STEPS.length : LOOK_STEPS[lookId]?.length ?? null;
+}

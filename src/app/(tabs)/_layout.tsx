@@ -10,7 +10,7 @@ import { useTheme } from '../../theme';
 
 export default function TabLayout() {
   const { colors } = useTheme();
-  const { profile, setProfile } = useApp();
+  const { profile, setProfile, pendingOnboarding } = useApp();
   const { session } = useAuth();
   // On iOS/Android the ➕ is drawn as a separate bubble on the right and acts as a button.
   const nativeBubble = Platform.OS !== 'web';
@@ -22,7 +22,8 @@ export default function TabLayout() {
   // Before sending a signed-in account there, check the server: if it already onboarded (on another
   // phone, or before reinstalling), restore its answers instead of asking again.
   const email = session?.user.email;
-  const needsProfile = !profile?.email;
+  // A just-finished onboarding waiting for its new account isn't "needs onboarding": OnboardingFinisher saves it.
+  const needsProfile = !profile?.email && !pendingOnboarding;
   const [checked, setChecked] = useState<string | null>(null);
   const checking = needsProfile && !!email && checked !== email;
   useEffect(() => {
@@ -52,27 +53,28 @@ export default function TabLayout() {
   useEffect(() => {
     if (gate) router.replace(gate);
   }, [gate]);
-  if (needsProfile) return null;
+  if (needsProfile || !profile?.email) return null;
 
   // Icon-only tabs: hidden labels are still read out by VoiceOver / TalkBack.
   return (
     <>
       <NativeTabs tintColor={colors.rose} iconColor={colors.muted} minimizeBehavior="never" labelVisibilityMode="unlabeled">
+        {/* Home: your skincare history and charts. Your profile opens from the avatar there. */}
         <NativeTabs.Trigger name="index">
+          <NativeTabs.Trigger.Label hidden={iconsOnly}>Home</NativeTabs.Trigger.Label>
+          <NativeTabs.Trigger.Icon sf={{ default: 'square.grid.2x2', selected: 'square.grid.2x2.fill' }} md="grid_view" />
+        </NativeTabs.Trigger>
+        <NativeTabs.Trigger name="explore">
           <NativeTabs.Trigger.Label hidden={iconsOnly}>Explore</NativeTabs.Trigger.Label>
           <NativeTabs.Trigger.Icon sf={{ default: 'safari', selected: 'safari.fill' }} md="explore" />
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="tryon">
           <NativeTabs.Trigger.Label hidden={iconsOnly}>Glam</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon sf="wand.and.stars" md="auto_awesome" />
+          <NativeTabs.Trigger.Icon sf="faceid" md="face" />
         </NativeTabs.Trigger>
         <NativeTabs.Trigger name="products">
           <NativeTabs.Trigger.Label hidden={iconsOnly}>Products</NativeTabs.Trigger.Label>
           <NativeTabs.Trigger.Icon sf={{ default: 'bag', selected: 'bag.fill' }} md="shopping_bag" />
-        </NativeTabs.Trigger>
-        <NativeTabs.Trigger name="you">
-          <NativeTabs.Trigger.Label hidden={iconsOnly}>You</NativeTabs.Trigger.Label>
-          <NativeTabs.Trigger.Icon sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }} md="account_circle" />
         </NativeTabs.Trigger>
         {/*
           The ➕ bubble on the right: opens the camera / photo library, then the log screen, then posting.

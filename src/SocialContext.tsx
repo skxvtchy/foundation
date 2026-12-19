@@ -1,6 +1,7 @@
 import { createContext, ReactNode, use, useCallback, useEffect, useState } from 'react';
 import { useAuth } from './AuthContext';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
+import { chunks, fetchAll, Page, PAGE_SIZE } from './paging';
 
 /** A public profile (a member, or one of the sample creators in the feed). */
 export type PublicProfile = {
@@ -18,7 +19,7 @@ export type PublicProfile = {
 
 export type FollowList = 'followers' | 'following';
 
-export type PostKind = 'skincare' | 'makeup';
+export type PostKind = 'skincare' | 'makeup' | 'progress';
 export type SharedPost = {
   id: string;
   kind: PostKind;
@@ -26,10 +27,12 @@ export type SharedPost = {
   product_ids: string[];
   score: number | null;
   photo_url: string | null;
+  /** Progress posts: the before photo (photo_url is the after). */
+  before_url?: string | null;
   created_at: string;
   author: PublicProfile | null;
 };
-export type NewPost = { kind: PostKind; caption: string; productIds: string[]; score: number | null; photoUri?: string };
+export type NewPost = { kind: PostKind; caption: string; productIds: string[]; score: number | null; photoUri?: string; beforeUri?: string };
 
 export type Comment = { id: string; post_id: string; body: string; created_at: string; author: PublicProfile | null };
 
@@ -42,10 +45,15 @@ type Social = {
   /** Follows or unfollows; updates the UI immediately and rolls back if the server refuses. */
   toggleFollow: (profileId: string) => Promise<void>;
   counts: (profileId: string) => Promise<{ followers: number; following: number }>;
-  list: (profileId: string, which: FollowList) => Promise<PublicProfile[]>;
-  search: (query: string) => Promise<PublicProfile[]>;
+  /** One page of someone's followers or following, newest first. */
+  list: (profileId: string, which: FollowList, offset?: number, limit?: number) => Promise<Page<PublicProfile>>;
+  /** One page of public profiles matching a username, A–Z. */
+  search: (query: string, offset?: number, limit?: number) => Promise<PublicProfile[]>;
   byUsernames: (usernames: string[]) => Promise<Record<string, PublicProfile>>;
-  comments: (postId: string) => Promise<Comment[]>;
+  /** One page of a post's comments, oldest first. */
+  comments: (postId: string, offset?: number, limit?: number) => Promise<Comment[]>;
+  /** How many comments a post has. */
+  commentCount: (postId: string) => Promise<number>;
   commentCounts: (postIds: string[]) => Promise<Record<string, number>>;
   addComment: (postId: string, body: string) => Promise<Comment>;
   deleteComment: (commentId: string) => Promise<void>;
@@ -62,8 +70,8 @@ type Social = {
   blockedIds: Set<string>;
   /** Hides your profile and posts from everyone until you sign in again. */
   deactivate: () => Promise<void>;
-  /** Recent posts you're allowed to see, newest first. */
-  feedPosts: () => Promise<SharedPost[]>;
+  /** One page of the posts you're allowed to see, newest first. */
+  feedPosts: (offset?: number, limit?: number) => Promise<SharedPost[]>;
   /** Shares a skincare routine or makeup look to the feed. */
   createPost: (post: NewPost) => Promise<void>;
   /** Reports an account (optionally one of its posts); the account goes private until reviewed. */
@@ -83,46 +91,69 @@ async function counts(profileId: string) {
   return { followers: Number(row.followers), following: Number(row.following) };
 }
 
-async function list(profileId: string, which: FollowList) {
+async function list(profileId: string, which: FollowList, offset = 0, limit = PAGE_SIZE): Promise<Page<PublicProfile>> {
   // followers = rows pointing at this profile; show who's doing the following, and vice versa.
   const [match, show] = which === 'followers' ? ['following_id', 'follower_id'] : ['follower_id', 'following_id'];
   const { data, error } = await supabase
     .from('follows')
     .select(`created_at, person:profiles!follows_${show}_fkey(${FIELDS})` as '*')
     .eq(match, profileId)
-    .order('created_at', { ascending: false });
+    .order('created_at', { ascending: false })
+    .order(show, { ascending: true })
+    .range(offset, offset + limit - 1);
   if (error) throw error;
-  // Private profiles you can't see come back as null.
-  return (data ?? []).map((r) => r.person as unknown as PublicProfile).filter(Boolean);
+  // Private profiles you can't see come back as null; report the raw row count so paging continues.
+  const rows = data ?? [];
+  return { items: rows.map((r) => r.person as unknown as PublicProfile).filter(Boolean), fetched: rows.length };
 }
 
-async function search(query: string) {
+async function search(query: string, offset = 0, limit = PAGE_SIZE) {
   const q = query.trim().toLowerCase().replace(/[^a-z0-9._]/g, '');
-  let req = supabase.from('profiles').select(FIELDS).eq('is_public', true).order('username').limit(30);
+  let req = supabase
+    .from('profiles')
+    .select(FIELDS)
+    .eq('is_public', true)
+    .order('username')
+    .range(offset, offset + limit - 1);
   if (q) req = req.ilike('username', `%${q}%`);
   const { data, error } = await req;
   if (error) throw error;
   return (data ?? []) as PublicProfile[];
 }
 
-async function comments(postId: string) {
+async function comments(postId: string, offset = 0, limit = PAGE_SIZE) {
   const { data, error } = await supabase
     .from('comments')
     .select(`id, post_id, body, created_at, author:profiles(${FIELDS})` as '*')
     .eq('post_id', postId)
     .order('created_at', { ascending: true })
-    .limit(200);
+    .order('id', { ascending: true })
+    .range(offset, offset + limit - 1);
   if (error) throw error;
   return (data ?? []) as unknown as Comment[];
+}
+
+async function commentCount(postId: string) {
+  const { count, error } = await supabase.from('comments').select('id', { count: 'exact', head: true }).eq('post_id', postId);
+  if (error) throw error;
+  return count ?? 0;
 }
 
 /** Comment counts for many posts at once. */
 async function commentCounts(postIds: string[]) {
   if (postIds.length === 0) return {};
-  const { data, error } = await supabase.from('comments').select('post_id').in('post_id', postIds);
-  if (error) throw error;
+  // Every comment row for these posts, in pages (one request stops at the server's row cap).
+  const rows = (
+    await Promise.all(
+      chunks(postIds).map((ids) =>
+        fetchAll<{ post_id: string }>((from, to) =>
+          supabase.from('comments').select('post_id').in('post_id', ids).order('id').range(from, to),
+        ),
+      ),
+    )
+  ).flat();
   const counts: Record<string, number> = {};
-  for (const r of data ?? []) counts[r.post_id as string] = (counts[r.post_id as string] ?? 0) + 1;
+  for (const r of rows) counts[r.post_id] = (counts[r.post_id] ?? 0) + 1;
   return counts;
 }
 
@@ -135,17 +166,25 @@ async function usernameAvailable(username: string) {
 
 async function byUsernames(usernames: string[]) {
   if (usernames.length === 0) return {};
-  const { data, error } = await supabase.from('profiles').select(FIELDS).in('username', usernames);
-  if (error) throw error;
-  return Object.fromEntries(((data ?? []) as PublicProfile[]).map((p) => [p.username, p]));
+  const found = (
+    await Promise.all(
+      chunks(usernames).map(async (names) => {
+        const { data, error } = await supabase.from('profiles').select(FIELDS).in('username', names);
+        if (error) throw error;
+        return (data ?? []) as PublicProfile[];
+      }),
+    )
+  ).flat();
+  return Object.fromEntries(found.map((p) => [p.username, p]));
 }
 
-async function feedPosts(): Promise<SharedPost[]> {
+async function feedPosts(offset = 0, limit = PAGE_SIZE): Promise<SharedPost[]> {
   const { data, error } = await supabase
     .from('posts')
-    .select(`id, kind, caption, product_ids, score, photo_url, created_at, author:profiles(${FIELDS})` as '*')
+    .select(`id, kind, caption, product_ids, score, photo_url, before_url, created_at, author:profiles(${FIELDS})` as '*')
     .order('created_at', { ascending: false })
-    .limit(40);
+    .order('id', { ascending: false })
+    .range(offset, offset + limit - 1);
   if (error) throw new Error(error.message);
   return (data ?? []) as unknown as SharedPost[];
 }
@@ -167,10 +206,13 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       const mine = profile as PublicProfile;
       // Signing back in turns a deactivated account back on.
       supabase.from('profiles').update({ deactivated: false }).eq('id', mine.id).eq('deactivated', true).then(() => {});
-      const { data: rows } = await supabase.from('follows').select('following_id').eq('follower_id', mine.id);
+      // Everyone you follow, in pages (one request stops at the server's row cap).
+      const rows = await fetchAll<{ following_id: string }>((from, to) =>
+        supabase.from('follows').select('following_id').eq('follower_id', mine.id).order('following_id').range(from, to),
+      ).catch(() => []);
       if (!live) return;
       setMe(mine);
-      setFollowingIds(new Set((rows ?? []).map((r) => r.following_id as string)));
+      setFollowingIds(new Set(rows.map((r) => r.following_id)));
     })().catch(() => {});
     return () => {
       live = false;
@@ -236,16 +278,17 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       return url;
     },
     feedPosts,
-    createPost: async ({ kind, caption, productIds, score, photoUri }) => {
+    createPost: async ({ kind, caption, productIds, score, photoUri, beforeUri }) => {
       if (!me || !userId) throw new Error('Sign in to post.');
-      let photo_url: string | null = null;
-      if (photoUri) {
-        const body = await (await fetch(photoUri)).arrayBuffer();
-        const path = `${userId}/post-${Date.now()}.jpg`;
+      const uploadPhoto = async (uri: string, tag: string) => {
+        const body = await (await fetch(uri)).arrayBuffer();
+        const path = `${userId}/post-${Date.now()}-${tag}.jpg`;
         const up = await supabase.storage.from('posts').upload(path, body, { contentType: 'image/jpeg' });
         if (up.error) throw new Error(`Couldn’t upload your photo: ${up.error.message}`);
-        photo_url = supabase.storage.from('posts').getPublicUrl(path).data.publicUrl;
-      }
+        return supabase.storage.from('posts').getPublicUrl(path).data.publicUrl;
+      };
+      const photo_url = photoUri ? await uploadPhoto(photoUri, 'after') : null;
+      const before_url = beforeUri ? await uploadPhoto(beforeUri, 'before') : null;
       const { error } = await supabase.from('posts').insert({
         profile_id: me.id,
         kind,
@@ -253,12 +296,14 @@ export function SocialProvider({ children }: { children: ReactNode }) {
         product_ids: productIds,
         score,
         photo_url,
+        ...(before_url ? { before_url } : {}),
       });
       if (error) throw new Error(`Couldn’t post: ${error.message}`);
       setVersion((v) => v + 1);
     },
     comments,
     commentCounts,
+    commentCount,
     addComment: async (postId, body) => {
       if (!me) throw new Error('Sign in to comment.');
       const text = body.trim().slice(0, 500);
