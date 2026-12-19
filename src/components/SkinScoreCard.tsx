@@ -26,7 +26,7 @@ export function SkinScoreCard({ entries }: { entries: JournalEntry[] }) {
   return (
     <FadeIn style={styles.card}>
       <View style={styles.left}>
-        <Text style={styles.label}>Skin score</Text>
+        <Text style={styles.label}>Routine score</Text>
         <Text style={styles.score}>{score}</Text>
         <Text style={[styles.change, change > 0 && { color: colors.good }, change < 0 && { color: colors.bad }]}>
           {empty ? 'Log today to start' : change === 0 ? 'Same as last week' : `${change > 0 ? '↑' : '↓'} ${Math.abs(change)} since last week`}
@@ -36,7 +36,7 @@ export function SkinScoreCard({ entries }: { entries: JournalEntry[] }) {
         <View
           style={styles.chart}
           onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
-          accessibilityLabel={`Skin score over the last 30 days, now ${score} out of 100`}
+          accessibilityLabel={`Routine score over the last 30 days, now ${score} out of 100`}
         >
           {width > 0 &&
             pts.slice(1).map((p, i) => {

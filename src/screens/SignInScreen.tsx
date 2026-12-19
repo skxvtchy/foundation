@@ -201,8 +201,9 @@ export function SignInScreen({ embedded }: Props = {}) {
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
-        {/* Keyed on the mode so each screen fades in. */}
-        <FadeIn key={mode} style={styles.grow}>
+        {/* Keyed on the mode so each screen fades in. The email and code screens open the keyboard as they
+            appear, and fading in while it opens blanks the whole page for a moment, so those show in place. */}
+        <FadeIn key={mode} style={styles.grow} animate={mode === 'signup'}>
         {mode === 'signup' && (
           <>
             <Text style={styles.title}>{intent === 'signup' ? 'Save your plan' : 'Welcome back'}</Text>

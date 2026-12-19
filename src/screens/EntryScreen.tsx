@@ -11,6 +11,7 @@ import { CATEGORY_LABEL, Category, CustomProduct, KIT_SECTIONS, PRODUCTS, Profil
 import { addDays, formatDate, today } from '../dates';
 import { deletePhoto, pickPhoto, savePhoto } from '../photos';
 import { recommend } from '../recommend';
+import { NoteField } from '../components/NoteField';
 import { radius, createStyles, useTheme } from '../theme';
 import { JournalEntry } from '../useAppData';
 
@@ -65,6 +66,12 @@ export function EntryScreen({
     const p = await pickPhoto(source);
     if (p) setPhotoUri(p.uri);
   };
+  const changePhoto = () =>
+    Alert.alert('Change photo', undefined, [
+      { text: 'Take photo', onPress: () => addPhoto('camera') },
+      { text: 'Upload photo', onPress: () => addPhoto('library') },
+      { text: 'Cancel', style: 'cancel' },
+    ]);
 
   const save = async () => {
     if (saving) return;
@@ -155,12 +162,13 @@ export function EntryScreen({
         {/* Photo */}
         {photoUri ? (
           <FadeIn style={styles.photoWrap}>
-            <Image source={{ uri: photoUri }} style={styles.photo} />
-            <View style={styles.photoBar}>
-              <PhotoAction label="Retake" ios="camera" android="photo_camera" onPress={() => addPhoto('camera')} />
-              <PhotoAction label="Replace" ios="photo.on.rectangle" android="photo_library" onPress={() => addPhoto('library')} />
-              <PhotoAction label="Remove" ios="trash" android="delete" onPress={() => setPhotoUri(undefined)} />
-            </View>
+            {/* Tap the photo to swap it for a new one; the badge shows it can be tapped. */}
+            <Pressable onPress={changePhoto} accessibilityRole="button" accessibilityLabel="Change photo" accessibilityHint="Take a new photo or choose one to replace this one">
+              <Image source={{ uri: photoUri }} style={styles.photo} />
+              <View style={styles.photoBadge}>
+                <SymbolView name={icon('camera.fill', 'photo_camera')} size={16} tintColor="#fff" />
+              </View>
+            </Pressable>
           </FadeIn>
         ) : (
           <View style={styles.photoEmpty}>
@@ -240,7 +248,8 @@ export function EntryScreen({
           }}
         />
 
-        {adding ? (
+        {/* Opened from "Add your own" in the product search. */}
+        {adding && (
           <View style={styles.addBox}>
             <Text style={styles.addTitle}>Add your own product</Text>
             <TextInput style={styles.field} value={newName} onChangeText={setNewName} placeholder="Product name" placeholderTextColor={colors.tertiary} />
@@ -261,30 +270,13 @@ export function EntryScreen({
               </PressableScale>
             </View>
           </View>
-        ) : (
-          <Pressable
-            onPress={() => {
-              setAdding(true);
-              setNewName('');
-            }}
-            style={styles.addLink}
-            accessibilityRole="button"
-          >
-            <SymbolView name={icon('plus', 'add')} size={14} tintColor={colors.rose} />
-            <Text style={styles.addLinkText}>Add a product that’s not listed</Text>
-          </Pressable>
         )}
 
         {/* Notes */}
         <Text style={[styles.section, { marginTop: 26 }]}>Notes</Text>
-        <TextInput
-          style={styles.notes}
-          value={note}
-          onChangeText={setNote}
-          placeholder="How did your skin feel? Anything new?"
-          placeholderTextColor={colors.tertiary}
-          multiline
-        />
+        <View style={{ marginTop: 10 }}>
+          <NoteField value={note} onChangeText={setNote} placeholder="How did your skin feel? Anything new?" />
+        </View>
       </ScrollView>
 
       {/* Big Save button, always on screen */}
@@ -298,16 +290,6 @@ export function EntryScreen({
         </PressableScale>
       </View>
     </KeyboardAvoidingView>
-  );
-}
-
-function PhotoAction({ label, ios, android, onPress }: { label: string; ios: string; android: string; onPress: () => void }) {
-  const styles = useStyles();
-  return (
-    <PressableScale style={styles.photoAction} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
-      <SymbolView name={icon(ios, android)} size={14} tintColor="#fff" />
-      <Text style={styles.photoActionText}>{label}</Text>
-    </PressableScale>
   );
 }
 
@@ -325,12 +307,10 @@ const useStyles = createStyles((colors) => ({
   sub: { fontSize: 14, color: colors.muted, marginTop: 4, marginBottom: 18 },
   photoWrap: { borderRadius: radius + 8, borderCurve: 'continuous', overflow: 'hidden' },
   photo: { width: '100%', aspectRatio: 4 / 5, backgroundColor: colors.fill },
-  photoBar: { position: 'absolute', left: 12, right: 12, bottom: 12, flexDirection: 'row', gap: 8 },
-  photoAction: {
-    flex: 1, flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'center', paddingVertical: 10,
-    borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.55)',
+  photoBadge: {
+    position: 'absolute', right: 12, bottom: 12, width: 36, height: 36, borderRadius: 18,
+    backgroundColor: 'rgba(0,0,0,0.55)', alignItems: 'center', justifyContent: 'center',
   },
-  photoActionText: { color: '#fff', fontSize: 13, fontWeight: '500' },
   photoEmpty: {
     alignItems: 'center', paddingVertical: 30, paddingHorizontal: 24, borderRadius: radius + 8, borderCurve: 'continuous',
     borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.chart, backgroundColor: colors.roseTint,
@@ -360,8 +340,6 @@ const useStyles = createStyles((colors) => ({
   productMeta: { color: colors.muted, fontSize: 12, marginTop: 2 },
   check: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: colors.control, alignItems: 'center', justifyContent: 'center' },
   checkOn: { backgroundColor: colors.rose, borderColor: colors.rose },
-  addLink: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 14 },
-  addLinkText: { color: colors.rose, fontSize: 14, fontWeight: '500' },
   addIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.roseTint },
   addBox: { borderRadius: radius + 4, borderWidth: 1, borderColor: colors.line, padding: 14, marginTop: 12 },
   addTitle: { fontSize: 15, color: colors.ink, marginBottom: 10 },
@@ -371,10 +349,6 @@ const useStyles = createStyles((colors) => ({
   catChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.fill },
   catChipOn: { backgroundColor: colors.inverse },
   catChipText: { fontSize: 13, color: colors.ink },
-  notes: {
-    marginTop: 10, borderRadius: radius + 4, borderWidth: 1, borderColor: colors.line, padding: 14, fontSize: 15,
-    color: colors.ink, minHeight: 110, textAlignVertical: 'top',
-  },
   footer: {
     position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8,
     backgroundColor: 'transparent', flexDirection: 'row', gap: 10,

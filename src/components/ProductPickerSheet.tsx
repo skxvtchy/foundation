@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { CATEGORY_LABEL, Category } from '../data/products';
 import { createStyles, radius, useTheme } from '../theme';
@@ -8,6 +8,9 @@ import { PressableScale } from './Motion';
 import { ProductThumb } from './ProductThumb';
 
 type Item = { id: string; name: string; brand: string; category: Category };
+
+/** Rows shown at first, and added each time you scroll near the end. */
+const PAGE = 25;
 
 type Props = {
   visible: boolean;
@@ -26,16 +29,25 @@ export function ProductPickerSheet({ visible, onClose, products, selected, onTog
   const { colors } = useTheme();
   const styles = useStyles();
   const [query, setQuery] = useState('');
+  const [shown, setShown] = useState(PAGE);
   const q = query.trim().toLowerCase();
 
   // Searching: every match. Not searching: what you've ticked, then suggestions, then everything else.
-  const rank = (id: string) => (selected.includes(id) ? 0 : suggestedIds.includes(id) ? 1 : 2);
-  const list = (q ? products.filter((p) => `${p.brand} ${p.name} ${CATEGORY_LABEL[p.category]}`.toLowerCase().includes(q)) : products)
-    .slice()
-    .sort((a, b) => rank(a.id) - rank(b.id));
+  const list = useMemo(() => {
+    const rank = (id: string) => (selected.includes(id) ? 0 : suggestedIds.includes(id) ? 1 : 2);
+    return (q ? products.filter((p) => `${p.brand} ${p.name} ${CATEGORY_LABEL[p.category]}`.toLowerCase().includes(q)) : products)
+      .slice()
+      .sort((a, b) => rank(a.id) - rank(b.id));
+  }, [products, q, selected, suggestedIds]);
+  // One page at a time; the next loads as you scroll near the bottom.
+  const page = list.slice(0, shown);
 
+  const search = (text: string) => {
+    setQuery(text);
+    setShown(PAGE);
+  };
   const close = () => {
-    setQuery('');
+    search('');
     onClose();
   };
 
@@ -50,7 +62,7 @@ export function ProductPickerSheet({ visible, onClose, products, selected, onTog
         <TextInput
           style={styles.input}
           value={query}
-          onChangeText={setQuery}
+          onChangeText={search}
           placeholder="Search products or brands"
           placeholderTextColor={colors.tertiary}
           autoCorrect={false}
@@ -60,8 +72,10 @@ export function ProductPickerSheet({ visible, onClose, products, selected, onTog
       </View>
 
       <FlatList
-        data={list}
+        data={page}
         keyExtractor={(p) => p.id}
+        onEndReached={() => shown < list.length && setShown((n) => n + PAGE)}
+        onEndReachedThreshold={0.5}
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         initialNumToRender={20}

@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { GlassIconButton } from '../components/GlassIconButton';
 import { PressableScale } from '../components/Motion';
 import { Screen } from '../components/Screen';
 import { RoutineTime, currentRoutine, useRoutine } from '../routine';
@@ -34,13 +35,9 @@ export default function RoutineRoute() {
   return (
     <Screen>
       <View style={styles.bar}>
-        <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back">
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={18} tintColor={colors.ink} />
-        </Pressable>
+        <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} onPress={close} accessibilityLabel="Back" />
         <Text style={styles.barTitle}>Routine</Text>
-        <Pressable onPress={() => router.push('/reminders')} hitSlop={10} accessibilityRole="button" accessibilityLabel="Reminders">
-          <SymbolView name={{ ios: 'bell', android: 'notifications', web: 'notifications' }} size={18} tintColor={colors.ink} />
-        </Pressable>
+        <GlassIconButton icon={{ ios: 'bell', android: 'notifications', web: 'notifications' }} onPress={() => router.push('/reminders')} accessibilityLabel="Reminders" />
       </View>
 
       <ScrollView contentContainerStyle={styles.body}>
@@ -127,7 +124,7 @@ export default function RoutineRoute() {
 }
 
 const useStyles = createStyles((colors) => ({
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12 },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 6 },
   barTitle: { fontSize: 16, fontWeight: '500', color: colors.ink },
   body: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 24, gap: 10 },
   segment: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 999, padding: 3, marginBottom: 12 },

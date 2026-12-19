@@ -45,7 +45,7 @@ function ProgressRouteInner() {
     first && latest
       ? [
           {
-            label: "Skin score",
+            label: "Routine score",
             from: skinScoreOn(first.date, logged, photoSet),
             to: skinScoreOn(latest.date, logged, photoSet),
           },

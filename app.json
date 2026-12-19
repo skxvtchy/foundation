@@ -12,11 +12,16 @@
       "config": {
         "usesNonExemptEncryption": false
       },
-      "bundleIdentifier": "com.arkview.baddies"
+      "bundleIdentifier": "com.arkview.baddies",
+      "infoPlist": {
+        "LSApplicationQueriesSchemes": [
+          "com.amazon.mobile.shopping.web"
+        ]
+      }
     },
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#F0287A",
+        "backgroundColor": "#E5508A",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -52,7 +57,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#F0287A",
+          "backgroundColor": "#E5508A",
           "image": "./assets/splash-baddies.png",
           "imageWidth": 220,
           "resizeMode": "contain"
@@ -61,7 +66,7 @@
       [
         "expo-notifications",
         {
-          "color": "#F0287A",
+          "color": "#E5508A",
           "enableRemoteNotifications": false
         }
       ],

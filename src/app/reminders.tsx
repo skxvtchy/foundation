@@ -2,8 +2,9 @@ import { PremiumOnly } from '../components/PremiumOnly';
 import { router } from 'expo-router';
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { Alert, Linking, Pressable, ScrollView, Switch, Text, View } from 'react-native';
+import { Alert, Linking, ScrollView, Switch, Text, View } from 'react-native';
 import { useApp } from '../AppDataContext';
+import { GlassIconButton } from '../components/GlassIconButton';
 import { PressableScale } from '../components/Motion';
 import { Screen } from '../components/Screen';
 import { remindersSupported, requestReminderPermission } from '../reminders';
@@ -59,11 +60,9 @@ function RemindersRouteInner() {
   return (
     <Screen>
       <View style={styles.bar}>
-        <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back">
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={18} tintColor={colors.ink} />
-        </Pressable>
+        <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} onPress={close} accessibilityLabel="Back" />
         <Text style={styles.barTitle}>Reminders</Text>
-        <View style={{ width: 18 }} />
+        <View style={{ width: 44 }} />
       </View>
       <ScrollView contentContainerStyle={styles.body}>
         <Text style={styles.title}>When do you do your routine?</Text>
@@ -132,7 +131,7 @@ function RemindersRouteInner() {
 }
 
 const useStyles = createStyles((colors) => ({
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12 },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 6 },
   barTitle: { fontSize: 16, fontWeight: '500', color: colors.ink },
   body: { paddingHorizontal: 20, paddingTop: 12, paddingBottom: 24, gap: 10 },
   title: { fontSize: 28, fontWeight: '400', color: colors.ink, letterSpacing: -0.6, lineHeight: 34 },

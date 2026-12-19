@@ -126,7 +126,7 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
           <View style={styles.planStats}>
             <PlanStat value={photos.length} label="scans" />
             <PlanStat value={streak} label="day streak" />
-            <PlanStat value={score} label="skin score" />
+            <PlanStat value={score} label="routine score" />
           </View>
         </PressableScale>
       </FadeIn>

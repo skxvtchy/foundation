@@ -13,7 +13,7 @@ import { useAuth } from '../AuthContext';
 import { GlassIconButton } from '../components/GlassIconButton';
 import { FadeIn, PressableScale, Pulse, Shimmer } from '../components/Motion';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { ALL_SKUS, Billing, GIFT_SKU, LEVELS, Level, SUBSCRIPTION_SKUS, iapAvailable } from '../iap';
+import { ALL_SKUS, Billing, GIFT_SKU, LEVELS, LIFETIME_SKU, Level, SUBSCRIPTION_SKUS, iapAvailable } from '../iap';
 import { openLegal } from '../legal';
 import { useSubscription } from '../SubscriptionContext';
 import { scriptFont, createStyles, useTheme } from '../theme';
@@ -290,13 +290,14 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
   const styles = useStyles();
   const { session } = useAuth();
   const { verifyTransaction } = useSubscription();
-  // Like Cal AI: one plan, by the month or the year; yearly (with the free trial) picked by default.
+  // Premium or Pro, by the month or the year (yearly, with the free trial, picked by default), or Lifetime.
   const [billing, setBilling] = useState<Billing>('yearly');
-  const level: Level = 'pro';
+  const [level, setLevel] = useState<Level>('premium');
+  const [lifetime, setLifetime] = useState(false);
   const [busy, setBusy] = useState<null | 'buy' | 'restore'>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const { connected, subscriptions, fetchProducts, requestPurchase, finishTransaction, restorePurchases } = useIAP({
+  const { connected, subscriptions, products, fetchProducts, requestPurchase, finishTransaction, restorePurchases } = useIAP({
     // Confirm with our server (which asks Apple) before finishing, so a dropped connection
     // leaves the transaction unfinished and StoreKit delivers it again next launch.
     onPurchaseSuccess: async (purchase: Purchase) => {
@@ -323,7 +324,9 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!connected) return;
-    fetchProducts({ skus: [...SUBSCRIPTION_SKUS, GIFT_SKU], type: 'subs' }).catch((e) => setError(String(e)));
+    fetchProducts({ skus: [...SUBSCRIPTION_SKUS, GIFT_SKU], type: 'subs' })
+      .then(() => fetchProducts({ skus: [LIFETIME_SKU], type: 'in-app' }))
+      .catch((e) => setError(String(e)));
     const timer = setTimeout(() => setSlow(true), 10000);
     return () => clearTimeout(timer);
   }, [connected, fetchProducts, attempt]);
@@ -337,14 +340,20 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
     (p): p is ProductSubscription => !!p,
   );
   const sub = (l: Level, b: Billing) => subscriptions.find((s) => s.id === LEVELS.find((x) => x.key === l)!.sku[b]);
-  const plan = sub(level, billing);
-  // How much cheaper annual is than 12 months, from the real prices (Pro's, else any level's).
-  const annualOff = (['pro', 'starter', 'max'] as const)
-    .map((l) => { const y = sub(l, 'yearly'); return y ? savings(y, plans.filter((p) => LEVELS.find((x) => x.key === l)!.sku.monthly === p.id)) : 0; })
-    .find((n) => n > 0) ?? 0;
+  const plan = lifetime ? undefined : sub(level, billing);
+  // How much cheaper annual is than 12 months of the same level, from the real prices.
+  const annualOffFor = (l: Level) => {
+    const y = sub(l, 'yearly');
+    return y ? savings(y, plans.filter((p) => LEVELS.find((x) => x.key === l)!.sku.monthly === p.id)) : 0;
+  };
+  const annualOff = annualOffFor(level);
+  // Lifetime (Pro forever) against a year of Pro by the month.
+  const life = products.find((p) => p.id === LIFETIME_SKU);
+  const proMonthly = sub('pro', 'monthly');
+  const lifeOff = life?.price && proMonthly?.price ? Math.round((1 - life.price / (proMonthly.price * 12)) * 100) : 0;
 
   // The gift: only when the App Store has the product and it really is cheaper than the regular yearly plan.
-  const yearly = sub('pro', 'yearly');
+  const yearly = sub('premium', 'yearly');
   const gift = subscriptions.find((s) => s.id === GIFT_SKU);
   const giftOff = yearly?.price && gift?.price ? Math.round((1 - gift.price / yearly.price) * 100) : 0;
   const giftReady = !!gift && giftOff > 0;
@@ -367,7 +376,7 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
   const trialFor = (p: ProductSubscription) => (trialOk ? freeTrial(p) : null);
   const trial = plan ? trialFor(plan) : null;
 
-  const buy = async (p: { id: string } | undefined, kind: 'subs' | 'in-app' = 'subs') => {
+  const buy = async (p: { id: string } | undefined, kind: 'subs' | 'in-app' = p?.id === LIFETIME_SKU ? 'in-app' : 'subs') => {
     if (!p || busy) return;
     setBusy('buy');
     setError(null);
@@ -478,16 +487,42 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
             </View>
           )
         ) : (
+          <>
+          <View style={styles.levels} accessibilityRole="radiogroup">
+            {LEVELS.map((l) => {
+              const on = !lifetime && level === l.key;
+              return (
+                <Pressable
+                  key={l.key}
+                  onPress={() => {
+                    setLevel(l.key);
+                    setLifetime(false);
+                  }}
+                  style={[styles.levelTab, on && styles.levelTabOn]}
+                  accessibilityRole="radio"
+                  accessibilityState={{ selected: on }}
+                >
+                  <Text style={[styles.levelName, on && styles.levelNameOn]}>{l.name}</Text>
+                  <Text style={[styles.levelScans, on && styles.levelScansOn]}>
+                    {l.scansPerWeek} scans a week
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
           <View style={styles.planRow}>
             {(['monthly', 'yearly'] as const).map((b) => {
               const p = sub(level, b);
               if (!p) return null;
-              const on = billing === b;
+              const on = !lifetime && billing === b;
               const t = trialFor(p);
               return (
                 <PressableScale
                   key={b}
-                  onPress={() => setBilling(b)}
+                  onPress={() => {
+                    setBilling(b);
+                    setLifetime(false);
+                  }}
                   style={[styles.planCard, on && styles.planCardOn]}
                   scaleTo={0.97}
                   accessibilityRole="radio"
@@ -512,6 +547,32 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
               );
             })}
           </View>
+          {life && (
+            <PressableScale
+              onPress={() => setLifetime(true)}
+              style={[styles.lifeCard, lifetime && styles.planCardOn]}
+              scaleTo={0.97}
+              accessibilityRole="radio"
+              accessibilityState={{ selected: lifetime }}
+            >
+              <View style={{ flex: 1 }}>
+                <View style={styles.lifeTop}>
+                  <Text style={styles.planName}>Lifetime</Text>
+                  {lifeOff > 0 && (
+                    <View style={[styles.lifeBadge, !lifetime && styles.planBadgeOff]}>
+                      <Text style={[styles.planBadgeText, !lifetime && styles.planBadgeTextOff]}>SAVE {lifeOff}%</Text>
+                    </View>
+                  )}
+                </View>
+                <Text style={styles.planPer}>Pro forever · pay once, no subscription</Text>
+              </View>
+              <Text style={styles.lifePrice}>{life.displayPrice}</Text>
+              <View style={[styles.lifeCheck, lifetime && styles.planCheckOn]}>
+                {lifetime && <SymbolView name={ICONS.check} size={12} weight="bold" tintColor="#fff" fallback={null} />}
+              </View>
+            </PressableScale>
+          )}
+          </>
         )}
       </FadeIn>
 
@@ -525,11 +586,12 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
       {error && <Text style={styles.error}>{error}</Text>}
 
       <Cta
-        label={trial ? `Start my ${trialLabel(trial).replace(/s$/, '').replace(' ', '-')} free trial` : 'Continue'}
-        onPress={() => buy(plan)}
-        disabled={!plan || !!busy}
+        label={lifetime ? 'Get Lifetime' : trial ? `Start my ${trialLabel(trial).replace(/s$/, '').replace(' ', '-')} free trial` : 'Continue'}
+        onPress={() => buy(lifetime ? life : plan)}
+        disabled={!(lifetime ? life : plan) || !!busy}
         busy={busy === 'buy'}
       />
+      {lifetime && life && <Text style={styles.ctaSub}>{life.displayPrice} once. Pro (7 scans a week) forever.</Text>}
       {plan && (
         <Text style={styles.ctaSub}>
           {trial
@@ -685,7 +747,25 @@ function freeTrial(p: ProductSubscription): string | null {
 
 const useStyles = createStyles((colors) => ({
   root: { flex: 1 },
-  planRow: { flexDirection: 'row', gap: 12, paddingTop: 12 },
+  planRow: { flexDirection: 'row', gap: 12, paddingTop: 22 },
+  levels: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 18, padding: 4, gap: 4 },
+  levelTab: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 14 },
+  levelTabOn: { backgroundColor: colors.card, shadowColor: '#000', shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
+  levelName: { fontSize: 15, fontWeight: '600', color: colors.muted },
+  levelNameOn: { color: colors.ink },
+  levelScans: { fontSize: 12, color: colors.tertiary, marginTop: 2 },
+  levelScansOn: { color: colors.rose, fontWeight: '600' },
+  lifeCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12, borderRadius: 22, borderCurve: 'continuous',
+    borderWidth: 2, borderColor: colors.line, backgroundColor: colors.card, paddingLeft: 16, paddingRight: 46, paddingVertical: 16,
+  },
+  lifeTop: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
+  lifeBadge: { backgroundColor: colors.ink, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
+  lifePrice: { fontSize: 20, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 },
+  lifeCheck: {
+    position: 'absolute', right: 14, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.line,
+    alignItems: 'center', justifyContent: 'center',
+  },
   planCard: {
     flex: 1, borderRadius: 22, borderCurve: 'continuous', borderWidth: 2, borderColor: colors.line, backgroundColor: colors.card,
     paddingHorizontal: 16, paddingTop: 22, paddingBottom: 16, minHeight: 132,

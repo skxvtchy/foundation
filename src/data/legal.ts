@@ -118,14 +118,14 @@ export const PRIVACY: LegalSection[] = [
     heading: 'Who we share it with',
     body: [
       'Other members see what you make public: your username, profile and posts (or only your followers, if your account is private). Blocked accounts can’t see your profile.',
-      'Service providers process data for us under contract: Supabase (accounts, database, storage and server functions), Higgsfield (creates AI try-on images from photos you send — only after you allow it), Anthropic (reads a selfie you send to score your skin in Glam → Natural — only after you allow it; Anthropic does not use it to train its models), Apple (sign-in and App Store purchases), Google (sign-in, if you use it) and our email provider (sign-in codes).',
+      'Service providers process data for us under contract: Supabase (accounts, database, storage and server functions), an AI image provider (creates AI try-on images from photos you send — only after you allow it), Anthropic (reads a selfie you send to score your skin in Glam → Natural — only after you allow it; Anthropic does not use it to train its models), Apple (sign-in and App Store purchases), Google (sign-in, if you use it) and our email provider (sign-in codes).',
       'We may also share information if the law requires it, to protect people’s safety or our rights, or as part of a merger or sale of the business, in which case this policy will still apply to your information.',
     ],
   },
   {
     heading: 'AI try-on photos',
     body: [
-      'Before your first try-on we ask for your permission to send your photo to Higgsfield. The photo is used only to create the look you asked for. You can withdraw permission at any time in Settings; we won’t send new photos after that. Glam → Natural asks separately before sending a selfie to Anthropic to be scored; the photo and its scores stay on your phone, and Anthropic only receives it to return the scores.',
+      'Before your first try-on we ask for your permission to send your photo to our third-party AI image provider. The photo is used only to create the look you asked for. You can withdraw permission at any time in Settings; we won’t send new photos after that. Glam → Natural asks separately before sending a selfie to Anthropic to be scored; the photo and its scores stay on your phone, and Anthropic only receives it to return the scores.',
     ],
   },
   {

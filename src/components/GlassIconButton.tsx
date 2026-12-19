@@ -45,6 +45,22 @@ export function GlassIconButton({ icon, onPress, accessibilityLabel, size = 44, 
   );
 }
 
+/**
+ * The same round glass shell as GlassIconButton, around any content: for controls that bring their
+ * own touch handling, like the native ••• menu, so they match the glass buttons beside them.
+ */
+export function GlassCircle({ children, size = 44 }: { children: React.ReactNode; size?: number }) {
+  const styles = useStyles();
+  const shape = { width: size, height: size, borderRadius: size / 2 };
+  return liquidGlass ? (
+    <GlassView glassEffectStyle="regular" style={[styles.center, shape]}>
+      {children}
+    </GlassView>
+  ) : (
+    <View style={[styles.center, styles.frosted, shape]}>{children}</View>
+  );
+}
+
 const useStyles = createStyles((colors) => ({
   center: { alignItems: 'center', justifyContent: 'center' },
   frosted: {

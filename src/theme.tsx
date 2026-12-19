@@ -7,12 +7,12 @@ const lightColors = {
   card: '#FFFFFF',
   ink: '#0D0D0D',
   muted: '#767676',
-  /** Brand accent: bright pink, used sparingly (selected states, links, the plan card). */
-  rose: '#F0287A',
+  /** Brand accent: soft bright pink, used sparingly (selected states, links, the plan card). */
+  rose: '#E5508A',
   /** Blush. */
-  roseSoft: '#FFE4EF',
+  roseSoft: '#FCE9F1',
   /** Very light rose wash behind a selected plan / premium column. */
-  roseTint: '#FFF5F9',
+  roseTint: '#FFF6F9',
   peach: '#F6ECE6',
   line: '#EEEEEE',
   good: '#4E8A6C',
@@ -24,7 +24,7 @@ const lightColors = {
   /** Pale gold behind earned badges. */
   gold: '#F8ECC9',
   /** Pink used by bar and heatmap fills. */
-  chart: '#FF9CC4',
+  chart: '#F4AECA',
   /** iOS-style grouped background: white cards sit on it without borders. */
   grouped: '#FFFFFF',
   /** Neutral fill for pills, segmented controls, inputs and pressed rows. */
@@ -54,7 +54,7 @@ const darkColors: Palette = {
   card: '#221A1E',
   ink: '#F6ECEF',
   muted: '#A8959C',
-  rose: '#FF4A92',
+  rose: '#F06A9C',
   roseSoft: '#45202D',
   roseTint: '#2C1820',
   peach: '#3B2A21',

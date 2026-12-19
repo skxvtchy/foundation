@@ -1,4 +1,5 @@
 import { SymbolView } from 'expo-symbols';
+import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useApp } from '../AppDataContext';
@@ -25,18 +26,28 @@ type Props = {
   onSetOpened: (id: string, date: string | null) => void;
   /** Tapping a product opens its page. */
   onOpen: (id: string) => void;
-  /** Opens the add-a-product sheet (saved to your own account only). */
-  onSubmitNew: () => void;
+  /** Opens the add-a-product sheet (saved to your own account only): the fallback when Amazon has nothing. */
+  /** Opens the add-product sheet, starting from the search text. */
+  onSubmitNew: (query?: string) => void;
 };
 
 /**
  * The shop: the products in Supabase's beauty_products table as a clean two-column grid, searched and
  * filtered on the server and loaded a page at a time as you scroll. The + adds one to what you're using.
+ * A search that comes up short can "Submit a product": it's looked up on Amazon and added to the shop.
  */
 export function ShopScreen({ opened, onSetOpened, onOpen, onSubmitNew }: Props) {
   const styles = useStyles();
   const { saveCustomProduct } = useApp();
-  const [filter, setFilter] = useState<Filter>('skincare');
+  // ?shop=makeup (from Ranked's "See all") opens the Shop on that filter.
+  const { shop } = useLocalSearchParams<{ shop?: string }>();
+  const asked = FILTERS.find((f) => f.key === shop)?.key;
+  const [filter, setFilter] = useState<Filter>(asked ?? 'skincare');
+  const [shopParam, setShopParam] = useState(shop);
+  if (shop !== shopParam) {
+    setShopParam(shop);
+    if (asked) setFilter(asked);
+  }
   const [query, setQuery] = useState('');
   const q = query.trim();
   const fetchPage = useCallback(
@@ -106,13 +117,13 @@ export function ShopScreen({ opened, onSetOpened, onOpen, onSubmitNew }: Props) 
       {/* Loading: grey cells shaped like products (a full screen first, then a row at a time) */}
       {!full.done && !full.error && <ProductGridSkeleton count={everything.length ? 2 : 6} />}
 
-      {/* Can't find it? Add it: it's yours only and never appears in the public shop. */}
+      {/* Can't find it? The add-product sheet looks it up on Amazon, starting from this search. */}
       {(full.done || !!full.error) && <View style={styles.submit}>
         <Text style={styles.submitTitle}>{nothing ? `No match for “${q}”` : 'Can’t find a product?'}</Text>
-        <Text style={styles.submitSub}>Add it to your own list. Only you can see it.</Text>
-        <PressableScale style={styles.submitBtn} onPress={onSubmitNew} accessibilityRole="button">
+        <Text style={styles.submitSub}>Look it up on Amazon and add it in a tap.</Text>
+        <PressableScale style={styles.submitBtn} onPress={() => onSubmitNew(q)} accessibilityRole="button">
           <SymbolView name={{ ios: 'plus', android: 'add', web: 'add' }} size={14} tintColor="#fff" />
-          <Text style={styles.submitBtnText}>Submit a product</Text>
+          <Text style={styles.submitBtnText}>Add a product</Text>
         </PressableScale>
       </View>}
     </ScrollView>
@@ -134,4 +145,7 @@ const useStyles = createStyles((colors) => ({
     paddingHorizontal: 20, paddingVertical: 13, marginTop: 10,
   },
   submitBtnText: { color: '#fff', fontSize: 15, fontWeight: '500' },
+  submitBusy: { opacity: 0.7 },
+  submitError: { color: colors.rose },
+  submitAlt: { fontSize: 14, color: colors.muted, textDecorationLine: 'underline', marginTop: 10 },
 }));

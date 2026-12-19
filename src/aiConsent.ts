@@ -12,7 +12,7 @@ export async function ensureAiConsent(): Promise<boolean> {
   return new Promise((resolve) =>
     Alert.alert(
       'Send your selfie to our AI partner?',
-      'To show a look on your face, your selfie is sent to Higgsfield, the AI service that creates the image. ' +
+      'To show a look on your face, your selfie is sent to a third-party AI service that creates the image. ' +
         'It’s only used to make your try-on and isn’t posted anywhere.',
       [
         { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },

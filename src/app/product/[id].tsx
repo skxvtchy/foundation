@@ -1,8 +1,12 @@
 import { router, useLocalSearchParams } from 'expo-router';
 import { Image } from '../../components/CachedImage';
+import { GlassIconButton } from '../../components/GlassIconButton';
+import { PostComments, productCommentsId } from '../../components/PostComments';
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
+import { Platform, ScrollView, Text, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { openProductLink } from '../../amazon';
 import { useApp } from '../../AppDataContext';
 import { isBeautyId, useBeautyProduct } from '../../beautyProducts';
 import { CatalogProduct, ratingSummary, useCatalog } from '../../catalog';
@@ -44,6 +48,7 @@ function keysFor(p: CatalogProduct): Key[] {
 export default function ProductRoute() {
   const { colors } = useTheme();
   const styles = useStyles();
+  const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const catalog = useCatalog();
   const { customProducts, opened, setOpened, ratings, saveCustomProduct } = useApp();
@@ -58,15 +63,14 @@ export default function ProductRoute() {
   const fromCatalog = catalog.find((p) => p.id === id);
   const custom = !fromCatalog && !full ? findProduct(id ?? '', customProducts) : undefined;
   const close = () => (router.canGoBack() ? router.back() : router.replace('/products'));
+  const buyLink = full?.link ?? custom?.link ?? null;
   if (!fromCatalog && !custom && !full) {
     return fullLoading ? (
       // Loading: the page itself, with grey blocks where the photo, text, buttons and cards will be.
       <Screen scrolls>
         <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body} scrollEnabled={false}>
           <View style={styles.bar}>
-            <Pressable onPress={close} hitSlop={10} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
-              <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={16} tintColor={colors.ink} />
-            </Pressable>
+            <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} onPress={close} accessibilityLabel="Back" />
           </View>
           <View style={styles.art} accessibilityLabel="Loading product" accessible>
             <Skeleton width="70%" height="85%" radius={16} />
@@ -100,16 +104,22 @@ export default function ProductRoute() {
 
   return (
     <Screen scrolls>
-      <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
+      <ScrollView
+        contentInsetAdjustmentBehavior="automatic"
+        contentContainerStyle={styles.body}
+        // The comment box sits at the bottom: keep it above the keyboard.
+        automaticallyAdjustKeyboardInsets
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="interactive"
+      >
+        {/* Room for the pinned back button below. */}
         <View style={styles.bar}>
-          <Pressable onPress={close} hitSlop={10} style={styles.back} accessibilityRole="button" accessibilityLabel="Back">
-            <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={16} tintColor={colors.ink} />
-          </Pressable>
+          <View style={styles.barSpace} />
         </View>
 
         <View style={styles.art}>
-          {full?.imageUrl ? (
-            <Image source={{ uri: full.imageUrl }} style={styles.photo} resizeMode="contain" accessibilityIgnoresInvertColors />
+          {(full?.imageUrl ?? custom?.imageUrl) ? (
+            <Image source={{ uri: (full?.imageUrl ?? custom?.imageUrl)! }} style={styles.photo} resizeMode="contain" accessibilityIgnoresInvertColors />
           ) : (
             <ProductThumb category={category} size={140} />
           )}
@@ -168,10 +178,10 @@ export default function ProductRoute() {
           </>
         )}
 
-        {full?.link ? (
-          <PressableScale style={[styles.btn, { marginTop: 10, flex: 0 }]} onPress={() => Linking.openURL(full.link!)} accessibilityRole="link">
+        {buyLink ? (
+          <PressableScale style={[styles.btn, { marginTop: 10, flex: 0 }]} onPress={() => openProductLink(buyLink)} accessibilityRole="link">
             <SymbolView name={{ ios: 'bag', android: 'shopping_bag', web: 'shopping_bag' }} size={15} tintColor={colors.ink} />
-            <Text style={styles.btnText}>Where to buy</Text>
+            <Text style={styles.btnText}>{/amazon\./i.test(buyLink) ? 'Buy on Amazon' : 'Where to buy'}</Text>
           </PressableScale>
         ) : null}
 
@@ -180,8 +190,8 @@ export default function ProductRoute() {
           <View style={styles.card}>
             <Text style={styles.ingredients}>{ingredients}</Text>
             {full ? (
-              <Text style={styles.muted} onPress={full.sourceUrl ? () => Linking.openURL(full.sourceUrl!) : undefined}>
-                From Open Beauty Facts, as printed on the pack. Check the packaging if you have allergies.
+              <Text style={styles.muted} onPress={full.sourceUrl ? () => openProductLink(full.sourceUrl!) : undefined}>
+                From Open Beauty Facts. Check the packaging if you have allergies.
               </Text>
             ) : null}
           </View>
@@ -214,7 +224,14 @@ export default function ProductRoute() {
             <Text style={styles.muted}>No ratings yet. Be the first to rate it.</Text>
           )}
         </View>
+
+        {/* Anyone signed in can comment on a product: same comments, reporting and blocking as posts. */}
+        <PostComments postId={productCommentsId(id)} flush />
       </ScrollView>
+      {/* The back button stays pinned to the top while the page scrolls under it. */}
+      <View style={[styles.pinned, { top: (Platform.OS === 'ios' ? insets.top : 0) + 6 }]}>
+        <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} onPress={close} accessibilityLabel="Back" />
+      </View>
     </Screen>
   );
 }
@@ -222,7 +239,8 @@ export default function ProductRoute() {
 const useStyles = createStyles((colors) => ({
   body: { paddingHorizontal: 20, paddingBottom: 60 },
   bar: { paddingTop: 6, paddingBottom: 6 },
-  back: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },
+  barSpace: { width: 44, height: 44 },
+  pinned: { position: 'absolute', left: 20 },
   photo: { width: '70%', height: '85%' },
   art: { aspectRatio: 1.25, alignItems: 'center', justifyContent: 'center', marginTop: 8 },
   brand: { fontSize: 14, color: colors.muted, marginTop: 20 },

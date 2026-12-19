@@ -157,7 +157,14 @@ export function useAppData() {
         const opened = { ...d.opened, ...patch.opened.put };
         for (const id of patch.opened.del) delete opened[id];
         const delCustom = new Set([...patch.customProducts.del, ...patch.customProducts.put.map((p) => p.id)]);
-        const customProducts = [...d.customProducts.filter((p) => !delCustom.has(p.id)), ...patch.customProducts.put];
+        // The server doesn't keep a product's photo and link yet: hold on to the phone's.
+        const local = new Map(d.customProducts.map((p) => [p.id, p]));
+        const pulled = patch.customProducts.put.map((p) => ({
+          ...p,
+          imageUrl: p.imageUrl ?? local.get(p.id)?.imageUrl,
+          link: p.link ?? local.get(p.id)?.link,
+        }));
+        const customProducts = [...d.customProducts.filter((p) => !delCustom.has(p.id)), ...pulled];
         return { ...d, entries, opened, customProducts };
       }),
     [],

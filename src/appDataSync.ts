@@ -134,6 +134,8 @@ function toRows(local: LocalData): Rows {
     journal_entries: Object.fromEntries(local.entries.map((e) => [e.id, entryRow(e)])),
     opened_products: Object.fromEntries(Object.entries(local.opened).map(([product_id, opened_on]) => [product_id, { product_id, opened_on }])),
     custom_products: Object.fromEntries(
+      // Photo and link (imageUrl, link) stay on the phone until custom_products has those columns
+      // (migration 20261239000000_custom_products_link.sql), then add them here and to TABLES.
       local.customProducts.map((p) => [p.id, { id: p.id, name: p.name, brand: p.brand ?? '', category: p.category }]),
     ),
     glam_history: Object.fromEntries(local.glam.map((g) => [g.id, glamRow(g)])),

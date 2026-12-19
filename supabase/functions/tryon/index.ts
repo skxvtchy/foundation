@@ -46,6 +46,14 @@ Deno.serve(async (req) => {
       '/step': step,
       '/steps': steps,
     };
+    if (req.method === 'POST' && route === '/usage') {
+      // Not Premium: no scans (rather than an error), so the app can just show the count.
+      const userId = await premiumCaller(req).catch((e) => {
+        if (e instanceof HttpError && e.status === 403) return null;
+        throw e;
+      });
+      return json(200, userId ? await usage(userId) : { limit: 0, used: 0 });
+    }
     const handler = req.method === 'POST' ? routes[route] : undefined;
     if (!handler) throw new HttpError(404, 'Not found');
 
@@ -143,13 +151,16 @@ async function steps(b: Body, userId: string) {
 
 const admin = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
-// Scans a week for each level (the last 7 days, rolling). Lifetime is Pro.
-// Keep in step with LEVELS in src/iap.ts.
-const WEEKLY: Record<string, number> = { starter: 1, pro: 7, max: 30 };
-const levelOf = (productId: string) =>
-  productId.startsWith('baddies.max.') ? 'max' : productId.startsWith('baddies.starter.') ? 'starter' : 'pro';
+// Scans a week (the last 7 days, rolling). Keep in step with LEVELS in src/iap.ts:
+// Premium = baddies.pro.* (and its gift), Pro = baddies.max.* and Lifetime. Starter is no longer sold.
+const weeklyFor = (productId: string) =>
+  productId.startsWith('baddies.max.') || productId === 'baddies.lifetime' ? 7
+  : productId.startsWith('baddies.starter.') ? 1
+  : productId.startsWith('baddies.pro.') ? 3
+  : 0;
 
-async function checkLimit(userId: string) {
+/** The caller's weekly allowance (from their best active purchase) and how much of it they've used. */
+async function usage(userId: string): Promise<{ limit: number; used: number }> {
   const db = admin();
   // The highest level among the caller's active purchases.
   const { data: subs } = await db
@@ -158,15 +169,21 @@ async function checkLimit(userId: string) {
     .eq('user_id', userId)
     .is('revoked_at', null)
     .gt('expires_at', new Date().toISOString());
-  const limit = Math.max(0, ...(subs ?? []).map((s) => WEEKLY[levelOf(s.product_id)] ?? 0));
-  if (!limit) throw new HttpError(403, 'Glam needs Premium.');
+  const limit = Math.max(0, ...(subs ?? []).map((s) => weeklyFor(s.product_id)));
+  if (!limit) return { limit: 0, used: 0 };
   const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
   const { count } = await db
     .from('glam_scans')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', userId)
     .gte('created_at', since.toISOString());
-  if ((count ?? 0) >= limit) {
+  return { limit, used: count ?? 0 };
+}
+
+async function checkLimit(userId: string) {
+  const { limit, used } = await usage(userId);
+  if (!limit) throw new HttpError(403, 'Glam needs Premium.');
+  if (used >= limit) {
     throw new HttpError(429, `You've used your ${limit} scan${limit === 1 ? '' : 's'} for this week. Upgrade for more, or try again in a few days.`);
   }
 }

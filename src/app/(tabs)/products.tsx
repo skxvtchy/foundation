@@ -45,6 +45,7 @@ export default function ProductsRoute() {
   }
   const openProduct = (id: string) => router.push({ pathname: '/product/[id]', params: { id } });
   const [adding, setAdding] = useState(false);
+  const [addQuery, setAddQuery] = useState('');
   if (!app.profile) return null;
 
   const usage = productUsage(app.entries);
@@ -95,7 +96,10 @@ export default function ProductsRoute() {
           opened={app.opened}
           onSetOpened={app.setOpened}
           onOpen={openProduct}
-          onSubmitNew={() => setAdding(true)}
+          onSubmitNew={(q?: string) => {
+            setAddQuery(q ?? '');
+            setAdding(true);
+          }}
         />
       ) : view === 'ranked' ? (
         <RankScreen
@@ -125,7 +129,10 @@ export default function ProductsRoute() {
           premium={active}
           onOpen={openProduct}
           onRate={setRating}
-          onSubmitNew={() => setAdding(true)}
+          onSubmitNew={(q?: string) => {
+            setAddQuery(q ?? '');
+            setAdding(true);
+          }}
         />
       )}
 
@@ -152,13 +159,19 @@ export default function ProductsRoute() {
       />
       <AddProductSheet
         open={adding}
+        initialQuery={addQuery}
         onClose={() => setAdding(false)}
-        onAdd={(p) => {
-          // Saved to your own account only; it never goes into the public shop.
+        onPersonal={(p) => {
+          // Another shop's link: saved to your own account only; it never goes into the public shop.
           const added = app.addCustomProduct(p);
           setAdding(false);
-          // Straight on to rating it, like adding a place on Beli.
           setTimeout(() => setRating(added.id), 350);
+        }}
+        onPick={(p) => {
+          // Found on Amazon: it's in the shop now, with its photo. Saved on your account like Shop's "+".
+          app.saveCustomProduct({ id: p.id, name: p.name, brand: p.brand, category: p.category, imageUrl: p.imageUrl });
+          setAdding(false);
+          setTimeout(() => setRating(p.id), 350);
         }}
       />
     </Screen>

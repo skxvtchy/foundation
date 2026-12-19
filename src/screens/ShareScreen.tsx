@@ -2,11 +2,12 @@ import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { GlassIconButton } from '../components/GlassIconButton';
 import { Image } from '../components/CachedImage';
 import { ComponentRef, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { FadeIn, PressableScale } from '../components/Motion';
 import { ProductThumb } from '../components/ProductThumb';
 import { CustomProduct, findProduct } from '../data/products';
 import { PostKind, useSocial } from '../SocialContext';
+import { NOTE_MAX, NoteField } from '../components/NoteField';
 import { radius, createStyles, useTheme } from '../theme';
 import { JournalEntry } from '../useAppData';
 
@@ -24,7 +25,7 @@ export function ShareScreen({ entry, customProducts, onDone }: Props) {
   const styles = useStyles();
   const { me, createPost } = useSocial();
   const [kind, setKind] = useState<PostKind>(entry.lookId ? 'makeup' : 'skincare');
-  const [caption, setCaption] = useState(entry.note);
+  const [caption, setCaption] = useState(entry.note.slice(0, NOTE_MAX));
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const [posting, setPosting] = useState(false);
   const [allProducts, setAllProducts] = useState(false);
@@ -113,14 +114,10 @@ export function ShareScreen({ entry, customProducts, onDone }: Props) {
         </View>
 
         <Text style={styles.label}>Caption</Text>
-        <TextInput
+        <NoteField
           value={caption}
           onChangeText={setCaption}
           placeholder="How did it go?"
-          placeholderTextColor={colors.tertiary}
-          multiline
-          maxLength={500}
-          style={styles.input}
           // The buttons sit just above the keyboard: once it is up, scroll so the caption clears them.
           onFocus={() => setTimeout(() => scroll.current?.scrollToEnd({ animated: true }), 250)}
           onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: false })}
@@ -180,10 +177,6 @@ const useStyles = createStyles((colors) => ({
   kindCheck: {
     position: 'absolute', top: 12, right: 12, width: 22, height: 22, borderRadius: 11, backgroundColor: '#fff',
     alignItems: 'center', justifyContent: 'center',
-  },
-  input: {
-    minHeight: 100, borderRadius: radius + 4, borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,
-    padding: 14, fontSize: 15, color: colors.ink, textAlignVertical: 'top',
   },
   note: { fontSize: 13, color: colors.muted, marginTop: 16, lineHeight: 18 },
   footer: {

@@ -214,9 +214,20 @@ export const PRODUCTS: Product[] = [
   { id: 'ct-matte-revolution', name: 'Matte Revolution Lipstick', brand: 'Charlotte Tilbury', category: 'lips', tier: 3, blurb: 'Creamy matte bullet lipstick.' },
 ];
 
-export type CustomProduct = { id: string; name: string; brand: string; category: Category };
+export type CustomProduct = {
+  id: string;
+  name: string;
+  brand: string;
+  category: Category;
+  /** Photo and where-to-buy link, for products added from a link. */
+  imageUrl?: string | null;
+  link?: string | null;
+};
 
 /** Looks up a catalog product or one the user added themselves. */
-export function findProduct(id: string, custom: CustomProduct[]): { name: string; brand: string; category: Category } | undefined {
+export function findProduct(
+  id: string,
+  custom: CustomProduct[],
+): { name: string; brand: string; category: Category; imageUrl?: string | null; link?: string | null } | undefined {
   return PRODUCTS.find((p) => p.id === id) ?? custom.find((p) => p.id === id);
 }

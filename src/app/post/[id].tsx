@@ -8,9 +8,10 @@ import { Image } from '../../components/CachedImage';
 import { PostComments, PostCommentsHandle } from '../../components/PostComments';
 import { PostOptions } from '../../components/FeedPost';
 import { FollowButton } from '../../components/FollowButton';
-import { GlassIconButton } from '../../components/GlassIconButton';
+import { GlassCircle, GlassIconButton } from '../../components/GlassIconButton';
 import { PressableScale } from '../../components/Motion';
 import { AddButton, ProductGrid } from '../../components/ProductGrid';
+import { MEMBERS } from '../../data/leaderboard';
 import { CATEGORY_LABEL, findProduct } from '../../data/products';
 import { today } from '../../dates';
 import { openUser } from '../../openUser';
@@ -46,6 +47,8 @@ export default function PostScreen() {
   }
   const { post, profileId } = entry;
   const saved = savedIds.includes(post.id);
+  /** Shown beside the time when the poster has a streak going. */
+  const streak = MEMBERS.find((m) => m.user === post.user)?.streak ?? 0;
   const toggleUse = (p: PostProduct) => {
     const using = !!opened[p.id];
     if (!using && !findProduct(p.id, customProducts)) saveCustomProduct({ id: p.id, name: p.name, brand: p.brand, category: p.category });
@@ -78,13 +81,6 @@ export default function PostScreen() {
               )}
             </View>
           </Link.AppleZoomTarget>
-          <View style={[styles.heroBar, { top: insets.top + 18 }]}>
-            <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} onPress={close} accessibilityLabel="Back" />
-            {/* Report, block and more, opposite the back button */}
-            <View style={styles.heroMore}>
-              <PostOptions post={post} profileId={profileId} tint={colors.ink} />
-            </View>
-          </View>
         </View>
 
         {/* Actions, Pinterest-style: icons on the left, Save on the right */}
@@ -125,8 +121,17 @@ export default function PostScreen() {
               <Text style={styles.avatarText}>{post.user[0].toUpperCase()}</Text>
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.user} numberOfLines={1}>{post.user}</Text>
-              <Text style={styles.ago}>{post.ago}</Text>
+              <Text style={styles.user} numberOfLines={1}>@{post.user}</Text>
+              <View style={styles.metaRow}>
+                <Text style={styles.ago}>{post.ago}</Text>
+                {streak > 0 && (
+                  <>
+                    <Text style={styles.ago}>·</Text>
+                    <SymbolView name={{ ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }} size={11} tintColor={colors.rose} fallback={null} />
+                    <Text style={styles.ago}>{streak}-day streak</Text>
+                  </>
+                )}
+              </View>
             </View>
             <FollowButton profileId={profileId} compact />
           </Pressable>
@@ -154,6 +159,15 @@ export default function PostScreen() {
 
         <PostComments ref={commentsRef} postId={post.id} onCount={setCount} />
       </ScrollView>
+
+      {/* Back and ••• stay pinned to the top of the screen while the post scrolls under them. */}
+      <View style={[styles.heroBar, { top: insets.top + 18 }]}>
+        <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} onPress={close} accessibilityLabel="Back" />
+        {/* Report, block and more, opposite the back button */}
+        <GlassCircle>
+          <PostOptions post={post} profileId={profileId} tint={colors.ink} />
+        </GlassCircle>
+      </View>
     </View>
   );
 }
@@ -169,7 +183,6 @@ const useStyles = createStyles((colors) => ({
   ba: { flexDirection: 'row', gap: 2, aspectRatio: 4 / 3 },
   baHalf: { flex: 1, height: '100%' },
   heroBar: { position: 'absolute', left: 22, right: 22, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-  heroMore: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.glass, alignItems: 'center', justifyContent: 'center' },
   actions: { flexDirection: 'row', alignItems: 'center', gap: 22, paddingHorizontal: 20, paddingTop: 14 },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   actionCount: { fontSize: 15, fontWeight: '600', color: colors.ink },
@@ -181,7 +194,8 @@ const useStyles = createStyles((colors) => ({
   avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },
   avatarText: { color: '#fff', fontWeight: '700', fontSize: 16 },
   user: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  ago: { fontSize: 12, color: colors.muted, marginTop: 1 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 4, marginTop: 1 },
+  ago: { fontSize: 12, color: colors.muted },
   caption: { fontSize: 16, lineHeight: 23, color: colors.ink, marginTop: 12 },
   section: { fontSize: 20, fontWeight: '600', color: colors.ink, paddingHorizontal: 20, marginTop: 28, marginBottom: 12 },
 }));

@@ -1,5 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import { Image } from '../components/CachedImage';
+import { GlassIconButton } from '../components/GlassIconButton';
 import { useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { UNDERTONE_QUESTIONS, UNDERTONE_RESULTS, Undertone } from '../data/undertone';
@@ -33,10 +34,7 @@ export function UndertoneScreen({ currentUndertone, scanPhoto, onScan, onSave, o
   return (
     <View style={{ flex: 1 }}>
       <View style={styles.header}>
-        <Pressable onPress={onBack} hitSlop={12} style={styles.backBtn} accessibilityRole="button">
-          <SymbolView name={{ ios: 'chevron.left', android: 'chevron_left', web: 'chevron_left' }} size={16} weight="semibold" tintColor={colors.rose} fallback={<Text style={styles.back}>‹</Text>} />
-          <Text style={styles.back}>Home</Text>
-        </Pressable>
+        <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} onPress={onBack} accessibilityLabel="Back" />
       </View>
       <ScrollView contentContainerStyle={styles.body}>
         {/* Undertone starts from your scan: you read it off your own photo. */}
@@ -130,9 +128,7 @@ const useStyles = createStyles((colors) => ({
   scanTitle: { fontSize: 15, fontWeight: '600', color: colors.ink },
   scanText: { fontSize: 13, color: colors.muted, marginTop: 2, lineHeight: 18 },
   scanLink: { fontSize: 14, fontWeight: '600', color: colors.rose, marginTop: 6 },
-  header: { paddingHorizontal: 20, paddingVertical: 12, backgroundColor: colors.bg },
-  backBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, alignSelf: 'flex-start' },
-  back: { color: colors.rose, fontSize: 16, fontWeight: '600' },
+  header: { paddingHorizontal: 16, paddingVertical: 6, backgroundColor: colors.bg },
   body: { paddingHorizontal: 20, paddingTop: 20, paddingBottom: 48 },
   progress: { height: 4, borderRadius: 2, backgroundColor: colors.fill, overflow: 'hidden', marginBottom: 18 },
   progressFill: { height: '100%', borderRadius: 2, backgroundColor: colors.rose },

@@ -320,15 +320,10 @@ export function PostTile({ post, aspect, profileId }: { post: Post; aspect: numb
       </Link.AppleZoom>
       </Pressable>
       </Link>
-      {/* Report, block and more, on the photo's top right */}
-      <View style={styles.tileMore}>
-        <PostOptions post={post} profileId={profileId} tint={colors.ink} />
-      </View>
-
-      {/* Who posted, under the photo and title */}
+      {/* Who posted, under the photo and title, with report, block and more beside it */}
       <View style={styles.tileWho}>
         <Text style={styles.tileUser} numberOfLines={1}>@{post.user}</Text>
-        <Text style={styles.tileAgo}>{post.ago}</Text>
+        <PostOptions post={post} profileId={profileId} tint={colors.muted} />
       </View>
     </View>
   );
@@ -389,11 +384,6 @@ const useStyles = createStyles((colors) => ({
   sideMore: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.45)', alignItems: 'center', justifyContent: 'center' },
   sideMoreText: { color: '#fff', fontSize: 16, fontWeight: '700' },
   tile: { width: '100%' },
-  // Same glass circle as the "…" on the post's own page
-  tileMore: {
-    position: 'absolute', top: 8, right: 8, width: 34, height: 34, borderRadius: 17,
-    backgroundColor: colors.glass, alignItems: 'center', justifyContent: 'center',
-  },
   full: { width: '100%' },
   tilePhoto: { width: '100%', borderRadius: 20, borderCurve: 'continuous', backgroundColor: colors.fill },
   tileText: { padding: 14, justifyContent: 'flex-end' },
@@ -408,7 +398,6 @@ const useStyles = createStyles((colors) => ({
   tileWho: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 6, paddingHorizontal: 4 },
   tileRow: { flexDirection: 'row', gap: 5 },
   tileUser: { flex: 1, fontSize: 12, fontWeight: '600', color: colors.muted },
-  tileAgo: { fontSize: 11, color: colors.tertiary },
   more: { fontSize: 12, color: colors.muted, fontWeight: '600' },
   fallbackIcon: { fontSize: 14, fontWeight: '600' },
   avatar: { width: 36, height: 36, borderRadius: 18, alignItems: 'center', justifyContent: 'center' },

@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { SymbolView } from 'expo-symbols';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { useApp } from '../AppDataContext';
+import { GlassIconButton } from '../components/GlassIconButton';
 import { PressableScale } from '../components/Motion';
 import { ProductThumb } from '../components/ProductThumb';
 import { addDays, today } from '../dates';
@@ -13,7 +14,6 @@ import { createStyles, radius, useTheme } from '../theme';
 
 /** Your 8-week plan, built from your main skin concern. Premium. */
 export default function PlanRoute() {
-  const { colors } = useTheme();
   const styles = useStyles();
   const { profile } = useApp();
   const { active } = useSubscription();
@@ -24,11 +24,9 @@ export default function PlanRoute() {
   return (
     <Screen>
       <View style={styles.bar}>
-        <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back">
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={18} tintColor={colors.ink} />
-        </Pressable>
+        <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} onPress={close} accessibilityLabel="Back" />
         <Text style={styles.barTitle}>Your plan</Text>
-        <View style={{ width: 18 }} />
+        <View style={{ width: 44 }} />
       </View>
       {active ? <PlanBody /> : <Locked title={plan.title} />}
     </Screen>
@@ -156,7 +154,7 @@ function Locked({ title }: { title: string }) {
 }
 
 const useStyles = createStyles((colors) => ({
-  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingVertical: 12 },
+  bar: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 16, paddingVertical: 6 },
   barTitle: { fontSize: 16, fontWeight: '500', color: colors.ink },
   body: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 32, gap: 10 },
   hero: { backgroundColor: colors.rose, borderRadius: radius + 4, borderCurve: 'continuous', padding: 18, marginBottom: 8 },

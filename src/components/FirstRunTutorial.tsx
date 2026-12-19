@@ -7,15 +7,17 @@ import { createStyles, useTheme } from '../theme';
 import { FadeIn, PressableScale } from './Motion';
 
 const KEY = 'baddies.tutorialSeen.v1';
+/** Shown already in this run of the app (Home can mount more than once before storage answers). */
+let shownThisRun = false;
 
 /** One card per part of the app, in tab-bar order. */
 const PAGES: { icon: SymbolViewProps['name']; tint: string; bg: string; where: string; title: string; body: string }[] = [
   {
     icon: { ios: 'square.grid.2x2.fill', android: 'grid_view', web: 'grid_view' },
-    tint: '#F0287A', bg: '#FFE4EF',
+    tint: '#E5508A', bg: '#FCE9F1',
     where: 'Home',
     title: 'Your day at a glance',
-    body: 'Tick off your skincare routine, log your makeup, and watch your streak and skin score grow.',
+    body: 'Tick off your skincare routine, log your makeup, and watch your streak and routine score grow.',
   },
   {
     icon: { ios: 'safari.fill', android: 'explore', web: 'explore' },
@@ -60,16 +62,19 @@ export function FirstRunTutorial() {
     let timer: ReturnType<typeof setTimeout> | undefined;
     AsyncStorage.getItem(KEY)
       .then((v) => {
-        if (v !== 'yes') timer = setTimeout(() => setOpen(true), 900);
+        if (v === 'yes' || shownThisRun) return;
+        timer = setTimeout(() => {
+          // Counted as seen the moment it opens, so closing the app partway through never brings it back.
+          shownThisRun = true;
+          AsyncStorage.setItem(KEY, 'yes').catch(() => {});
+          setOpen(true);
+        }, 900);
       })
       .catch(() => {});
     return () => clearTimeout(timer);
   }, []);
 
-  const done = () => {
-    setOpen(false);
-    AsyncStorage.setItem(KEY, 'yes').catch(() => {});
-  };
+  const done = () => setOpen(false);
   const last = page === PAGES.length - 1;
   const p = PAGES[page];
 

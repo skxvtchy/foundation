@@ -816,7 +816,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
             <Checkbox
               on={aiConsent}
               onToggle={() => setAiConsent((v) => !v)}
-              label="Allow AI try-on: send the selfies I pick to Higgsfield (our AI provider) to create makeup previews. Optional, and you can change it later."
+              label="Allow AI try-on: send the selfies I pick to our third-party AI provider to create makeup previews. Optional, and you can change it later."
             />
             <Checkbox
               on={agreed}

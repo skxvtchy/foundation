@@ -1,3 +1,4 @@
+import { FunctionsHttpError } from '@supabase/supabase-js';
 import { useEffect, useState } from 'react';
 import { Category } from './data/products';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -90,6 +91,33 @@ export async function beautyProductsPage(
     if (!seen.has(p.id)) seen.set(p.id, p);
     return p;
   });
+}
+
+/**
+ * "Submit a product": looks the search up on Amazon (the amazon-add function). Products not in the
+ * catalog yet are added for everyone; the matches come back, best first.
+ */
+/** A product from another shop's link: kept on the person's own list only, never in the shop. */
+export type PersonalProduct = { name: string; brand: string; imageUrl: string | null; link: string; category: Category | null };
+
+export async function lookUpOnAmazon(
+  query: string,
+): Promise<{ products: BeautyProduct[]; added: number; personal: PersonalProduct | null }> {
+  const { data: session } = await supabase.auth.getSession();
+  if (!session.session) throw new Error('Sign in to look up new products.');
+  const { data, error } = await supabase.functions.invoke('amazon-add', { body: { query } });
+  if (error) {
+    let message = error.message;
+    if (error instanceof FunctionsHttpError) {
+      const body = await error.context.json().catch(() => null);
+      if (body?.error) message = body.error;
+    }
+    if (/Failed to send|fetch/i.test(message)) message = 'Can’t reach the product lookup. Check your connection and try again.';
+    throw new Error(message);
+  }
+  const products = ((data?.products ?? []) as Row[]).map(toProduct);
+  for (const p of products) seen.set(p.id, p);
+  return { products, added: data?.added ?? 0, personal: (data?.personal as PersonalProduct | undefined) ?? null };
 }
 
 const full = new Map<string, BeautyProduct>();

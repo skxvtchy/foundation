@@ -7,7 +7,10 @@ import { PostMenuProps } from './PostMenu.types';
 export function PostMenu({ username, saved, onView, onTry, onToggleSave, onReport, onBlock, tint }: PostMenuProps) {
   return (
     <Host matchContents>
-      <Menu label="More options" systemImage="ellipsis" modifiers={[labelStyle('iconOnly'), ...(tint ? [tintColor(tint)] : [])]}>
+      <Menu label="More options" systemImage="ellipsis" modifiers={[
+          labelStyle('iconOnly'),
+          ...(tint ? [tintColor(tint)] : []),
+        ]}>
         <Button label="View profile" systemImage="person.crop.circle" onPress={onView} />
         <Button label="Try this look" systemImage="wand.and.stars" onPress={onTry} />
         <Button label={saved ? 'Remove from saved' : 'Save'} systemImage={saved ? 'bookmark.slash' : 'bookmark'} onPress={onToggleSave} />

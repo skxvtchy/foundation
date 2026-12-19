@@ -24,7 +24,8 @@ function friendly(status: number, raw: string) {
   if (/Higgsfield 402|credit|insufficient|balance/i.test(raw)) return 'The image service is out of credits, so no photos can be made right now.';
   if (status === 403) return 'Step photos need Premium on your account. Dev Premium only unlocks the app on this phone, not the image service.';
   if (status === 401) return 'Sign in again to make step photos.';
-  return raw;
+  // Server messages name the provider; people only see "the image service".
+  return raw.replace(/Higgsfield/gi, 'the image service');
 }
 
 async function postJson(path: string, payload: object): Promise<Record<string, unknown>> {
@@ -64,8 +65,18 @@ async function post(path: string, payload: object): Promise<string> {
   return body.url as string;
 }
 
-/** Most reference photos "Your own style" takes (MAX_REFERENCES on the server). */
-export const MAX_REFERENCES = 3;
+/** This week's scans: the plan's allowance and how many are used. Null when it can't be known (signed out, local server). */
+export async function scanUsage(): Promise<{ limit: number; used: number } | null> {
+  try {
+    const body = await postJson('/usage', {});
+    return typeof body.limit === 'number' && typeof body.used === 'number' ? { limit: body.limit, used: body.used } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Reference photos "Your own style" takes: one. The server allows up to its own MAX_REFERENCES (3). */
+export const MAX_REFERENCES = 1;
 
 /**
  * Full look in one edit. referenceUrls: makeup reference photos for the custom look,

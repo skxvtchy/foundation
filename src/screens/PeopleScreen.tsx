@@ -1,7 +1,7 @@
-import { SymbolView } from 'expo-symbols';
 import { useCallback, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar } from '../components/Avatar';
+import { GlassIconButton } from '../components/GlassIconButton';
 import { FollowButton } from '../components/FollowButton';
 import { openUser } from '../openUser';
 import { usePaged } from '../paging';
@@ -40,9 +40,7 @@ export function PeopleScreen({ initialTab, onClose }: { initialTab: PeopleTab; o
   return (
     <View style={styles.root}>
       <View style={styles.header}>
-        <Pressable style={styles.backBtn} onPress={onClose} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <SymbolView name="chevron.left" size={16} weight="semibold" tintColor={colors.ink} fallback={<Text style={styles.backText}>‹</Text>} />
-        </Pressable>
+        <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} onPress={onClose} accessibilityLabel="Back" />
         <Text style={styles.title}>{me ? `@${me.username}` : 'People'}</Text>
         <View style={styles.backBtn} />
       </View>
@@ -121,8 +119,7 @@ export function PeopleScreen({ initialTab, onClose }: { initialTab: PeopleTab; o
 const useStyles = createStyles((colors) => ({
   root: { flex: 1 },
   header: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingVertical: 8 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },
-  backText: { fontSize: 22, color: colors.ink, fontWeight: '600' },
+  backBtn: { width: 44, height: 44 },
   title: { flex: 1, textAlign: 'center', fontSize: 17, fontWeight: '700', color: colors.ink },
   tabs: {
     flexDirection: 'row', marginHorizontal: 16, marginTop: 4, backgroundColor: colors.fill, borderRadius: 999, padding: 4,

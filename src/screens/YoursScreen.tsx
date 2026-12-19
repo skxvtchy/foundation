@@ -80,6 +80,7 @@ export function YoursScreen({ entries, customProducts, ratings, opened, onSetOpe
       id,
       name: p!.name,
       category: p!.category,
+      image: p!.imageUrl ?? undefined,
       meta: `${p!.brand || CATEGORY_LABEL[p!.category]}${u ? ` · used ${u.count}×` : ''}`,
       badge: exp && exp.status !== 'fresh' ? <GridBadge text={expiryLabel(exp)} tone="warn" /> : undefined,
       accessory: editing ? (

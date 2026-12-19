@@ -1,7 +1,10 @@
+import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { BeautyProduct, beautyProductsPage } from '../beautyProducts';
 import { BrandRow, brandLeaderboard } from '../catalog';
 import { GridBadge, GridSection, ProductGrid, RateStar } from '../components/ProductGrid';
+import { ProductGridSkeleton } from '../components/Skeleton';
 import { Member } from '../data/leaderboard';
 import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
 import { bucketOf, ranked, scores } from '../ranking';
@@ -113,15 +116,9 @@ function Brands() {
       live = false;
     };
   }, []);
-  if (!rows) return <ActivityIndicator style={{ marginTop: 40 }} color={colors.rose} />;
-  if (rows.length === 0) {
-    return (
-      <View style={styles.empty}>
-        <Text style={styles.emptyTitle}>No brand rankings yet</Text>
-        <Text style={styles.emptyText}>As people rate products, the best-loved brands show up here.</Text>
-      </View>
-    );
-  }
+  if (!rows) return <ProductGridSkeleton count={6} />;
+  // Nobody has rated anything yet: show the top picks for skincare and makeup instead of an empty page.
+  if (rows.length === 0) return <TopPicks />;
   return (
     <>
       <GridSection title="Top brands" right="Everyone’s ratings" />
@@ -137,6 +134,71 @@ function Brands() {
           </View>
         </View>
       ))}
+    </>
+  );
+}
+
+/** Up to `n` products, taking one from each category in turn so the list isn't all one kind. */
+function spread(list: BeautyProduct[], n: number): BeautyProduct[] {
+  const groups = new Map<string, BeautyProduct[]>();
+  for (const p of list) groups.set(p.category, [...(groups.get(p.category) ?? []), p]);
+  const out: BeautyProduct[] = [];
+  while (out.length < n && [...groups.values()].some((g) => g.length)) {
+    for (const g of groups.values()) if (g.length && out.length < n) out.push(g.shift()!);
+  }
+  return out;
+}
+
+/** Shown on the leaderboard until there are ratings: top skincare and makeup from the Shop, with photos. */
+function TopPicks() {
+  const styles = useStyles();
+  // "See all" opens the whole ranked list of that section, numbered; first only the top 6 show.
+  const [open, setOpen] = useState<{ skincare: boolean; makeup: boolean }>({ skincare: false, makeup: false });
+  const [picks, setPicks] = useState<{ skincare: BeautyProduct[]; makeup: BeautyProduct[] } | null>(null);
+  useEffect(() => {
+    let live = true;
+    Promise.all([beautyProductsPage({ query: '', kind: 'skincare' }, 0, 60), beautyProductsPage({ query: '', kind: 'makeup' }, 0, 60)])
+      .then(([skincare, makeup]) => live && setPicks({ skincare: spread(skincare, 30), makeup: spread(makeup, 30) }))
+      .catch(() => live && setPicks({ skincare: [], makeup: [] }));
+    return () => {
+      live = false;
+    };
+  }, []);
+  if (!picks) return <ProductGridSkeleton count={6} />;
+  if (picks.skincare.length + picks.makeup.length === 0) {
+    return (
+      <View style={styles.empty}>
+        <Text style={styles.emptyTitle}>No rankings yet</Text>
+        <Text style={styles.emptyText}>As people rate products, the best-loved ones show up here.</Text>
+      </View>
+    );
+  }
+  const view = (id: string) => router.push({ pathname: '/product/[id]', params: { id } });
+  const section = (title: string, list: BeautyProduct[], kind: 'skincare' | 'makeup') =>
+    list.length > 0 && (
+      <>
+        <GridSection
+          title={title}
+          right={list.length > 6 ? (open[kind] ? 'Show less' : `See all ${list.length}`) : undefined}
+          onRight={() => setOpen((o) => ({ ...o, [kind]: !o[kind] }))}
+        />
+        <ProductGrid
+          onPress={view}
+          items={(open[kind] ? list : list.slice(0, 6)).map((p, i) => ({
+            id: p.id,
+            name: p.name,
+            category: p.category,
+            meta: p.brand || CATEGORY_LABEL[p.category],
+            image: p.imageUrl,
+            badge: <GridBadge text={`#${i + 1}`} tone={i < 3 ? 'dark' : 'light'} />,
+          }))}
+        />
+      </>
+    );
+  return (
+    <>
+      {section('Top skincare', picks.skincare, 'skincare')}
+      {section('Top makeup', picks.makeup, 'makeup')}
     </>
   );
 }

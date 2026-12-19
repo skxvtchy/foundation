@@ -20,9 +20,16 @@ function ago(iso: string) {
 
 export type PostCommentsHandle = { focus: () => void };
 
-/** A post's comments, right on its page: the box to write one, a row of emoji, then the comments. */
-export const PostComments = forwardRef<PostCommentsHandle, { postId: string; onCount?: (n: number) => void }>(function PostComments(
-  { postId, onCount },
+/** Where a product's comments live in the comments table. */
+export const productCommentsId = (productId: string) => `product:${productId}`.slice(0, 64);
+
+/**
+ * A post's comments, right on its page: the box to write one, a row of emoji, then the comments.
+ * Product pages use it too, with postId "product:<id>" (see productCommentsId). `flush` drops the side
+ * padding for a page that already has its own.
+ */
+export const PostComments = forwardRef<PostCommentsHandle, { postId: string; onCount?: (n: number) => void; flush?: boolean }>(function PostComments(
+  { postId, onCount, flush },
   ref,
 ) {
   const { colors } = useTheme();
@@ -111,8 +118,8 @@ export const PostComments = forwardRef<PostCommentsHandle, { postId: string; onC
 
   const n = total ?? list?.length ?? 0;
   return (
-    <View style={styles.wrap}>
-      <Text style={styles.section}>Comments{n > 0 ? ` · ${n}` : ''}</Text>
+    <View style={[styles.wrap, flush && { paddingHorizontal: 0 }]}>
+      <Text style={[styles.section, flush && styles.sectionFlush]}>Comments{n > 0 ? ` · ${n}` : ''}</Text>
 
       {!me ? (
         <Text style={styles.empty}>Sign in to read and write comments.</Text>
@@ -193,6 +200,8 @@ export const PostComments = forwardRef<PostCommentsHandle, { postId: string; onC
 const useStyles = createStyles((colors) => ({
   wrap: { paddingHorizontal: 22, marginTop: 24 },
   section: { fontSize: 20, fontWeight: '700', color: colors.ink, marginBottom: 14 },
+  // On a product page: match its own section headings.
+  sectionFlush: { fontSize: 17, fontWeight: '400', marginTop: 4, marginBottom: 12 },
   inputRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   input: {
     flex: 1, minHeight: 42, maxHeight: 110, borderRadius: 21, backgroundColor: colors.fill, paddingHorizontal: 16,
