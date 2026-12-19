@@ -1,154 +1,129 @@
 import { useState } from 'react';
-import { SymbolView, SymbolViewProps } from 'expo-symbols';
-import { Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { SymbolView } from 'expo-symbols';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { useBeautyProduct } from '../beautyProducts';
 import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
-import { BUCKETS, groups } from '../ranking';
-import { createStyles } from '../theme';
+import { STAR_WORDS } from '../ranking';
+import { createStyles, useTheme } from '../theme';
 import { Rating } from '../useAppData';
+import { Image } from './CachedImage';
+import { PressableScale } from './Motion';
 import { ProductThumb } from './ProductThumb';
 
 type Props = {
   /** The product being rated; null hides the sheet. */
   productId: string | null;
   ratings: Record<string, Rating>;
-  ranking: string[];
+  notes: Record<string, string>;
   customProducts: CustomProduct[];
-  /** Rated: its group and its place inside that group (0 = best). */
-  onDone: (id: string, bucket: Rating, index: number) => void;
+  /** Rated: stars and an optional note. */
+  onDone: (id: string, stars: Rating, note: string) => void;
   onRemove: (id: string) => void;
   onClose: () => void;
 };
 
-/** Beli-style rating: "How was it?", then "Which do you prefer?" until the product finds its place. */
+/** Rate a product: 1–5 stars, plus an optional note. */
 export function RateSheet(props: Props) {
   const styles = useStyles();
   const { productId, onClose } = props;
   return (
     <Modal visible={!!productId} transparent animationType="slide" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
-      {/* Remount per product so every rating starts at step one. */}
-      {productId && <Sheet key={productId} {...props} productId={productId} />}
+      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1 }}>
+        <Pressable style={styles.backdrop} onPress={onClose} accessibilityLabel="Close" />
+        {/* Remount per product so every rating starts fresh. */}
+        {productId && <Sheet key={productId} {...props} productId={productId} />}
+      </KeyboardAvoidingView>
     </Modal>
   );
 }
 
-function Sheet({ productId, ratings, ranking, customProducts, onDone, onRemove, onClose }: Props & { productId: string }) {
+function Sheet({ productId, ratings, notes, customProducts, onDone, onRemove, onClose }: Props & { productId: string }) {
+  const { colors } = useTheme();
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const product = findProduct(productId, customProducts);
-  const [bucket, setBucket] = useState<Rating | null>(null);
-  // Binary search over the others in the group: the answer lies in [lo, hi].
-  const [lo, setLo] = useState(0);
-  const [hi, setHi] = useState(0);
+  const { product: shop } = useBeautyProduct(productId);
+  const [stars, setStars] = useState<Rating | null>(ratings[productId] ?? null);
+  const [note, setNote] = useState(notes[productId] ?? '');
+  const rated = !!ratings[productId];
+  const image = shop?.imageUrl ?? product?.imageUrl ?? null;
+  const name = product?.name ?? shop?.name;
+  const category = product?.category ?? shop?.category;
+  if (!name || !category) return null;
 
-  const others = bucket ? groups(ranking.filter((x) => x !== productId), omit(ratings, productId))[bucket] : [];
-  const mid = Math.floor((lo + hi) / 2);
-  const rival = others[mid] ? findProduct(others[mid], customProducts) : undefined;
-
-  const choose = (b: Rating) => {
-    const pool = groups(ranking.filter((x) => x !== productId), omit(ratings, productId))[b];
-    if (pool.length === 0) return onDone(productId, b, 0);
-    setBucket(b);
-    setLo(0);
-    setHi(pool.length);
-  };
-
-  // `better`: the new product beats the one it's compared with.
-  const answer = (better: boolean) => {
-    const nextLo = better ? lo : mid + 1;
-    const nextHi = better ? mid : hi;
-    if (nextLo >= nextHi) return onDone(productId, bucket!, nextLo);
-    setLo(nextLo);
-    setHi(nextHi);
-  };
-
-  if (!product) return null;
   return (
-    <View style={[styles.sheet, { paddingBottom: insets.bottom + 20 }]}>
+    <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
       <View style={styles.grabber} />
-      {!bucket ? (
-        <>
-          <View style={styles.productHead}>
-            <ProductThumb category={product.category} size={64} />
-              <Text style={styles.brand}>{product.brand ? `${product.brand} · ` : ''}{CATEGORY_LABEL[product.category]}</Text>
-              <Text style={styles.name} numberOfLines={2}>{product.name}</Text>
+      <View style={styles.productHead}>
+        {image ? (
+          <View style={styles.thumb}>
+            <Image source={{ uri: image }} style={styles.thumbImg} resizeMode="contain" accessibilityIgnoresInvertColors />
           </View>
-          <Text style={styles.question}>How was it?</Text>
-          <View style={styles.buckets}>
-            {BUCKETS.map((b) => (
-              <Pressable
-                key={b.value}
-                onPress={() => choose(b.value)}
-                style={({ pressed }) => [
-                  styles.bucket,
-                  { backgroundColor: b.soft },
-                  ratings[productId] === b.value && { borderColor: b.color },
-                  pressed && { transform: [{ scale: 0.97 }] },
-                ]}
-                accessibilityRole="button"
-                accessibilityLabel={b.label}
-              >
-                <View style={[styles.bucketIcon, { backgroundColor: b.color }]}>
-                  <SymbolView name={BUCKET_ICON[b.value]} size={20} tintColor="#fff" />
-                </View>
-                <Text style={[styles.bucketLabel, { color: b.color }]}>{b.label}</Text>
-              </Pressable>
-            ))}
-          </View>
-          {ratings[productId] && (
-            <Pressable onPress={() => onRemove(productId)} style={styles.remove} accessibilityRole="button">
-              <Text style={styles.removeText}>Remove rating</Text>
-            </Pressable>
-          )}
-        </>
-      ) : (
-        <>
-          <Text style={styles.question}>Which do you prefer?</Text>
-          <View style={styles.versus}>
-            <Choice product={product} onPress={() => answer(true)} />
-            <Text style={styles.or}>or</Text>
-            {rival && <Choice product={rival} onPress={() => answer(false)} />}
-          </View>
-          <View style={styles.footer}>
-            <Pressable onPress={() => onDone(productId, bucket, mid)} hitSlop={8} accessibilityRole="button">
-              <Text style={styles.footerText}>Too tough</Text>
-            </Pressable>
-            <Pressable onPress={() => setBucket(null)} hitSlop={8} accessibilityRole="button">
-              <Text style={styles.footerText}>Back</Text>
-            </Pressable>
-          </View>
-        </>
-      )}
-      <Pressable onPress={onClose} style={({ pressed }) => [styles.cancel, pressed && { opacity: 0.7 }]} accessibilityRole="button">
-        <Text style={styles.cancelText}>Cancel</Text>
-      </Pressable>
+        ) : (
+          <ProductThumb category={category} size={64} />
+        )}
+        <View style={{ flex: 1 }}>
+          <Text style={styles.name} numberOfLines={2}>{name}</Text>
+          <Text style={styles.brand} numberOfLines={1}>
+            {[product?.brand ?? shop?.brand, CATEGORY_LABEL[category]].filter(Boolean).join(' · ')}
+          </Text>
+        </View>
+      </View>
+
+      <Text style={styles.question}>How was it?</Text>
+      <View style={styles.stars} accessibilityRole="radiogroup">
+        {([1, 2, 3, 4, 5] as Rating[]).map((n) => (
+          <Pressable
+            key={n}
+            onPress={() => setStars(n)}
+            hitSlop={6}
+            style={({ pressed }) => pressed && { transform: [{ scale: 0.9 }] }}
+            accessibilityRole="radio"
+            accessibilityLabel={`${n} star${n === 1 ? '' : 's'}`}
+            accessibilityState={{ selected: stars === n }}
+          >
+            <SymbolView
+              name={stars && stars >= n ? { ios: 'star.fill', android: 'star', web: 'star' } : { ios: 'star', android: 'star_outline', web: 'star_outline' }}
+              size={40}
+              tintColor={stars && stars >= n ? '#F5A524' : colors.control}
+            />
+          </Pressable>
+        ))}
+      </View>
+      <Text style={styles.starWord}>{stars ? STAR_WORDS[stars - 1] : 'Tap a star'}</Text>
+
+      <TextInput
+        value={note}
+        onChangeText={setNote}
+        placeholder="Add a note (optional): how it felt, what it’s good for…"
+        placeholderTextColor={colors.tertiary}
+        style={styles.note}
+        multiline
+        maxLength={500}
+        accessibilityLabel="Note"
+      />
+
+      <PressableScale
+        style={[styles.save, !stars && { opacity: 0.35 }]}
+        disabled={!stars}
+        onPress={() => stars && onDone(productId, stars, note)}
+        accessibilityRole="button"
+      >
+        <Text style={styles.saveText}>{rated ? 'Save' : 'Rate it'}</Text>
+      </PressableScale>
+      <View style={styles.footer}>
+        <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button">
+          <Text style={styles.footerText}>Cancel</Text>
+        </Pressable>
+        {rated && (
+          <Pressable onPress={() => onRemove(productId)} hitSlop={8} accessibilityRole="button">
+            <Text style={styles.removeText}>Remove rating</Text>
+          </Pressable>
+        )}
+      </View>
     </View>
   );
-}
-
-function Choice({ product, onPress }: { product: { name: string; brand: string; category: Parameters<typeof ProductThumb>[0]['category'] }; onPress: () => void }) {
-  const styles = useStyles();
-  return (
-    <Pressable onPress={onPress} style={({ pressed }) => [styles.choice, pressed && styles.choicePressed]} accessibilityRole="button" accessibilityLabel={`${product.brand} ${product.name}`}>
-      <ProductThumb category={product.category} size={64} />
-      <Text style={styles.choiceBrand} numberOfLines={1}>{product.brand}</Text>
-      <Text style={styles.choiceName} numberOfLines={3}>{product.name}</Text>
-    </Pressable>
-  );
-}
-
-/** An icon for each answer. */
-const BUCKET_ICON: Record<Rating, SymbolViewProps['name']> = {
-  love: { ios: 'heart.fill', android: 'favorite', web: 'favorite' },
-  ok: { ios: 'hand.thumbsup.fill', android: 'thumb_up', web: 'thumb_up' },
-  nope: { ios: 'hand.thumbsdown.fill', android: 'thumb_down', web: 'thumb_down' },
-};
-
-function omit(r: Record<string, Rating>, id: string) {
-  const copy = { ...r };
-  delete copy[id];
-  return copy;
 }
 
 const useStyles = createStyles((colors) => ({
@@ -159,33 +134,23 @@ const useStyles = createStyles((colors) => ({
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: -4 },
   },
   grabber: { alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: colors.line, marginBottom: 16 },
-  productHead: { alignItems: 'center', gap: 4 },
-  brand: { fontSize: 13, color: colors.muted, marginTop: 8, textAlign: 'center' },
-  name: { fontSize: 18, color: colors.ink, fontWeight: '600', textAlign: 'center', paddingHorizontal: 20 },
-  question: { fontSize: 22, fontWeight: '600', color: colors.ink, textAlign: 'center', marginTop: 22, marginBottom: 16 },
-  buckets: { flexDirection: 'row', gap: 10 },
-  bucket: {
-    flex: 1, alignItems: 'center', gap: 10, paddingVertical: 18, borderRadius: 20, borderCurve: 'continuous',
-    borderWidth: 2, borderColor: 'transparent',
+  productHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  thumb: {
+    width: 64, height: 64, borderRadius: 16, backgroundColor: '#F7F7F7', alignItems: 'center', justifyContent: 'center', overflow: 'hidden',
   },
-  bucketIcon: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center' },
-  bucketLabel: { fontSize: 14, fontWeight: '600', textAlign: 'center' },
-  remove: { alignSelf: 'center', marginTop: 20, padding: 6 },
-  removeText: { color: colors.bad, fontWeight: '700', fontSize: 14 },
-  versus: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  or: { fontSize: 13, color: colors.muted, fontWeight: '700' },
-  choice: {
-    flex: 1, alignItems: 'center', backgroundColor: colors.card, borderRadius: 20, borderCurve: 'continuous', paddingVertical: 18,
-    paddingHorizontal: 12, gap: 6, minHeight: 180, borderWidth: 1, borderColor: colors.line,
+  thumbImg: { width: 54, height: 54 },
+  name: { fontSize: 17, color: colors.ink, fontWeight: '600' },
+  brand: { fontSize: 13, color: colors.muted, marginTop: 3 },
+  question: { fontSize: 22, fontWeight: '700', color: colors.ink, textAlign: 'center', marginTop: 24 },
+  stars: { flexDirection: 'row', justifyContent: 'center', gap: 10, marginTop: 14 },
+  starWord: { fontSize: 14, color: colors.muted, textAlign: 'center', marginTop: 10, fontWeight: '500' },
+  note: {
+    marginTop: 18, minHeight: 84, maxHeight: 140, borderRadius: 18, backgroundColor: colors.fill, paddingHorizontal: 16,
+    paddingTop: 14, paddingBottom: 14, fontSize: 15, color: colors.ink, textAlignVertical: 'top',
   },
-  choicePressed: { backgroundColor: colors.roseSoft, transform: [{ scale: 0.98 }] },
-  choiceBrand: { fontSize: 12, color: colors.muted, fontWeight: '600', marginTop: 6 },
-  choiceName: { fontSize: 14, color: colors.ink, fontWeight: '600', textAlign: 'center' },
-  footer: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 18, paddingHorizontal: 6 },
-  footerText: { color: colors.muted, fontWeight: '700', fontSize: 14 },
-  cancel: {
-    marginTop: 20, height: 52, borderRadius: 999, alignItems: 'center', justifyContent: 'center',
-    borderWidth: 1, borderColor: colors.line,
-  },
-  cancelText: { color: colors.ink, fontSize: 16, fontWeight: '500' },
+  save: { marginTop: 16, height: 54, borderRadius: 999, backgroundColor: colors.inverse, alignItems: 'center', justifyContent: 'center' },
+  saveText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  footer: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 16, paddingHorizontal: 6 },
+  footerText: { color: colors.muted, fontWeight: '600', fontSize: 15 },
+  removeText: { color: colors.bad, fontWeight: '600', fontSize: 15 },
 }));

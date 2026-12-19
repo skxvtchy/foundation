@@ -3,7 +3,26 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { CustomProduct, Profile } from './data/products';
 import { mergeEntries, twinOf } from './entryKind';
 
-export type Rating = 'love' | 'ok' | 'nope';
+/** Stars out of 5. */
+export type Rating = 1 | 2 | 3 | 4 | 5;
+
+/** Ratings saved before stars (love / ok / nope) become 5, 3 and 1 stars. */
+export function toStars(r: unknown): Rating | null {
+  if (r === 'love') return 5;
+  if (r === 'ok') return 3;
+  if (r === 'nope') return 1;
+  const n = Math.round(Number(r));
+  return n >= 1 && n <= 5 ? (n as Rating) : null;
+}
+
+function starsOnly(ratings: Record<string, unknown> | undefined): Record<string, Rating> {
+  const out: Record<string, Rating> = {};
+  for (const [id, r] of Object.entries(ratings ?? {})) {
+    const s = toStars(r);
+    if (s) out[id] = s;
+  }
+  return out;
+}
 
 export type JournalEntry = {
   id: string;
@@ -24,6 +43,8 @@ type Data = {
   profile: Profile | null;
   entries: JournalEntry[];
   ratings: Record<string, Rating>;
+  /** Your optional note on a product you rated. */
+  notes: Record<string, string>;
   customProducts: CustomProduct[];
   opened: Record<string, string>; // productId → YYYY-MM-DD the current one was opened
   remindersOn: boolean; // expiry push reminders
@@ -40,7 +61,7 @@ export type SyncPatch = {
 };
 
 const KEY = 'foundation.data.v2';
-const EMPTY: Data = { profile: null, entries: [], ratings: {}, customProducts: [], opened: {}, remindersOn: false, ranking: [], saved: [], pendingOnboarding: null };
+const EMPTY: Data = { profile: null, entries: [], ratings: {}, notes: {}, customProducts: [], opened: {}, remindersOn: false, ranking: [], saved: [], pendingOnboarding: null };
 
 /** All app state, persisted on device. */
 export function useAppData() {
@@ -51,7 +72,9 @@ export function useAppData() {
   useEffect(() => {
     AsyncStorage.getItem(KEY)
       .then((raw) => {
-        if (raw) setData({ ...EMPTY, ...JSON.parse(raw) });
+        if (!raw) return;
+        const saved = JSON.parse(raw);
+        setData({ ...EMPTY, ...saved, ratings: starsOnly(saved.ratings) });
       })
       .catch(() => {})
       .finally(() => {
@@ -94,12 +117,19 @@ export function useAppData() {
   );
 
   const rateProduct = useCallback(
-    (id: string, rating: Rating | null) =>
+    /** Stars (null removes the rating and its note); a note, when given, replaces the old one ('' clears it). */
+    (id: string, rating: Rating | null, note?: string) =>
       setData((d) => {
         const ratings = { ...d.ratings };
+        const notes = { ...d.notes };
         if (rating) ratings[id] = rating;
         else delete ratings[id];
-        return { ...d, ratings };
+        if (!rating || note !== undefined) {
+          const n = rating ? note?.trim() : '';
+          if (n) notes[id] = n.slice(0, 500);
+          else delete notes[id];
+        }
+        return { ...d, ratings, notes };
       }),
     [],
   );

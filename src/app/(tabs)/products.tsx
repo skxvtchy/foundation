@@ -105,6 +105,7 @@ export default function ProductsRoute() {
         <RankScreen
           entries={app.entries}
           ratings={app.ratings}
+          notes={app.notes}
           opened={app.opened}
           customProducts={app.customProducts}
           ranking={app.ranking}
@@ -139,11 +140,11 @@ export default function ProductsRoute() {
       <RateSheet
         productId={rating}
         ratings={app.ratings}
-        ranking={app.ranking}
+        notes={app.notes}
         customProducts={app.customProducts}
-        onDone={(id, bucket, index) => {
-          app.setRanking(place(app.ranking, app.ratings, id, bucket, index));
-          app.rateProduct(id, bucket);
+        onDone={(id, stars, note) => {
+          app.setRanking(place(app.ranking, app.ratings, id, stars));
+          app.rateProduct(id, stars, note);
           setRating(null);
           router.setParams({ view: 'ranked' });
         }}

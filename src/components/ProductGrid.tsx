@@ -19,6 +19,8 @@ export type GridItem = {
   badge?: ReactNode;
   /** Shown over the top-right of the picture: the item's rating. */
   rating?: ReactNode;
+  /** Under the second line: stars, a note. */
+  extra?: ReactNode;
   /** Bottom-right control: a +, a score, a Rate button. */
   accessory?: ReactNode;
 };
@@ -59,6 +61,7 @@ export function ProductGrid({ items, onPress, columns = 2 }: { items: GridItem[]
             <View style={{ flex: 1 }}>
               <Text style={[styles.name, compact && { fontSize: 13 }]} numberOfLines={2}>{it.name}</Text>
               <Text style={styles.meta} numberOfLines={1}>{it.meta}</Text>
+              {it.extra}
             </View>
             {compact ? null : it.accessory}
           </View>

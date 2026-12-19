@@ -1,3 +1,4 @@
+import { SKINCARE_APP_CATEGORIES } from './beautyProducts';
 import { useEffect, useState } from 'react';
 import { Category, Concern, Coverage, PRODUCTS, SkinType, Tier } from './data/products';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -89,6 +90,30 @@ export async function ratingSummary(productId: string) {
   const { data, error } = await supabase.rpc('product_rating_summary', { p_product: productId });
   if (error || !data?.[0]) return null;
   return data[0] as { loves: number; oks: number; nopes: number; total: number };
+}
+
+export type LeaderRow = {
+  id: string; name: string; brand: string; category: string; imageUrl: string | null;
+  /** People using it, ratings, average stars (null until rated) and the blended score. */
+  users: number; ratings: number; avgStars: number | null; score: number;
+};
+
+/**
+ * Products ranked half by how many people use them and half by their stars (product_leaderboard).
+ * Empty offline, or before the leaderboard function exists on the server.
+ */
+export async function productLeaderboard(kind: 'skincare' | 'makeup', limit = 30): Promise<LeaderRow[]> {
+  if (!isSupabaseConfigured) return [];
+  const { data, error } = await supabase.rpc('product_leaderboard', {
+    p_skincare: SKINCARE_APP_CATEGORIES,
+    p_makeup: kind === 'makeup',
+    p_limit: limit,
+  });
+  if (error || !Array.isArray(data)) return [];
+  return data.map((r) => ({
+    id: r.product_id, name: r.name, brand: r.brand ?? '', category: r.category, imageUrl: r.image_url ?? null,
+    users: r.users, ratings: r.ratings, avgStars: r.avg_stars == null ? null : Number(r.avg_stars), score: Number(r.score),
+  }));
 }
 
 export type BrandRow = { brand: string; score: number; ratings: number; raters: number; loves: number };

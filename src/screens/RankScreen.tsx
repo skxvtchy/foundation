@@ -2,18 +2,20 @@ import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { BeautyProduct, beautyProductsPage } from '../beautyProducts';
-import { BrandRow, brandLeaderboard } from '../catalog';
+import { BrandRow, brandLeaderboard, LeaderRow, productLeaderboard } from '../catalog';
 import { GridBadge, GridSection, ProductGrid, RateStar } from '../components/ProductGrid';
+import { Stars } from '../components/Stars';
 import { ProductGridSkeleton } from '../components/Skeleton';
 import { Member } from '../data/leaderboard';
-import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
-import { bucketOf, ranked, scores } from '../ranking';
+import { Category, CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
+import { ranked } from '../ranking';
 import { createStyles, useTheme } from '../theme';
 import { JournalEntry, Rating, productUsage } from '../useAppData';
 
 type Props = {
   entries: JournalEntry[];
   ratings: Record<string, Rating>;
+  notes: Record<string, string>;
   opened: Record<string, string>;
   customProducts: CustomProduct[];
   ranking: string[];
@@ -23,12 +25,11 @@ type Props = {
   me?: Member;
 };
 
-/** Beli-style ranking as a grid: every rated product with its place and score out of 10, then ones to rate. */
-export function RankScreen({ entries, ratings, opened, customProducts, ranking, onRate }: Props) {
+/** Your ranking (stars and notes) and everyone's: products by use and stars, and brands by stars. */
+export function RankScreen({ entries, ratings, notes, opened, customProducts, ranking, onRate }: Props) {
   const styles = useStyles();
   const [tab, setTab] = useState<'yours' | 'brands'>('brands');
   const usage = productUsage(entries);
-  const score = scores(ranking, ratings);
   const list = ranked(ranking, ratings)
     .map((id) => ({ id, p: findProduct(id, customProducts) }))
     .filter((x) => !!x.p);
@@ -55,28 +56,22 @@ export function RankScreen({ entries, ratings, opened, customProducts, ranking, 
       {list.length === 0 ? (
         <View style={styles.empty}>
           <Text style={styles.emptyTitle}>Rate your first product</Text>
-          <Text style={styles.emptyText}>Say if you liked it, then compare it with others. Each product gets a score out of 10.</Text>
+          <Text style={styles.emptyText}>Give it 1 to 5 stars and add a note if you like.</Text>
         </View>
       ) : (
         <>
           <GridSection title="Your ranking" right={`${list.length} rated`} />
           <ProductGrid
             onPress={onRate}
-            items={list.map(({ id, p }, i) => {
-              const b = bucketOf(ratings[id]);
-              return {
-                id,
-                name: p!.name,
-                category: p!.category,
-                meta: `${p!.brand || CATEGORY_LABEL[p!.category]}${usage[id] ? ` · used ${usage[id].count}×` : ''}`,
-                badge: <GridBadge text={`#${i + 1}`} tone={i < 3 ? 'dark' : 'light'} />,
-                rating: (
-                  <View style={[styles.score, { borderColor: b.color }]}>
-                    <Text style={[styles.scoreText, { color: b.color }]}>{score[id].toFixed(1)}</Text>
-                  </View>
-                ),
-              };
-            })}
+            items={list.map(({ id, p }, i) => ({
+              id,
+              name: p!.name,
+              category: p!.category,
+              image: p!.imageUrl,
+              meta: `${p!.brand || CATEGORY_LABEL[p!.category]}${usage[id] ? ` · used ${usage[id].count}×` : ''}`,
+              badge: <GridBadge text={`#${i + 1}`} tone={i < 3 ? 'dark' : 'light'} />,
+              extra: <StarsAndNote stars={ratings[id]} note={notes[id]} />,
+            }))}
           />
         </>
       )}
@@ -90,10 +85,9 @@ export function RankScreen({ entries, ratings, opened, customProducts, ranking, 
               id,
               name: p!.name,
               category: p!.category,
+              image: p!.imageUrl,
               meta: p!.brand || CATEGORY_LABEL[p!.category],
-              accessory: (
-                <RateStar onPress={() => onRate(id)} label={`Rate ${p!.name}`} />
-              ),
+              accessory: <RateStar onPress={() => onRate(id)} label={`Rate ${p!.name}`} />,
             }))}
           />
         </>
@@ -104,7 +98,7 @@ export function RankScreen({ entries, ratings, opened, customProducts, ranking, 
   );
 }
 
-/** The public leaderboard: brands by everyone's ratings, out of 10. */
+/** Everyone's: top products (half how many use them, half stars), then brands by stars. */
 function Brands() {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -117,23 +111,35 @@ function Brands() {
     };
   }, []);
   if (!rows) return <ProductGridSkeleton count={6} />;
-  // Nobody has rated anything yet: show the top picks for skincare and makeup instead of an empty page.
-  if (rows.length === 0) return <TopPicks />;
   return (
     <>
-      <GridSection title="Top brands" right="Everyone’s ratings" />
+      <TopPicks />
+      {rows.length > 0 && <GridSection title="Top brands" right="Everyone’s stars" />}
       {rows.map((r, i) => (
         <View key={r.brand} style={styles.brandRow}>
           <Text style={[styles.brandRank, i < 3 && { color: colors.rose }]}>{i + 1}</Text>
           <View style={{ flex: 1 }}>
             <Text style={styles.brandName} numberOfLines={1}>{r.brand}</Text>
-            <Text style={styles.brandMeta}>{r.ratings} rating{r.ratings === 1 ? '' : 's'} · {r.loves} loved</Text>
-          </View>
-          <View style={[styles.score, { borderColor: bucketOf(r.score >= 7 ? 'love' : r.score >= 4 ? 'ok' : 'nope').color }]}>
-            <Text style={[styles.scoreText, { color: bucketOf(r.score >= 7 ? 'love' : r.score >= 4 ? 'ok' : 'nope').color }]}>{r.score.toFixed(1)}</Text>
+            <View style={styles.brandStars}>
+              <Stars value={r.score} size={12} />
+              <Text style={styles.brandMeta}>{r.ratings} rating{r.ratings === 1 ? '' : 's'}</Text>
+            </View>
           </View>
         </View>
       ))}
+    </>
+  );
+}
+
+/** Stars, and your note under them, in a grid tile. */
+function StarsAndNote({ stars, note }: { stars: number; note?: string }) {
+  const styles = useStyles();
+  return (
+    <>
+      <View style={styles.tileStars}>
+        <Stars value={stars} size={11} />
+      </View>
+      {!!note && <Text style={styles.tileNote} numberOfLines={2}>“{note}”</Text>}
     </>
   );
 }
@@ -149,16 +155,29 @@ function spread(list: BeautyProduct[], n: number): BeautyProduct[] {
   return out;
 }
 
-/** Shown on the leaderboard until there are ratings: top skincare and makeup from the Shop, with photos. */
+type Pick = { id: string; name: string; brand: string; category: Category; imageUrl: string | null; users?: number; ratings?: number; avgStars?: number | null };
+
+const fromLeader = (r: LeaderRow): Pick => ({ ...r, category: r.category as Category });
+const fromShop = (p: BeautyProduct): Pick => ({ id: p.id, name: p.name, brand: p.brand, category: p.category, imageUrl: p.imageUrl });
+
+/**
+ * Top skincare and makeup, ranked half by how many people use them and half by their stars.
+ * Until the server has that ranking (or anyone uses anything), the Shop's top products stand in.
+ */
 function TopPicks() {
   const styles = useStyles();
-  // "See all" opens the whole ranked list of that section, numbered; first only the top 6 show.
+  // "See all" opens the whole ranked list of that section; first only the top 6 show.
   const [open, setOpen] = useState<{ skincare: boolean; makeup: boolean }>({ skincare: false, makeup: false });
-  const [picks, setPicks] = useState<{ skincare: BeautyProduct[]; makeup: BeautyProduct[] } | null>(null);
+  const [picks, setPicks] = useState<{ skincare: Pick[]; makeup: Pick[] } | null>(null);
   useEffect(() => {
     let live = true;
-    Promise.all([beautyProductsPage({ query: '', kind: 'skincare' }, 0, 60), beautyProductsPage({ query: '', kind: 'makeup' }, 0, 60)])
-      .then(([skincare, makeup]) => live && setPicks({ skincare: spread(skincare, 30), makeup: spread(makeup, 30) }))
+    const load = async (kind: 'skincare' | 'makeup'): Promise<Pick[]> => {
+      const top = await productLeaderboard(kind, 30);
+      if (top.length >= 3) return top.map(fromLeader);
+      return spread(await beautyProductsPage({ query: '', kind }, 0, 60), 30).map(fromShop);
+    };
+    Promise.all([load('skincare'), load('makeup')])
+      .then(([skincare, makeup]) => live && setPicks({ skincare, makeup }))
       .catch(() => live && setPicks({ skincare: [], makeup: [] }));
     return () => {
       live = false;
@@ -169,12 +188,12 @@ function TopPicks() {
     return (
       <View style={styles.empty}>
         <Text style={styles.emptyTitle}>No rankings yet</Text>
-        <Text style={styles.emptyText}>As people rate products, the best-loved ones show up here.</Text>
+        <Text style={styles.emptyText}>As people use and rate products, the favourites show up here.</Text>
       </View>
     );
   }
   const view = (id: string) => router.push({ pathname: '/product/[id]', params: { id } });
-  const section = (title: string, list: BeautyProduct[], kind: 'skincare' | 'makeup') =>
+  const section = (title: string, list: Pick[], kind: 'skincare' | 'makeup') =>
     list.length > 0 && (
       <>
         <GridSection
@@ -188,9 +207,10 @@ function TopPicks() {
             id: p.id,
             name: p.name,
             category: p.category,
-            meta: p.brand || CATEGORY_LABEL[p.category],
             image: p.imageUrl,
+            meta: p.users ? `${p.brand || CATEGORY_LABEL[p.category]} · ${p.users} using` : p.brand || CATEGORY_LABEL[p.category],
             badge: <GridBadge text={`#${i + 1}`} tone={i < 3 ? 'dark' : 'light'} />,
+            extra: p.avgStars ? <StarsAndNote stars={p.avgStars} /> : undefined,
           }))}
         />
       </>
@@ -205,8 +225,6 @@ function TopPicks() {
 
 const useStyles = createStyles((colors) => ({
   body: { paddingBottom: 120 },
-  score: { width: 38, height: 38, borderRadius: 19, borderWidth: 2, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },
-  scoreText: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
   rate: { borderRadius: 999, borderWidth: 1, borderColor: colors.line, paddingHorizontal: 12, paddingVertical: 6 },
   seg: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 999, padding: 3, marginHorizontal: 20, marginTop: 14 },
   segBtn: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: 'center' },
@@ -216,7 +234,10 @@ const useStyles = createStyles((colors) => ({
   brandRow: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: 20, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.line },
   brandRank: { width: 24, fontSize: 17, color: colors.muted, fontVariant: ['tabular-nums'] },
   brandName: { fontSize: 16, color: colors.ink },
-  brandMeta: { fontSize: 12, color: colors.muted, marginTop: 2 },
+  brandMeta: { fontSize: 12, color: colors.muted },
+  tileStars: { marginTop: 5 },
+  tileNote: { fontSize: 12, color: colors.ink, fontStyle: 'italic', marginTop: 4, lineHeight: 16 },
+  brandStars: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: 3 },
   empty: { alignItems: 'center', gap: 6, paddingHorizontal: 32, paddingVertical: 40 },
   emptyTitle: { fontSize: 18, color: colors.ink },
   emptyText: { color: colors.muted, fontSize: 14, lineHeight: 20, textAlign: 'center' },

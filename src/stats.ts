@@ -85,7 +85,7 @@ export function trophies(entries: JournalEntry[], ratings: Record<string, Rating
   const best = longestStreak(entries);
   const tried = new Set([...Object.keys(productUsage(entries)), ...Object.keys(ratings)]).size;
   const looks = new Set(entries.filter((e) => e.lookId).map((e) => e.lookId)).size;
-  const loved = Object.values(ratings).filter((r) => r === 'love').length;
+  const loved = Object.values(ratings).filter((r) => r >= 4).length;
   return [
     { id: 'first', icon: { ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' }, title: 'First photo', detail: 'Take your first skincare history photo', earned: photos >= 1 },
     { id: 'week', icon: { ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }, title: '7-day streak', detail: 'A photo every day for a week', earned: best >= 7 },

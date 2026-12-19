@@ -71,7 +71,8 @@ function RootStack() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="undertone" />
         <Stack.Screen name="entry" />
-        <Stack.Screen name="paywall" options={{ presentation: 'modal' }} />
+        {/* Full screen, slides up; no swipe-down to dismiss: leaving is the small text at the bottom. */}
+        <Stack.Screen name="paywall" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: false }} />
         <Stack.Screen name="people" />
         {/* Search fades in over the feed. */}
         <Stack.Screen name="search" options={{ animation: 'fade' }} />

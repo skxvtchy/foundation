@@ -2,7 +2,6 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { Modal, Pressable, Text, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { createStyles, useTheme } from '../theme';
 import { FadeIn, PressableScale } from './Motion';
 
@@ -53,7 +52,6 @@ const PAGES: { icon: SymbolViewProps['name']; tint: string; bg: string; where: s
 export function FirstRunTutorial() {
   const styles = useStyles();
   const { colors } = useTheme();
-  const insets = useSafeAreaInsets();
   const [open, setOpen] = useState(false);
   const [page, setPage] = useState(0);
 
@@ -81,11 +79,11 @@ export function FirstRunTutorial() {
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={done}>
       <View style={styles.backdrop}>
-        <View style={[styles.card, { marginBottom: insets.bottom + 16 }]}>
+        <View style={styles.card}>
           <Pressable onPress={done} hitSlop={10} style={styles.skip} accessibilityRole="button">
             <Text style={styles.skipText}>Skip</Text>
           </Pressable>
-          <FadeIn key={page} distance={10}>
+          <FadeIn key={page} distance={10} style={styles.page}>
             <View style={[styles.icon, { backgroundColor: p.bg }]}>
               <SymbolView name={p.icon} size={30} tintColor={p.tint} />
             </View>
@@ -111,15 +109,16 @@ export function FirstRunTutorial() {
 }
 
 const useStyles = createStyles((colors) => ({
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'flex-end', paddingHorizontal: 14 },
-  card: { backgroundColor: colors.bg, borderRadius: 36, borderCurve: 'continuous', padding: 26, paddingTop: 30 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.45)', justifyContent: 'center', paddingHorizontal: 20 },
+  card: { backgroundColor: colors.bg, borderRadius: 36, borderCurve: 'continuous', padding: 26, paddingTop: 44 },
   skip: { position: 'absolute', top: 22, right: 24, zIndex: 1 },
   skipText: { color: colors.muted, fontSize: 15, fontWeight: '600' },
+  page: { alignItems: 'center' },
   icon: { width: 64, height: 64, borderRadius: 20, borderCurve: 'continuous', alignItems: 'center', justifyContent: 'center' },
   where: { color: colors.rose, fontSize: 12, fontWeight: '800', letterSpacing: 1.4, marginTop: 20 },
-  title: { color: colors.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.4, marginTop: 6 },
-  body: { color: colors.muted, fontSize: 16, lineHeight: 23, marginTop: 8, minHeight: 69 },
-  dots: { flexDirection: 'row', gap: 6, marginTop: 22, marginBottom: 18 },
+  title: { color: colors.ink, fontSize: 26, fontWeight: '800', letterSpacing: -0.4, marginTop: 6, textAlign: 'center' },
+  body: { color: colors.muted, fontSize: 16, lineHeight: 23, marginTop: 8, minHeight: 69, textAlign: 'center' },
+  dots: { flexDirection: 'row', alignSelf: 'center', gap: 6, marginTop: 22, marginBottom: 18 },
   dot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.line },
   next: { backgroundColor: colors.rose, borderRadius: 999, paddingVertical: 16, alignItems: 'center' },
   nextText: { color: '#fff', fontSize: 17, fontWeight: '700' },

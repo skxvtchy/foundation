@@ -1,3 +1,4 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   getAvailablePurchases,
   isEligibleForIntroOfferIOS,
@@ -10,7 +11,6 @@ import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../AuthContext';
-import { GlassIconButton } from '../components/GlassIconButton';
 import { FadeIn, PressableScale, Pulse, Shimmer } from '../components/Motion';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { ALL_SKUS, Billing, GIFT_SKU, LEVELS, LIFETIME_SKU, Level, SUBSCRIPTION_SKUS, iapAvailable } from '../iap';
@@ -54,15 +54,11 @@ export function PaywallScreen({ onClose }: { onClose?: () => void }) {
     setShowGift(true);
     return true;
   };
+  // Leaving first offers the gift (once); after that it really closes.
   const close = onClose && (() => (showGift || !offerGift() ? onClose() : undefined));
 
   return (
     <View style={styles.root}>
-      {close && (
-        <View style={styles.close}>
-          <GlassIconButton icon={ICONS.close} size={40} onPress={close} accessibilityLabel="Close" />
-        </View>
-      )}
       <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
         {store ? (
           <Store
@@ -70,6 +66,7 @@ export function PaywallScreen({ onClose }: { onClose?: () => void }) {
             onGiftReady={setGiftReady}
             onPurchaseCancelled={offerGift}
             onDeclineGift={() => (onClose ? onClose() : setShowGift(false))}
+            onSkip={close}
           />
         ) : (
           <>
@@ -79,6 +76,7 @@ export function PaywallScreen({ onClose }: { onClose?: () => void }) {
             <Highlights />
             <Compare />
             <NoStore />
+            {close && <Skip onPress={close} />}
           </>
         )}
       </ScrollView>
@@ -283,9 +281,11 @@ type StoreProps = {
   /** Apple's payment sheet was cancelled; returns true if the gift offer is now showing. */
   onPurchaseCancelled: () => boolean;
   onDeclineGift: () => void;
+  /** The small "not now" text at the bottom; leaves the paywall (after the gift offer). */
+  onSkip?: () => void;
 };
 
-function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: StoreProps) {
+function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift, onSkip }: StoreProps) {
   const { colors } = useTheme();
   const styles = useStyles();
   const { session } = useAuth();
@@ -426,9 +426,10 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
       <View style={styles.gift}>
         <Hero icon={ICONS.gift} />
         <FadeIn delay={80}>
-          <Text style={styles.title}>We have a gift{'\n'}for you</Text>
+          <Text style={styles.title}>Wait! A gift{'\n'}for you</Text>
           <Text style={styles.sub}>Here’s {giftOff}% off Baddies Premium, just for you. This offer won’t show again.</Text>
         </FadeIn>
+        <GiftTimer />
         <FadeIn delay={200} style={styles.giftCard}>
           <View style={styles.giftBadge}>
             <Text style={styles.giftBadgeText}>{giftOff}% OFF</Text>
@@ -451,10 +452,8 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
             Cancel anytime.
           </Text>
         </FadeIn>
-        <Pressable hitSlop={8} onPress={onDeclineGift} style={styles.noThanks} accessibilityRole="button">
-          <Text style={styles.noThanksText}>No thanks</Text>
-        </Pressable>
         <Legal onRestore={restore} restoring={busy === 'restore'} />
+        <Skip onPress={onDeclineGift} label="No thanks, I’ll pay full price later" />
       </View>
     );
   }
@@ -602,7 +601,54 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: St
       )}
 
       <Legal onRestore={restore} restoring={busy === 'restore'} />
+      {onSkip && <Skip onPress={onSkip} />}
     </>
+  );
+}
+
+/** The quiet way out, at the very bottom (instead of a close button). */
+function Skip({ onPress, label = 'Not now, continue with limited features' }: { onPress: () => void; label?: string }) {
+  const styles = useStyles();
+  return (
+    <Pressable hitSlop={10} onPress={onPress} style={styles.skip} accessibilityRole="button">
+      <Text style={styles.skipText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const GIFT_HOURS = 3;
+const GIFT_DEADLINE_KEY = 'baddies.giftDeadline';
+
+/** "Offer ends in 2:59:59": 3 hours from when the gift first shows, kept across app restarts. */
+function GiftTimer() {
+  const styles = useStyles();
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [now, setNow] = useState(0);
+  useEffect(() => {
+    AsyncStorage.getItem(GIFT_DEADLINE_KEY)
+      .then((raw) => {
+        const saved = Number(raw);
+        if (saved > Date.now()) return setDeadline(saved);
+        const next = Date.now() + GIFT_HOURS * 3600_000;
+        setDeadline(next);
+        AsyncStorage.setItem(GIFT_DEADLINE_KEY, String(next)).catch(() => {});
+      })
+      .catch(() => setDeadline(Date.now() + GIFT_HOURS * 3600_000));
+    const t = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(t);
+  }, []);
+  if (!deadline || !now) return null;
+  const left = Math.max(0, Math.round((deadline - now) / 1000));
+  const h = Math.floor(left / 3600);
+  const m = String(Math.floor((left % 3600) / 60)).padStart(2, '0');
+  const sec = String(left % 60).padStart(2, '0');
+  return (
+    <FadeIn delay={140} style={styles.timer}>
+      <SymbolView name={{ ios: 'clock.fill', android: 'schedule', web: 'schedule' }} size={14} tintColor="#fff" fallback={null} />
+      <Text style={styles.timerText} accessibilityLabel={`Offer ends in ${h} hours ${Number(m)} minutes`}>
+        {left > 0 ? `Offer ends in ${h}:${m}:${sec}` : 'Last chance'}
+      </Text>
+    </FadeIn>
   );
 }
 
@@ -886,8 +932,13 @@ const useStyles = createStyles((colors) => ({
   giftOld: { fontSize: 18, color: colors.tertiary, textDecorationLine: 'line-through' },
   giftNew: { fontSize: 32, fontWeight: '600', color: colors.ink, letterSpacing: -0.5 },
   giftPer: { fontSize: 15, color: colors.muted },
-  noThanks: { alignSelf: 'center', marginTop: 16, padding: 6 },
-  noThanksText: { color: colors.muted, fontSize: 15, fontWeight: '600' },
+  skip: { alignSelf: 'center', marginTop: 18, padding: 6 },
+  skipText: { color: colors.tertiary, fontSize: 12, textAlign: 'center' },
+  timer: {
+    alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.rose, borderRadius: 999,
+    paddingHorizontal: 14, paddingVertical: 7, marginTop: 14,
+  },
+  timerText: { color: '#fff', fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
 
   error: {
     color: colors.bad, backgroundColor: colors.badSoft, borderRadius: 12, padding: 12, marginTop: 16, fontSize: 14,

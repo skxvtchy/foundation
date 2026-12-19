@@ -32,5 +32,5 @@ export function ProductThumb({ category, size = 56 }: { category: Category; size
 }
 
 const styles = StyleSheet.create({
-  tile: { alignItems: 'center', justifyContent: 'center' },
+  tile: { alignItems: 'center', justifyContent: 'center', borderCurve: 'continuous' },
 });

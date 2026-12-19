@@ -6,7 +6,8 @@ import { ReminderToggle } from '../components/ReminderToggle';
 import { CATEGORY_LABEL, Category, CustomProduct, KIT_SECTIONS, Profile, findProduct } from '../data/products';
 import { addMonths, formatDate, fromKey, today } from '../dates';
 import { ExpiryInfo, ExpiryStatus, SHELF_LIFE_MONTHS, expiryInfo, expiryLabel } from '../expiry';
-import { bucketOf, scores } from '../ranking';
+import { STAR_WORDS } from '../ranking';
+import { Stars } from '../components/Stars';
 import { recommend } from '../recommend';
 import { radius, createStyles, Palette, useTheme } from '../theme';
 import { JournalEntry, Rating, productUsage } from '../useAppData';
@@ -50,7 +51,6 @@ export function MyProductsScreen({ profile, entries, ratings, ranking, customPro
   const styles = useStyles();
   const [editing, setEditing] = useState<string | null>(null);
   const usage = productUsage(entries);
-  const score = scores(ranking, ratings);
   const triedIds = Array.from(new Set([...Object.keys(usage), ...Object.keys(ratings), ...Object.keys(opened)]));
   const tried = triedIds
     .map((id) => {
@@ -60,7 +60,7 @@ export function MyProductsScreen({ profile, entries, ratings, ranking, customPro
     .filter((x) => !!x.p)
     .sort((a, b) => (b.u?.last ?? '').localeCompare(a.u?.last ?? '') || (b.u?.count ?? 0) - (a.u?.count ?? 0));
 
-  const loved = tried.filter((t) => ratings[t.id] === 'love').length;
+  const loved = tried.filter((t) => (ratings[t.id] ?? 0) >= 4).length;
   const attention = tried
     .filter((t) => t.exp && t.exp.status !== 'fresh')
     .sort((a, b) => a.exp!.daysLeft - b.exp!.daysLeft);
@@ -145,13 +145,18 @@ export function MyProductsScreen({ profile, entries, ratings, ranking, customPro
             )}
             <Pressable
               onPress={() => onRate(id)}
-              style={[styles.rateRow, ratings[id] && { borderColor: bucketOf(ratings[id]).color }]}
+              style={[styles.rateRow, !!ratings[id] && { flexDirection: 'row', justifyContent: 'center', gap: 8 }]}
               accessibilityRole="button"
-              accessibilityLabel={ratings[id] ? `Rated ${score[id]?.toFixed(1)} out of 10. Re-rate` : 'Rate it'}
+              accessibilityLabel={ratings[id] ? `Rated ${ratings[id]} out of 5 stars. Re-rate` : 'Rate it'}
             >
-              <Text style={[styles.rateRowText, ratings[id] && { color: bucketOf(ratings[id]).color }]}>
-                {ratings[id] ? `${score[id]?.toFixed(1)} · ${bucketOf(ratings[id]).label}` : 'Rate it'}
-              </Text>
+              {ratings[id] ? (
+                <>
+                  <Stars value={ratings[id]} size={13} />
+                  <Text style={styles.rateRowText}>{STAR_WORDS[ratings[id] - 1]}</Text>
+                </>
+              ) : (
+                <Text style={styles.rateRowText}>Rate it</Text>
+              )}
             </Pressable>
           </FadeIn>
         ))}

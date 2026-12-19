@@ -1,11 +1,12 @@
-import { SymbolView, SymbolViewProps } from 'expo-symbols';
+import { SymbolView } from 'expo-symbols';
 import { ScrollView, Text, View } from 'react-native';
 import { FadeIn, Pulse } from '../components/Motion';
 import { ProductThumb } from '../components/ProductThumb';
+import { Stars } from '../components/Stars';
 import { CATEGORY_LABEL, CustomProduct, findProduct, KIT_SECTIONS } from '../data/products';
 import { addDays, formatDate, today } from '../dates';
 import { expiryInfo, expiryLabel } from '../expiry';
-import { radius, createStyles, Palette, useTheme } from '../theme';
+import { radius, createStyles, useTheme } from '../theme';
 import { JournalEntry, Rating, productUsage } from '../useAppData';
 
 type Props = {
@@ -16,12 +17,6 @@ type Props = {
 };
 
 const WINDOW_DAYS = 14;
-const RATING_BADGE: Record<Rating, SymbolViewProps['name']> = {
-  love: { ios: 'heart.fill', android: 'favorite', web: 'favorite' },
-  ok: { ios: 'hand.thumbsup.fill', android: 'thumb_up', web: 'thumb_up' },
-  nope: { ios: 'hand.thumbsdown.fill', android: 'thumb_down', web: 'thumb_down' },
-};
-const ratingTint = (colors: Palette): Record<Rating, string> => ({ love: colors.rose, ok: colors.good, nope: colors.muted });
 
 /** What's in your routine right now: products logged in the last two weeks, grouped like the kit. */
 export function UsingScreen({ entries, customProducts, opened, ratings }: Props) {
@@ -89,7 +84,7 @@ export function UsingScreen({ entries, customProducts, opened, ratings }: Props)
                   </Text>
                   <View style={styles.metaRow}>
                     {ratings[id] && (
-                      <SymbolView name={RATING_BADGE[ratings[id]]} size={12} tintColor={ratingTint(colors)[ratings[id]]} fallback={null} />
+                      <Stars value={ratings[id]} size={11} />
                     )}
                     <Text style={styles.meta}>
                       Used {u.count}× · last {u.last === today() ? 'today' : formatDate(u.last)}

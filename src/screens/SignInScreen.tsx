@@ -51,6 +51,9 @@ type Props = {
   embedded?: { onBack: () => void };
 };
 
+
+/** Google sign-in is hidden for now (its setup isn't finished); flip to true to bring the button back. */
+const GOOGLE_SIGN_IN = false;
 export function SignInScreen({ embedded }: Props = {}) {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -236,6 +239,7 @@ export function SignInScreen({ embedded }: Props = {}) {
                   </PressableScale>
                 </FadeIn>
               )}
+              {GOOGLE_SIGN_IN && (
               <FadeIn delay={130}>
               <PressableScale
                 scaleTo={0.98}
@@ -256,6 +260,7 @@ export function SignInScreen({ embedded }: Props = {}) {
                 )}
               </PressableScale>
               </FadeIn>
+              )}
               <FadeIn delay={180}>
               <PressableScale scaleTo={0.98} style={styles.socialBtn} onPress={() => go('email')} accessibilityRole="button">
                 <View style={styles.socialIcon}>
