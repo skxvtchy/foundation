@@ -187,7 +187,7 @@ export function useAppData() {
         const opened = { ...d.opened, ...patch.opened.put };
         for (const id of patch.opened.del) delete opened[id];
         const delCustom = new Set([...patch.customProducts.del, ...patch.customProducts.put.map((p) => p.id)]);
-        // The server doesn't keep a product's photo and link yet: hold on to the phone's.
+        // Rows saved before the server kept photos and links have none: hold on to the phone's.
         const local = new Map(d.customProducts.map((p) => [p.id, p]));
         const pulled = patch.customProducts.put.map((p) => ({
           ...p,

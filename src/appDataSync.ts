@@ -31,7 +31,7 @@ type EntryRow = {
   scan: Record<string, string>;
 };
 type OpenedRow = { product_id: string; opened_on: string };
-type CustomRow = { id: string; name: string; brand: string; category: string };
+type CustomRow = { id: string; name: string; brand: string; category: string; image_url: string | null; link: string | null };
 type GlamRow = { id: string; look_id: string; look_name: string; kind: 'look' | 'steps'; photos: string[]; created_at: string };
 
 type Rows = {
@@ -46,7 +46,7 @@ type AnyRow = Rows[TableName][string];
 const TABLES: Record<TableName, { key: string; columns: string }> = {
   journal_entries: { key: 'id', columns: 'id,date,note,product_ids,look_id,rating,photo,scan' },
   opened_products: { key: 'product_id', columns: 'product_id,opened_on' },
-  custom_products: { key: 'id', columns: 'id,name,brand,category' },
+  custom_products: { key: 'id', columns: 'id,name,brand,category,image_url,link' },
   glam_history: { key: 'id', columns: 'id,look_id,look_name,kind,photos,created_at' },
 };
 const NAMES = Object.keys(TABLES) as TableName[];
@@ -134,9 +134,10 @@ function toRows(local: LocalData): Rows {
     journal_entries: Object.fromEntries(local.entries.map((e) => [e.id, entryRow(e)])),
     opened_products: Object.fromEntries(Object.entries(local.opened).map(([product_id, opened_on]) => [product_id, { product_id, opened_on }])),
     custom_products: Object.fromEntries(
-      // Photo and link (imageUrl, link) stay on the phone until custom_products has those columns
-      // (migration 20261239000000_custom_products_link.sql), then add them here and to TABLES.
-      local.customProducts.map((p) => [p.id, { id: p.id, name: p.name, brand: p.brand ?? '', category: p.category }]),
+      local.customProducts.map((p) => [
+        p.id,
+        { id: p.id, name: p.name, brand: p.brand ?? '', category: p.category, image_url: p.imageUrl ?? null, link: p.link ?? null },
+      ]),
     ),
     glam_history: Object.fromEntries(local.glam.map((g) => [g.id, glamRow(g)])),
   };
@@ -229,7 +230,12 @@ export async function pull(userId: string, local: LocalData): Promise<PullResult
         del: take.opened_products.del,
       },
       customProducts: {
-        put: (take.custom_products.put as CustomRow[]).map((r) => ({ ...r, category: r.category as CustomProduct['category'] })),
+        put: (take.custom_products.put as CustomRow[]).map(({ image_url, link, ...r }) => ({
+          ...r,
+          category: r.category as CustomProduct['category'],
+          imageUrl: image_url ?? undefined,
+          link: link ?? undefined,
+        })),
         del: take.custom_products.del,
       },
     },
