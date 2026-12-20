@@ -15,7 +15,7 @@ export default function PaywallRoute() {
   }, [active]);
   if (active) return null;
   return (
-    <Screen>
+    <Screen scrolls>
       <PaywallScreen onClose={leave} />
     </Screen>
   );

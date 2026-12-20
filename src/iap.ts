@@ -2,7 +2,7 @@ import { requireOptionalNativeModule } from 'expo';
 import { Platform } from 'react-native';
 
 /**
- * Two paid levels, each by the month or by the year, plus Lifetime. Free has no Glam scans.
+ * Two paid levels, each by the month or by the year, all with a free trial. Free has no Glam scans.
  * Product IDs can't be renamed in App Store Connect, so the levels use the existing ones:
  *   Premium: baddies.pro.monthly ($9.99) / baddies.pro.yearly ($83.99, 30% off): 3 scans a week
  *   Pro:     baddies.max.monthly ($19.99) / baddies.max.yearly ($167.99, 30% off): 7 scans a week
@@ -30,8 +30,8 @@ export const SUBSCRIPTION_SKUS = LEVELS.flatMap((l) => [l.sku.yearly, l.sku.mont
 const LEGACY_SKUS = ['baddies.starter.monthly', 'baddies.starter.yearly'];
 
 /**
- * Pay once, Pro forever: a non-consumable in-app purchase (not a subscription).
- * Create it in App Store Connect → In-App Purchases.
+ * Pay once, Pro forever: a non-consumable in-app purchase. No longer offered on the paywall (it can't
+ * have a free trial), but still honoured for anyone who bought it.
  */
 export const LIFETIME_SKU = 'baddies.lifetime';
 export const LIFETIME_LEVEL: Level = 'pro';

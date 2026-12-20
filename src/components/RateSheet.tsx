@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { SymbolView } from 'expo-symbols';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useBeautyProduct } from '../beautyProducts';
 import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
@@ -43,14 +43,31 @@ function Sheet({ productId, ratings, notes, customProducts, onDone, onRemove, on
   const styles = useStyles();
   const insets = useSafeAreaInsets();
   const product = findProduct(productId, customProducts);
-  const { product: shop } = useBeautyProduct(productId);
+  const { product: shop, loading } = useBeautyProduct(productId);
   const [stars, setStars] = useState<Rating | null>(ratings[productId] ?? null);
   const [note, setNote] = useState(notes[productId] ?? '');
   const rated = !!ratings[productId];
   const image = shop?.imageUrl ?? product?.imageUrl ?? null;
   const name = product?.name ?? shop?.name;
   const category = product?.category ?? shop?.category;
-  if (!name || !category) return null;
+  // Never leave just a dark screen: show a spinner while the product loads, and a way out if it's gone.
+  if (!name || !category) {
+    return (
+      <View style={[styles.sheet, styles.sheetEmpty, { paddingBottom: insets.bottom + 16 }]}>
+        <View style={styles.grabber} />
+        {loading ? (
+          <ActivityIndicator color={colors.rose} />
+        ) : (
+          <>
+            <Text style={styles.question}>Couldn’t find this product</Text>
+            <Pressable onPress={onClose} hitSlop={8} accessibilityRole="button" style={styles.footer}>
+              <Text style={styles.footerText}>Close</Text>
+            </Pressable>
+          </>
+        )}
+      </View>
+    );
+  }
 
   return (
     <View style={[styles.sheet, { paddingBottom: insets.bottom + 16 }]}>
@@ -133,6 +150,7 @@ const useStyles = createStyles((colors) => ({
     borderTopLeftRadius: 32, borderTopRightRadius: 32, paddingHorizontal: 20, paddingTop: 10,
     shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 20, shadowOffset: { width: 0, height: -4 },
   },
+  sheetEmpty: { minHeight: 180, alignItems: 'center' },
   grabber: { alignSelf: 'center', width: 38, height: 5, borderRadius: 3, backgroundColor: colors.line, marginBottom: 16 },
   productHead: { flexDirection: 'row', alignItems: 'center', gap: 14 },
   thumb: {

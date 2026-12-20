@@ -8,12 +8,14 @@ import {
   type ProductSubscription,
 } from 'expo-iap';
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Alert, Animated, Easing, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useAuth } from '../AuthContext';
+import { GlassIconButton } from '../components/GlassIconButton';
 import { FadeIn, PressableScale, Pulse, Shimmer } from '../components/Motion';
+import { tap } from '../haptics';
 import { isSupabaseConfigured } from '../lib/supabase';
-import { ALL_SKUS, Billing, GIFT_SKU, LEVELS, LIFETIME_SKU, Level, SUBSCRIPTION_SKUS, iapAvailable } from '../iap';
+import { ALL_SKUS, Billing, GIFT_SKU, LEVELS, Level, SUBSCRIPTION_SKUS, iapAvailable } from '../iap';
 import { openLegal } from '../legal';
 import { useSubscription } from '../SubscriptionContext';
 import { scriptFont, createStyles, useTheme } from '../theme';
@@ -56,20 +58,24 @@ export function PaywallScreen({ onClose }: { onClose?: () => void }) {
   };
   // Leaving first offers the gift (once); after that it really closes.
   const close = onClose && (() => (showGift || !offerGift() ? onClose() : undefined));
+  // The gift is tapped for at the very bottom; it should open from the top, not halfway down.
+  const scroller = useRef<React.ComponentRef<typeof ScrollView>>(null);
+  useEffect(() => {
+    if (showGift) scroller.current?.scrollTo({ y: 0, animated: false });
+  }, [showGift]);
 
   return (
     <View style={styles.root}>
-      <ScrollView contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
-        {store ? (
-          <Store
-            showGift={showGift}
-            onGiftReady={setGiftReady}
-            onPurchaseCancelled={offerGift}
-            onDeclineGift={() => (onClose ? onClose() : setShowGift(false))}
-            onSkip={close}
-          />
-        ) : (
-          <>
+      {store ? (
+        <Store
+          scroller={scroller}
+          showGift={showGift}
+          onGiftReady={setGiftReady}
+          onPurchaseCancelled={offerGift}
+          onDeclineGift={() => (onClose ? onClose() : setShowGift(false))}
+        />
+      ) : (
+        <ScrollView ref={scroller} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
             <Hero icon={ICONS.crown} />
             <Header title={'Unlock Baddies\nPremium'} sub="Try every look on your own face before you buy a thing." />
             <SocialProof delay={240} />
@@ -77,9 +83,8 @@ export function PaywallScreen({ onClose }: { onClose?: () => void }) {
             <Compare />
             <NoStore />
             {close && <Skip onPress={close} />}
-          </>
-        )}
-      </ScrollView>
+        </ScrollView>
+      )}
     </View>
   );
 }
@@ -99,6 +104,131 @@ function Hero({ icon }: { icon: Icon }) {
         <SymbolView name={icon} size={40} tintColor="#fff" fallback={<Text style={styles.heroFallback}>B</Text>} />
       </View>
     </FadeIn>
+  );
+}
+
+const native = Platform.OS !== 'web';
+const SPARKS = 10;
+
+const INTRO_MS = 2200;
+
+/** First a "wait a moment…" beat with the wrapped gift shaking, then the offer itself. */
+function GiftStage({ children }: { children: React.ReactNode }) {
+  const [revealed, setRevealed] = useState(false);
+  const [out] = useState(() => new Animated.Value(1));
+  useEffect(() => {
+    const anim = Animated.sequence([
+      Animated.delay(INTRO_MS),
+      Animated.timing(out, { toValue: 0, duration: 280, easing: Easing.in(Easing.cubic), useNativeDriver: native }),
+    ]);
+    anim.start(({ finished }) => finished && setRevealed(true));
+    return () => anim.stop();
+  }, [out]);
+  if (revealed) return <>{children}</>;
+  return (
+    <Animated.View style={{ flex: 1, justifyContent: 'center', opacity: out, transform: [{ scale: out.interpolate({ inputRange: [0, 1], outputRange: [1.08, 1] }) }] }}>
+      <GiftIntro />
+    </Animated.View>
+  );
+}
+
+function GiftIntro() {
+  const styles = useStyles();
+  const [shake] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    tap('light');
+    const one = Animated.sequence([
+      Animated.timing(shake, { toValue: 1, duration: 360, easing: Easing.linear, useNativeDriver: native }),
+      Animated.timing(shake, { toValue: 0, duration: 0, useNativeDriver: native }),
+      Animated.delay(180),
+    ]);
+    const loop = Animated.loop(one);
+    loop.start();
+    return () => loop.stop();
+  }, [shake]);
+  const rotate = shake.interpolate({ inputRange: [0, 0.25, 0.5, 0.75, 1], outputRange: ['-6deg', '8deg', '-12deg', '6deg', '-6deg'] });
+  const lift = shake.interpolate({ inputRange: [0, 0.5, 1], outputRange: [0, -6, 0] });
+  return (
+    <View style={styles.giftIntro}>
+      <FadeIn distance={8}>
+        <View style={styles.hero}>
+          <Pulse style={styles.heroGlowOuter} min={0.8}>
+            {null}
+          </Pulse>
+          <Animated.View style={[styles.heroTile, { transform: [{ translateY: lift }, { rotate }] }]}>
+            <SymbolView name={ICONS.gift} size={40} tintColor="#fff" fallback={<Text style={styles.heroFallback}>B</Text>} />
+          </Animated.View>
+        </View>
+      </FadeIn>
+      <FadeIn delay={250} duration={600}>
+        <Text style={styles.title}>Wait a moment…</Text>
+      </FadeIn>
+      <FadeIn delay={900} duration={600}>
+        <Text style={styles.sub}>There’s something new for you</Text>
+      </FadeIn>
+    </View>
+  );
+}
+
+/** The gift arriving: it pops in with a bounce and a wiggle, and a ring of sparkles bursts out. */
+function GiftHero() {
+  const styles = useStyles();
+  const [pop] = useState(() => new Animated.Value(0));
+  const [wiggle] = useState(() => new Animated.Value(0));
+  const [burst] = useState(() => new Animated.Value(0));
+  useEffect(() => {
+    tap('medium');
+    const anim = Animated.sequence([
+      Animated.parallel([
+        Animated.spring(pop, { toValue: 1, friction: 5, tension: 40, useNativeDriver: native }),
+        Animated.timing(burst, { toValue: 1, duration: 1100, delay: 150, easing: Easing.out(Easing.cubic), useNativeDriver: native }),
+      ]),
+      Animated.timing(wiggle, { toValue: 1, duration: 700, easing: Easing.linear, useNativeDriver: native }),
+    ]);
+    anim.start();
+    return () => anim.stop();
+  }, [pop, wiggle, burst]);
+  const scale = pop.interpolate({ inputRange: [0, 1], outputRange: [0.2, 1] });
+  const rotate = Animated.add(
+    pop.interpolate({ inputRange: [0, 1], outputRange: [-40, -6] }),
+    wiggle.interpolate({ inputRange: [0, 0.2, 0.4, 0.6, 0.8, 1], outputRange: [0, 10, -8, 6, -3, 0] }),
+  ).interpolate({ inputRange: [-360, 360], outputRange: ['-360deg', '360deg'] });
+  return (
+    <View style={styles.hero}>
+      <Animated.View style={[StyleSheet.absoluteFill, styles.center, { opacity: pop.interpolate({ inputRange: [0, 0.4], outputRange: [0, 1], extrapolate: 'clamp' }) }]}>
+        <Pulse style={styles.heroGlowOuter} min={0.86}>
+          {null}
+        </Pulse>
+        <Pulse style={styles.heroGlowInner} min={0.94}>
+          {null}
+        </Pulse>
+      </Animated.View>
+      {Array.from({ length: SPARKS }, (_, i) => {
+        const a = (i / SPARKS) * Math.PI * 2;
+        const far = i % 2 ? 66 : 80;
+        return (
+          <Animated.View
+            key={i}
+            pointerEvents="none"
+            style={[
+              styles.spark,
+              i % 3 === 0 && styles.sparkGold,
+              {
+                opacity: burst.interpolate({ inputRange: [0, 0.15, 0.7, 1], outputRange: [0, 1, 1, 0] }),
+                transform: [
+                  { translateX: burst.interpolate({ inputRange: [0, 1], outputRange: [0, Math.cos(a) * far] }) },
+                  { translateY: burst.interpolate({ inputRange: [0, 1], outputRange: [0, Math.sin(a) * far] }) },
+                  { scale: burst.interpolate({ inputRange: [0, 0.3, 1], outputRange: [0.4, 1.2, 0.6] }) },
+                ],
+              },
+            ]}
+          />
+        );
+      })}
+      <Animated.View style={[styles.heroTile, { transform: [{ scale }, { rotate }] }]}>
+        <SymbolView name={ICONS.gift} size={40} tintColor="#fff" fallback={<Text style={styles.heroFallback}>B</Text>} />
+      </Animated.View>
+    </View>
   );
 }
 
@@ -186,8 +316,40 @@ function Highlights() {
   );
 }
 
-function Compare() {
+/** Free, Premium and Pro side by side: Pro is Premium with a Glam scan every day. */
+function Compare({ tiers }: { tiers?: boolean }) {
   const styles = useStyles();
+  if (tiers) {
+    const [premium, pro] = LEVELS;
+    return (
+      <FadeIn delay={500} style={styles.table}>
+        <View style={styles.tableHead}>
+          <Text style={[styles.tableTitle, { flex: 1 }]}>Compare plans</Text>
+          <Text style={[styles.colHead, styles.colNarrow]}>Free</Text>
+          <Text style={[styles.colHead, styles.colNarrow, styles.colPremium]}>{premium.name}</Text>
+          <Text style={[styles.colHead, styles.colNarrow, styles.colPremium]}>{pro.name}</Text>
+        </View>
+        <View style={styles.tableRow}>
+          <Text style={styles.feature}>Glam scans a week</Text>
+          <View style={[styles.col, styles.colNarrow]}><Dash /></View>
+          <View style={[styles.col, styles.colNarrow, styles.colPremiumCell]}>
+            <Text style={styles.scanCount}>{premium.scansPerWeek}</Text>
+          </View>
+          <View style={[styles.col, styles.colNarrow, styles.colPremiumCell]}>
+            <Text style={styles.scanCount}>{pro.scansPerWeek}</Text>
+          </View>
+        </View>
+        {FEATURES.map((f) => (
+          <View key={f.title} style={[styles.tableRow, styles.tableLine]}>
+            <Text style={styles.feature}>{f.title}</Text>
+            <View style={[styles.col, styles.colNarrow]}>{f.free ? <Check /> : <Dash />}</View>
+            <View style={[styles.col, styles.colNarrow, styles.colPremiumCell]}><Check premium /></View>
+            <View style={[styles.col, styles.colNarrow, styles.colPremiumCell]}><Check premium /></View>
+          </View>
+        ))}
+      </FadeIn>
+    );
+  }
   return (
     <FadeIn delay={500} style={styles.table}>
       <View style={styles.tableHead}>
@@ -256,11 +418,11 @@ function Timeline({ days, price }: { days: number; price: string }) {
 }
 
 /** The primary button: springs when pressed, with a soft light sweeping across it. */
-function Cta({ label, onPress, disabled, busy }: { label: string; onPress?: () => void; disabled?: boolean; busy?: boolean }) {
+function Cta({ label, onPress, disabled, busy, flush }: { label: string; onPress?: () => void; disabled?: boolean; busy?: boolean; flush?: boolean }) {
   const styles = useStyles();
   return (
     <PressableScale
-      style={[styles.cta, disabled && styles.ctaOff]}
+      style={[styles.cta, flush && styles.ctaFlush, disabled && styles.ctaOff]}
       onPress={onPress}
       disabled={disabled}
       scaleTo={0.97}
@@ -276,28 +438,27 @@ function Cta({ label, onPress, disabled, busy }: { label: string; onPress?: () =
 }
 
 type StoreProps = {
+  scroller: React.RefObject<React.ComponentRef<typeof ScrollView> | null>;
   showGift: boolean;
   onGiftReady: (ready: boolean) => void;
   /** Apple's payment sheet was cancelled; returns true if the gift offer is now showing. */
   onPurchaseCancelled: () => boolean;
   onDeclineGift: () => void;
-  /** The small "not now" text at the bottom; leaves the paywall (after the gift offer). */
-  onSkip?: () => void;
 };
 
-function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift, onSkip }: StoreProps) {
+function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: StoreProps) {
   const { colors } = useTheme();
   const styles = useStyles();
   const { session } = useAuth();
   const { verifyTransaction } = useSubscription();
-  // Premium or Pro, by the month or the year (yearly, with the free trial, picked by default), or Lifetime.
+  // Premium or Pro, by the month or the year (yearly picked by default). Every plan has the free trial,
+  // so Lifetime (a one-time purchase, which can't have one) isn't sold here; old buyers keep it via ALL_SKUS.
   const [billing, setBilling] = useState<Billing>('yearly');
   const [level, setLevel] = useState<Level>('premium');
-  const [lifetime, setLifetime] = useState(false);
   const [busy, setBusy] = useState<null | 'buy' | 'restore'>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const { connected, subscriptions, products, fetchProducts, requestPurchase, finishTransaction, restorePurchases } = useIAP({
+  const { connected, subscriptions, fetchProducts, requestPurchase, finishTransaction, restorePurchases } = useIAP({
     // Confirm with our server (which asks Apple) before finishing, so a dropped connection
     // leaves the transaction unfinished and StoreKit delivers it again next launch.
     onPurchaseSuccess: async (purchase: Purchase) => {
@@ -325,7 +486,6 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift, onSk
   useEffect(() => {
     if (!connected) return;
     fetchProducts({ skus: [...SUBSCRIPTION_SKUS, GIFT_SKU], type: 'subs' })
-      .then(() => fetchProducts({ skus: [LIFETIME_SKU], type: 'in-app' }))
       .catch((e) => setError(String(e)));
     const timer = setTimeout(() => setSlow(true), 10000);
     return () => clearTimeout(timer);
@@ -340,23 +500,29 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift, onSk
     (p): p is ProductSubscription => !!p,
   );
   const sub = (l: Level, b: Billing) => subscriptions.find((s) => s.id === LEVELS.find((x) => x.key === l)!.sku[b]);
-  const plan = lifetime ? undefined : sub(level, billing);
+  const plan = sub(level, billing);
   // How much cheaper annual is than 12 months of the same level, from the real prices.
   const annualOffFor = (l: Level) => {
     const y = sub(l, 'yearly');
     return y ? savings(y, plans.filter((p) => LEVELS.find((x) => x.key === l)!.sku.monthly === p.id)) : 0;
   };
   const annualOff = annualOffFor(level);
-  // Lifetime (Pro forever) against a year of Pro by the month.
-  const life = products.find((p) => p.id === LIFETIME_SKU);
-  const proMonthly = sub('pro', 'monthly');
-  const lifeOff = life?.price && proMonthly?.price ? Math.round((1 - life.price / (proMonthly.price * 12)) * 100) : 0;
+  // What a year costs paying monthly (12 × the monthly price), shown next to the yearly price.
+  const yearOfMonthly = (l: Level) => {
+    const m = sub(l, 'monthly');
+    return m?.price ? money(m.price * 12, m.currency) : null;
+  };
 
   // The gift: only when the App Store has the product and it really is cheaper than the regular yearly plan.
+  // Its discount is shown against a year of Premium paid monthly (the real price of 12 monthly payments),
+  // so a gift priced at $59.99 reads "50% off" while still only undercutting Premium yearly by about 30%.
   const yearly = sub('premium', 'yearly');
+  const monthly = sub('premium', 'monthly');
   const gift = subscriptions.find((s) => s.id === GIFT_SKU);
-  const giftOff = yearly?.price && gift?.price ? Math.round((1 - gift.price / yearly.price) * 100) : 0;
-  const giftReady = !!gift && giftOff > 0;
+  const giftBase = monthly?.price ? monthly.price * 12 : yearly?.price;
+  const giftOff = giftBase && gift?.price ? Math.round((1 - gift.price / giftBase) * 100) : 0;
+  const giftReady = !!gift && !!yearly?.price && !!gift.price && gift.price < yearly.price && giftOff > 0;
+  const giftOld = (giftBase && money(giftBase, gift?.currency)) || yearly?.displayPrice;
   useEffect(() => onGiftReady(giftReady), [giftReady, onGiftReady]);
 
   // Only offer the free trial to people Apple will actually give it to (one trial per subscription group).
@@ -376,13 +542,13 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift, onSk
   const trialFor = (p: ProductSubscription) => (trialOk ? freeTrial(p) : null);
   const trial = plan ? trialFor(plan) : null;
 
-  const buy = async (p: { id: string } | undefined, kind: 'subs' | 'in-app' = p?.id === LIFETIME_SKU ? 'in-app' : 'subs') => {
+  const buy = async (p: { id: string } | undefined) => {
     if (!p || busy) return;
     setBusy('buy');
     setError(null);
     try {
       await requestPurchase({
-        type: kind,
+        type: 'subs',
         request: {
           // Links the App Store transaction to this account, so renewal notifications find the right user.
           apple: { sku: p.id, appAccountToken: session?.user.id ?? null, andDangerouslyFinishTransactionAutomatically: false },
@@ -423,44 +589,71 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift, onSk
   if (showGift && gift && yearly) {
     const giftTrial = trialFor(gift);
     return (
+      <GiftStage>
+      <ScrollView
+        ref={scroller}
+        contentContainerStyle={[styles.scroll, styles.scrollUnderBar]}
+        showsVerticalScrollIndicator={false}
+      >
       <View style={styles.gift}>
-        <Hero icon={ICONS.gift} />
-        <FadeIn delay={80}>
+        <GiftHero />
+        <FadeIn delay={350} duration={600}>
           <Text style={styles.title}>Wait! A gift{'\n'}for you</Text>
-          <Text style={styles.sub}>Here’s {giftOff}% off Baddies Premium, just for you. This offer won’t show again.</Text>
+          <Text style={styles.sub}>Here’s {giftOff}% off a year of Baddies Premium, just for you. This offer won’t show again.</Text>
         </FadeIn>
         <GiftTimer />
-        <FadeIn delay={200} style={styles.giftCard}>
+        <FadeIn delay={700} duration={600} style={styles.giftCard}>
           <View style={styles.giftBadge}>
-            <Text style={styles.giftBadgeText}>{giftOff}% OFF</Text>
+            <Text style={styles.giftBadgeText}>
+              {giftOff}% OFF{giftTrial ? ` · ${trialLabel(giftTrial).toUpperCase()} FREE` : ''}
+            </Text>
           </View>
           <Text style={styles.giftPlan}>Yearly</Text>
           <View style={styles.giftPrices}>
-            <Text style={styles.giftOld}>{yearly.displayPrice}</Text>
+            <Text style={styles.giftOld}>{giftOld}</Text>
             <Text style={styles.giftNew}>{gift.displayPrice}</Text>
             <Text style={styles.giftPer}>/ {period(gift)}</Text>
           </View>
-          {perMonth(gift) && <Text style={styles.planSub}>Only {perMonth(gift)} a month</Text>}
+          {perMonth(gift) && (
+            <Text style={styles.planSub}>
+              Only {perMonth(gift)} a month{monthly ? `, vs ${monthly.displayPrice} paying monthly` : ''}
+            </Text>
+          )}
         </FadeIn>
+        <Text style={styles.ctaSub}>
+          {giftTrial
+            ? `${trialLabel(giftTrial)} free, then ${gift.displayPrice} / ${period(gift)}. `
+            : `${gift.displayPrice} / ${period(gift)}. `}
+          Cancel anytime.
+        </Text>
         {error && <Text style={styles.error}>{error}</Text>}
-        <FadeIn delay={320}>
-          <Cta label={`Claim my ${giftOff}% off`} onPress={() => buy(gift)} disabled={!!busy} busy={busy === 'buy'} />
-          <Text style={styles.ctaSub}>
-            {giftTrial
-              ? `${trialLabel(giftTrial)} free, then ${gift.displayPrice} / ${period(gift)}. `
-              : `${gift.displayPrice} / ${period(gift)}. `}
-            Cancel anytime.
-          </Text>
-        </FadeIn>
         <Legal onRestore={restore} restoring={busy === 'restore'} />
-        <Skip onPress={onDeclineGift} label="No thanks, I’ll pay full price later" />
       </View>
+      </ScrollView>
+      {/* Pinned to the screen, not the page: the X top right, the button floating at the bottom. */}
+      <View style={styles.giftClose}>
+        <GlassIconButton
+          icon={{ ios: 'xmark', android: 'close', web: 'close' }}
+          onPress={onDeclineGift}
+          accessibilityLabel="No thanks, close"
+          size={36}
+        />
+      </View>
+      <FadeIn delay={950} duration={600} style={styles.bar}>
+        <Cta flush label={`Claim my ${giftOff}% off`} onPress={() => buy(gift)} disabled={!!busy} busy={busy === 'buy'} />
+      </FadeIn>
+      </GiftStage>
     );
   }
 
   const days = trialDays(trial);
   return (
     <>
+    <ScrollView
+      ref={scroller}
+      contentContainerStyle={[styles.scroll, plan && styles.scrollUnderBar]}
+      showsVerticalScrollIndicator={false}
+    >
       <Hero icon={ICONS.crown} />
       {trial && plan ? (
         <TrialHeader trial={trial} price={plan.displayPrice} per={period(plan)} />
@@ -489,14 +682,11 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift, onSk
           <>
           <View style={styles.levels} accessibilityRole="radiogroup">
             {LEVELS.map((l) => {
-              const on = !lifetime && level === l.key;
+              const on = level === l.key;
               return (
                 <Pressable
                   key={l.key}
-                  onPress={() => {
-                    setLevel(l.key);
-                    setLifetime(false);
-                  }}
+                  onPress={() => setLevel(l.key)}
                   style={[styles.levelTab, on && styles.levelTabOn]}
                   accessibilityRole="radio"
                   accessibilityState={{ selected: on }}
@@ -513,15 +703,12 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift, onSk
             {(['monthly', 'yearly'] as const).map((b) => {
               const p = sub(level, b);
               if (!p) return null;
-              const on = !lifetime && billing === b;
+              const on = billing === b;
               const t = trialFor(p);
               return (
                 <PressableScale
                   key={b}
-                  onPress={() => {
-                    setBilling(b);
-                    setLifetime(false);
-                  }}
+                  onPress={() => setBilling(b)}
                   style={[styles.planCard, on && styles.planCardOn]}
                   scaleTo={0.97}
                   accessibilityRole="radio"
@@ -538,7 +725,14 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift, onSk
                   ) : null}
                   <Text style={styles.planName}>{b === 'monthly' ? 'Monthly' : 'Yearly'}</Text>
                   <Text style={styles.planPrice}>{b === 'yearly' ? (perMonth(p) ?? p.displayPrice) : p.displayPrice}</Text>
-                  <Text style={styles.planPer}>{b === 'yearly' ? `/mo · ${p.displayPrice}/yr` : '/mo'}</Text>
+                  <Text style={styles.planPer}>/mo</Text>
+                  <Text style={styles.planPer}>
+                    {b === 'yearly' && yearOfMonthly(level) && (
+                      <Text style={styles.planStrike}>{yearOfMonthly(level)} </Text>
+                    )}
+                    {b === 'yearly' ? p.displayPrice : yearOfMonthly(level) ?? ''}/yr
+                  </Text>
+                  {b === 'yearly' && annualOff > 0 && <Text style={styles.planSave}>Save {annualOff}%</Text>}
                   <View style={[styles.planCheck, on && styles.planCheckOn]}>
                     {on && <SymbolView name={ICONS.check} size={12} weight="bold" tintColor="#fff" fallback={null} />}
                   </View>
@@ -546,35 +740,13 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift, onSk
               );
             })}
           </View>
-          {life && (
-            <PressableScale
-              onPress={() => setLifetime(true)}
-              style={[styles.lifeCard, lifetime && styles.planCardOn]}
-              scaleTo={0.97}
-              accessibilityRole="radio"
-              accessibilityState={{ selected: lifetime }}
-            >
-              <View style={{ flex: 1 }}>
-                <View style={styles.lifeTop}>
-                  <Text style={styles.planName}>Lifetime</Text>
-                  {lifeOff > 0 && (
-                    <View style={[styles.lifeBadge, !lifetime && styles.planBadgeOff]}>
-                      <Text style={[styles.planBadgeText, !lifetime && styles.planBadgeTextOff]}>SAVE {lifeOff}%</Text>
-                    </View>
-                  )}
-                </View>
-                <Text style={styles.planPer}>Pro forever · pay once, no subscription</Text>
-              </View>
-              <Text style={styles.lifePrice}>{life.displayPrice}</Text>
-              <View style={[styles.lifeCheck, lifetime && styles.planCheckOn]}>
-                {lifetime && <SymbolView name={ICONS.check} size={12} weight="bold" tintColor="#fff" fallback={null} />}
-              </View>
-            </PressableScale>
-          )}
           </>
         )}
       </FadeIn>
 
+      {trial && (
+        <Text style={styles.anyPlan}>Whichever plan you choose, your first {trialLabel(trial).replace(/^1 /, '')} is free</Text>
+      )}
       {trial && (
         <View style={styles.noPay}>
           <SymbolView name={ICONS.check} size={14} weight="bold" tintColor={colors.good} fallback={<Text style={styles.noPayCheck}>✓</Text>} />
@@ -582,15 +754,6 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift, onSk
         </View>
       )}
 
-      {error && <Text style={styles.error}>{error}</Text>}
-
-      <Cta
-        label={lifetime ? 'Get Lifetime' : trial ? `Start my ${trialLabel(trial).replace(/s$/, '').replace(' ', '-')} free trial` : 'Continue'}
-        onPress={() => buy(lifetime ? life : plan)}
-        disabled={!(lifetime ? life : plan) || !!busy}
-        busy={busy === 'buy'}
-      />
-      {lifetime && life && <Text style={styles.ctaSub}>{life.displayPrice} once. Pro (7 scans a week) forever.</Text>}
       {plan && (
         <Text style={styles.ctaSub}>
           {trial
@@ -599,9 +762,24 @@ function Store({ showGift, onGiftReady, onPurchaseCancelled, onDeclineGift, onSk
           Cancel anytime.
         </Text>
       )}
+      {plans.length > 0 && <Compare tiers />}
+
+      {error && <Text style={styles.error}>{error}</Text>}
 
       <Legal onRestore={restore} restoring={busy === 'restore'} />
-      {onSkip && <Skip onPress={onSkip} />}
+    </ScrollView>
+    {/* The button stays put at the bottom while the page scrolls under it. */}
+    {plan && (
+      <View style={styles.bar}>
+        <Cta
+          flush
+          label={trial ? `Start my ${trialLabel(trial).replace(/s$/, '').replace(' ', '-')} free trial` : 'Continue'}
+          onPress={() => buy(plan)}
+          disabled={!!busy}
+          busy={busy === 'buy'}
+        />
+      </View>
+    )}
     </>
   );
 }
@@ -621,32 +799,37 @@ const GIFT_DEADLINE_KEY = 'baddies.giftDeadline';
 
 /** "Offer ends in 2:59:59": 3 hours from when the gift first shows, kept across app restarts. */
 function GiftTimer() {
+  return <Countdown storageKey={GIFT_DEADLINE_KEY} hours={GIFT_HOURS} label="Offer ends in" delay={550} />;
+}
+
+/** A countdown that keeps its deadline on the phone, so reopening doesn't restart it. */
+function Countdown({ storageKey, hours, label, delay = 140 }: { storageKey: string; hours: number; label: string; delay?: number }) {
   const styles = useStyles();
   const [deadline, setDeadline] = useState<number | null>(null);
   const [now, setNow] = useState(0);
   useEffect(() => {
-    AsyncStorage.getItem(GIFT_DEADLINE_KEY)
+    AsyncStorage.getItem(storageKey)
       .then((raw) => {
         const saved = Number(raw);
         if (saved > Date.now()) return setDeadline(saved);
-        const next = Date.now() + GIFT_HOURS * 3600_000;
+        const next = Date.now() + hours * 3600_000;
         setDeadline(next);
-        AsyncStorage.setItem(GIFT_DEADLINE_KEY, String(next)).catch(() => {});
+        AsyncStorage.setItem(storageKey, String(next)).catch(() => {});
       })
-      .catch(() => setDeadline(Date.now() + GIFT_HOURS * 3600_000));
+      .catch(() => setDeadline(Date.now() + hours * 3600_000));
     const t = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(t);
-  }, []);
+  }, [storageKey, hours]);
   if (!deadline || !now) return null;
   const left = Math.max(0, Math.round((deadline - now) / 1000));
   const h = Math.floor(left / 3600);
   const m = String(Math.floor((left % 3600) / 60)).padStart(2, '0');
   const sec = String(left % 60).padStart(2, '0');
   return (
-    <FadeIn delay={140} style={styles.timer}>
+    <FadeIn delay={delay} style={styles.timer}>
       <SymbolView name={{ ios: 'clock.fill', android: 'schedule', web: 'schedule' }} size={14} tintColor="#fff" fallback={null} />
-      <Text style={styles.timerText} accessibilityLabel={`Offer ends in ${h} hours ${Number(m)} minutes`}>
-        {left > 0 ? `Offer ends in ${h}:${m}:${sec}` : 'Last chance'}
+      <Text style={styles.timerText} accessibilityLabel={`${label} ${h} hours ${Number(m)} minutes`}>
+        {left > 0 ? `${label} ${h}:${m}:${sec}` : 'Last chance'}
       </Text>
     </FadeIn>
   );
@@ -721,9 +904,7 @@ function Legal({ onRestore, restoring }: { onRestore: () => void; restoring: boo
         </Pressable>
       </View>
       <Text style={styles.legal}>
-        Payment is charged to your Apple ID when you confirm (or when the free trial ends). The subscription renews
-        automatically at the same price unless you cancel at least 24 hours before the end of the current period. Manage
-        or cancel anytime in Settings → Apple ID → Subscriptions.
+        Renews automatically unless cancelled 24h before it ends. Cancel anytime in Settings.
       </Text>
     </>
   );
@@ -763,6 +944,16 @@ function monthsOf(p: ProductSubscription): number | null {
 }
 
 /** The plan's price spread over months, in its own currency ("$2.49"), or null if unknown. */
+/** A price in the product's currency, or null if it can't be formatted. */
+function money(amount: number, currency: string | undefined): string | null {
+  if (!currency) return null;
+  try {
+    return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount);
+  } catch {
+    return null;
+  }
+}
+
 function perMonth(p: ProductSubscription): string | null {
   const months = monthsOf(p);
   if (!months || !p.price || !p.currency) return null;
@@ -801,17 +992,6 @@ const useStyles = createStyles((colors) => ({
   levelNameOn: { color: colors.ink },
   levelScans: { fontSize: 12, color: colors.tertiary, marginTop: 2 },
   levelScansOn: { color: colors.rose, fontWeight: '600' },
-  lifeCard: {
-    flexDirection: 'row', alignItems: 'center', gap: 12, marginTop: 12, borderRadius: 22, borderCurve: 'continuous',
-    borderWidth: 2, borderColor: colors.line, backgroundColor: colors.card, paddingLeft: 16, paddingRight: 46, paddingVertical: 16,
-  },
-  lifeTop: { flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 2 },
-  lifeBadge: { backgroundColor: colors.ink, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 3 },
-  lifePrice: { fontSize: 20, fontWeight: '800', color: colors.ink, letterSpacing: -0.4 },
-  lifeCheck: {
-    position: 'absolute', right: 14, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.line,
-    alignItems: 'center', justifyContent: 'center',
-  },
   planCard: {
     flex: 1, borderRadius: 22, borderCurve: 'continuous', borderWidth: 2, borderColor: colors.line, backgroundColor: colors.card,
     paddingHorizontal: 16, paddingTop: 22, paddingBottom: 16, minHeight: 132,
@@ -827,6 +1007,8 @@ const useStyles = createStyles((colors) => ({
   planName: { fontSize: 16, fontWeight: '600', color: colors.ink },
   planPrice: { fontSize: 24, fontWeight: '800', color: colors.ink, marginTop: 8, letterSpacing: -0.5 },
   planPer: { fontSize: 13, color: colors.muted, marginTop: 2 },
+  planStrike: { color: colors.tertiary, textDecorationLine: 'line-through' },
+  planSave: { fontSize: 12, fontWeight: '700', color: colors.good, marginTop: 4 },
   planCheck: {
     position: 'absolute', right: 12, bottom: 14, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.line,
     alignItems: 'center', justifyContent: 'center',
@@ -835,7 +1017,12 @@ const useStyles = createStyles((colors) => ({
   close: { position: 'absolute', top: 10, right: 20, zIndex: 2 },
   flex: { flex: 1 },
   retry: { fontSize: 15, fontWeight: '600', color: colors.rose, marginTop: 4 },
-  scroll: { paddingHorizontal: 24, paddingTop: 40, paddingBottom: 48 },
+  // Runs under the (hidden) status bar and the home indicator, so nothing cuts the page off.
+  scroll: { paddingHorizontal: 24, paddingTop: 64, paddingBottom: 48 },
+  // Room for the pinned button bar, so the last of the page can scroll out from under it.
+  scrollUnderBar: { paddingBottom: 120 },
+  // Nothing behind it: the button floats straight over the page.
+  bar: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 24, paddingBottom: 34 },
 
   hero: { alignSelf: 'center', width: 148, height: 148, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
   heroGlowOuter: { position: 'absolute', width: 148, height: 148, borderRadius: 74, backgroundColor: `${colors.rose}1F` },
@@ -845,6 +1032,10 @@ const useStyles = createStyles((colors) => ({
     shadowColor: colors.rose, shadowOpacity: 0.45, shadowRadius: 18, shadowOffset: { width: 0, height: 8 }, elevation: 8,
     transform: [{ rotate: '-6deg' }],
   },
+  center: { alignItems: 'center', justifyContent: 'center' },
+  giftIntro: { minHeight: 620, alignItems: 'center', justifyContent: 'center', gap: 10 },
+  spark: { position: 'absolute', width: 9, height: 9, borderRadius: 5, backgroundColor: colors.rose },
+  sparkGold: { backgroundColor: '#F5A524' },
   heroFallback: { fontFamily: scriptFont, fontSize: 34, lineHeight: 52, color: '#fff' },
 
   logo: { fontFamily: scriptFont, fontSize: 28, lineHeight: 46, color: colors.rose, textAlign: 'center' },
@@ -875,6 +1066,8 @@ const useStyles = createStyles((colors) => ({
   feature: { flex: 1, fontSize: 14, color: colors.ink, fontWeight: '600', paddingVertical: 10, paddingRight: 8 },
   col: { width: 64, alignItems: 'center', justifyContent: 'center', alignSelf: 'stretch' },
   colPremiumCell: { backgroundColor: colors.roseTint },
+  colNarrow: { width: 58 },
+  scanCount: { fontSize: 16, fontWeight: '800', color: colors.rose },
   dash: { color: colors.tertiary, fontSize: 16, fontWeight: '700' },
 
   plans: { marginTop: 28 },
@@ -889,7 +1082,8 @@ const useStyles = createStyles((colors) => ({
     paddingHorizontal: 10, paddingVertical: 4,
   },
   planSub: { fontSize: 13, color: colors.muted, marginTop: 2, textAlign: 'center' },
-  noPay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 20 },
+  anyPlan: { fontSize: 14, fontWeight: '600', color: colors.rose, textAlign: 'center', marginTop: 18 },
+  noPay: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6, marginTop: 8 },
   noPayCheck: { color: colors.good, fontWeight: '600' },
   noPayText: { fontSize: 15, fontWeight: '700', color: colors.ink },
 
@@ -919,6 +1113,7 @@ const useStyles = createStyles((colors) => ({
   tlWhat: { fontSize: 14, color: colors.muted, marginTop: 2, lineHeight: 19 },
 
   gift: { alignItems: 'stretch' },
+  giftClose: { position: 'absolute', top: 56, right: 20, zIndex: 2 },
   giftCard: {
     marginTop: 32, alignItems: 'center', backgroundColor: colors.roseTint, borderRadius: 22, borderWidth: 2,
     borderColor: colors.rose, paddingTop: 26, paddingBottom: 20, paddingHorizontal: 16,
@@ -951,6 +1146,7 @@ const useStyles = createStyles((colors) => ({
   },
   ctaClip: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 999, overflow: 'hidden' },
   ctaOff: { opacity: 0.5, shadowOpacity: 0, elevation: 0 },
+  ctaFlush: { marginTop: 0 },
   ctaText: { color: '#fff', fontWeight: '600', fontSize: 17, letterSpacing: 0.2 },
   // Apple requires the billed amount to be clear and prominent, not fine print.
   ctaSub: { textAlign: 'center', color: colors.ink, fontSize: 15, fontWeight: '700', marginTop: 12 },

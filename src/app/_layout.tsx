@@ -71,8 +71,8 @@ function RootStack() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="undertone" />
         <Stack.Screen name="entry" />
-        {/* Full screen, slides up; no swipe-down to dismiss: leaving is the small text at the bottom. */}
-        <Stack.Screen name="paywall" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: false }} />
+        {/* Full screen, edge to edge, slides up; no swipe-down to dismiss. Leaving: cancel Apple's sheet, then the gift's X. */}
+        <Stack.Screen name="paywall" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: false, statusBarHidden: true, autoHideHomeIndicator: true }} />
         <Stack.Screen name="people" />
         {/* Search fades in over the feed. */}
         <Stack.Screen name="search" options={{ animation: 'fade' }} />

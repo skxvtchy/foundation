@@ -1,13 +1,13 @@
 import { router } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { BeautyProduct, beautyProductsPage } from '../beautyProducts';
-import { BrandRow, brandLeaderboard, LeaderRow, productLeaderboard } from '../catalog';
+import { BrandRow, brandLeaderboard, LeaderRow } from '../catalog';
 import { GridBadge, GridSection, ProductGrid, RateStar } from '../components/ProductGrid';
 import { Stars } from '../components/Stars';
 import { ProductGridSkeleton } from '../components/Skeleton';
 import { Member } from '../data/leaderboard';
-import { Category, CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
+import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
+import { loadTop, TOP_TITLE, TopEmpty, TopGrid, TopKind } from '../components/TopPicks';
 import { ranked } from '../ranking';
 import { createStyles, useTheme } from '../theme';
 import { JournalEntry, Rating, productUsage } from '../useAppData';
@@ -144,81 +144,36 @@ function StarsAndNote({ stars, note }: { stars: number; note?: string }) {
   );
 }
 
-/** Up to `n` products, taking one from each category in turn so the list isn't all one kind. */
-function spread(list: BeautyProduct[], n: number): BeautyProduct[] {
-  const groups = new Map<string, BeautyProduct[]>();
-  for (const p of list) groups.set(p.category, [...(groups.get(p.category) ?? []), p]);
-  const out: BeautyProduct[] = [];
-  while (out.length < n && [...groups.values()].some((g) => g.length)) {
-    for (const g of groups.values()) if (g.length && out.length < n) out.push(g.shift()!);
-  }
-  return out;
-}
-
-type Pick = { id: string; name: string; brand: string; category: Category; imageUrl: string | null; users?: number; ratings?: number; avgStars?: number | null };
-
-const fromLeader = (r: LeaderRow): Pick => ({ ...r, category: r.category as Category });
-const fromShop = (p: BeautyProduct): Pick => ({ id: p.id, name: p.name, brand: p.brand, category: p.category, imageUrl: p.imageUrl });
-
 /**
- * Top skincare and makeup, ranked half by how many people use them and half by their stars.
- * Until the server has that ranking (or anyone uses anything), the Shop's top products stand in.
+ * Top skincare and makeup from real users, ranked half by how many use them and half by their stars.
+ * The first 6 show here; "See all" opens the whole ranked list on its own page.
  */
 function TopPicks() {
-  const styles = useStyles();
-  // "See all" opens the whole ranked list of that section; first only the top 6 show.
-  const [open, setOpen] = useState<{ skincare: boolean; makeup: boolean }>({ skincare: false, makeup: false });
-  const [picks, setPicks] = useState<{ skincare: Pick[]; makeup: Pick[] } | null>(null);
+  const [picks, setPicks] = useState<Record<TopKind, LeaderRow[]> | null>(null);
   useEffect(() => {
     let live = true;
-    const load = async (kind: 'skincare' | 'makeup'): Promise<Pick[]> => {
-      const top = await productLeaderboard(kind, 30);
-      if (top.length >= 3) return top.map(fromLeader);
-      return spread(await beautyProductsPage({ query: '', kind }, 0, 60), 30).map(fromShop);
-    };
-    Promise.all([load('skincare'), load('makeup')])
-      .then(([skincare, makeup]) => live && setPicks({ skincare, makeup }))
-      .catch(() => live && setPicks({ skincare: [], makeup: [] }));
+    Promise.all([loadTop('skincare'), loadTop('makeup')]).then(([skincare, makeup]) => live && setPicks({ skincare, makeup }));
     return () => {
       live = false;
     };
   }, []);
   if (!picks) return <ProductGridSkeleton count={6} />;
-  if (picks.skincare.length + picks.makeup.length === 0) {
-    return (
-      <View style={styles.empty}>
-        <Text style={styles.emptyTitle}>No rankings yet</Text>
-        <Text style={styles.emptyText}>As people use and rate products, the favourites show up here.</Text>
-      </View>
-    );
-  }
-  const view = (id: string) => router.push({ pathname: '/product/[id]', params: { id } });
-  const section = (title: string, list: Pick[], kind: 'skincare' | 'makeup') =>
-    list.length > 0 && (
+  if (picks.skincare.length + picks.makeup.length === 0) return <TopEmpty />;
+  const section = (kind: TopKind) =>
+    picks[kind].length > 0 && (
       <>
         <GridSection
-          title={title}
-          right={list.length > 6 ? (open[kind] ? 'Show less' : `See all ${list.length}`) : undefined}
-          onRight={() => setOpen((o) => ({ ...o, [kind]: !o[kind] }))}
+          title={TOP_TITLE[kind]}
+          right={picks[kind].length > 6 ? 'See all' : undefined}
+          onRight={() => router.push({ pathname: '/top', params: { kind } })}
         />
-        <ProductGrid
-          onPress={view}
-          items={(open[kind] ? list : list.slice(0, 6)).map((p, i) => ({
-            id: p.id,
-            name: p.name,
-            category: p.category,
-            image: p.imageUrl,
-            meta: p.users ? `${p.brand || CATEGORY_LABEL[p.category]} · ${p.users} using` : p.brand || CATEGORY_LABEL[p.category],
-            badge: <GridBadge text={`#${i + 1}`} tone={i < 3 ? 'dark' : 'light'} />,
-            extra: p.avgStars ? <StarsAndNote stars={p.avgStars} /> : undefined,
-          }))}
-        />
+        <TopGrid list={picks[kind].slice(0, 6)} />
       </>
     );
   return (
     <>
-      {section('Top skincare', picks.skincare, 'skincare')}
-      {section('Top makeup', picks.makeup, 'makeup')}
+      {section('skincare')}
+      {section('makeup')}
     </>
   );
 }
