@@ -71,7 +71,12 @@ export function PaywallScreen({ onClose }: { onClose?: () => void }) {
           scroller={scroller}
           showGift={showGift}
           onGiftReady={setGiftReady}
-          onPurchaseCancelled={offerGift}
+          // Cancelling Apple's sheet shows the gift once; with no gift to show, it leaves the paywall,
+          // so there is always a way out (App Review rejects paywalls that trap the user).
+          onPurchaseCancelled={() => {
+            if (!showGift && !offerGift()) onClose?.();
+            return true;
+          }}
           onDeclineGift={() => (onClose ? onClose() : setShowGift(false))}
         />
       ) : (
@@ -609,7 +614,7 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
           <Text style={styles.trialBig} numberOfLines={1} adjustsFontSizeToFit>
             A <Text style={styles.giftWord}>gift</Text> for you
           </Text>
-          <Text style={styles.sub}>Here’s {giftOff}% off a year of Baddies Premium, just for you. This offer won’t show again.</Text>
+          <Text style={styles.sub}>Here’s {giftOff}% off a year of Baddies Premium, just for you.</Text>
         </FadeIn>
         <GiftTimer />
         <FadeIn delay={700} duration={600} style={styles.giftCard}>
@@ -684,6 +689,10 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
               <Text style={styles.fine}>Couldn’t load plans from the App Store.</Text>
               <Pressable onPress={retry} hitSlop={8} accessibilityRole="button">
                 <Text style={styles.retry}>Try again</Text>
+              </Pressable>
+              {/* No plans means nothing to buy: never leave them stuck here. */}
+              <Pressable onPress={onDeclineGift} hitSlop={8} accessibilityRole="button">
+                <Text style={styles.fine}>Not now</Text>
               </Pressable>
             </View>
           ) : (
