@@ -418,11 +418,11 @@ function Timeline({ days, price }: { days: number; price: string }) {
 }
 
 /** The primary button: springs when pressed, with a soft light sweeping across it. */
-function Cta({ label, onPress, disabled, busy, flush }: { label: string; onPress?: () => void; disabled?: boolean; busy?: boolean; flush?: boolean }) {
+function Cta({ label, sub, onPress, disabled, busy, flush }: { label: string; sub?: string; onPress?: () => void; disabled?: boolean; busy?: boolean; flush?: boolean }) {
   const styles = useStyles();
   return (
     <PressableScale
-      style={[styles.cta, flush && styles.ctaFlush, disabled && styles.ctaOff]}
+      style={[styles.cta, flush && styles.ctaFlush, sub && styles.ctaTall, disabled && styles.ctaOff]}
       onPress={onPress}
       disabled={disabled}
       scaleTo={0.97}
@@ -432,7 +432,14 @@ function Cta({ label, onPress, disabled, busy, flush }: { label: string; onPress
       <View style={styles.ctaClip} pointerEvents="none">
         {!disabled && <Shimmer width={420} color="rgba(255,255,255,0.22)" />}
       </View>
-      {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.ctaText}>{label}</Text>}
+      {busy ? (
+        <ActivityIndicator color="#fff" />
+      ) : (
+        <>
+          <Text style={styles.ctaText}>{label}</Text>
+          {sub && <Text style={styles.ctaInner}>{sub}</Text>}
+        </>
+      )}
     </PressableScale>
   );
 }
@@ -592,13 +599,16 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
       <GiftStage>
       <ScrollView
         ref={scroller}
-        contentContainerStyle={[styles.scroll, styles.scrollUnderBar]}
+        contentContainerStyle={[styles.scroll, styles.scrollUnderBar, styles.grow]}
         showsVerticalScrollIndicator={false}
       >
       <View style={styles.gift}>
         <GiftHero />
         <FadeIn delay={350} duration={600}>
-          <Text style={styles.title}>Wait! A gift{'\n'}for you</Text>
+          <Text style={styles.eyebrow}>Wait!</Text>
+          <Text style={styles.trialBig} numberOfLines={1} adjustsFontSizeToFit>
+            A <Text style={styles.giftWord}>gift</Text> for you
+          </Text>
           <Text style={styles.sub}>Here’s {giftOff}% off a year of Baddies Premium, just for you. This offer won’t show again.</Text>
         </FadeIn>
         <GiftTimer />
@@ -620,14 +630,11 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
             </Text>
           )}
         </FadeIn>
-        <Text style={styles.ctaSub}>
-          {giftTrial
-            ? `${trialLabel(giftTrial)} free, then ${gift.displayPrice} / ${period(gift)}. `
-            : `${gift.displayPrice} / ${period(gift)}. `}
-          Cancel anytime.
-        </Text>
         {error && <Text style={styles.error}>{error}</Text>}
-        <Legal onRestore={restore} restoring={busy === 'restore'} />
+        {/* Pushed to the bottom of the page, just above the floating button. */}
+        <View style={styles.giftLegal}>
+          <Legal onRestore={restore} restoring={busy === 'restore'} />
+        </View>
       </View>
       </ScrollView>
       {/* Pinned to the screen, not the page: the X top right, the button floating at the bottom. */}
@@ -640,7 +647,14 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
         />
       </View>
       <FadeIn delay={950} duration={600} style={styles.bar}>
-        <Cta flush label={`Claim my ${giftOff}% off`} onPress={() => buy(gift)} disabled={!!busy} busy={busy === 'buy'} />
+        <Cta
+          flush
+          label={`Claim my ${giftOff}% off`}
+          sub={`${giftTrial ? `${trialLabel(giftTrial)} free, then ` : ''}${gift.displayPrice} / ${period(gift)} · Cancel anytime`}
+          onPress={() => buy(gift)}
+          disabled={!!busy}
+          busy={busy === 'buy'}
+        />
       </FadeIn>
       </GiftStage>
     );
@@ -754,14 +768,6 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
         </View>
       )}
 
-      {plan && (
-        <Text style={styles.ctaSub}>
-          {trial
-            ? `${trialLabel(trial)} free, then ${plan.displayPrice} / ${period(plan)}. `
-            : `${plan.displayPrice} / ${period(plan)}. `}
-          Cancel anytime.
-        </Text>
-      )}
       {plans.length > 0 && <Compare tiers />}
 
       {error && <Text style={styles.error}>{error}</Text>}
@@ -774,6 +780,7 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
         <Cta
           flush
           label={trial ? `Start my ${trialLabel(trial).replace(/s$/, '').replace(' ', '-')} free trial` : 'Continue'}
+          sub={`${trial ? 'Then ' : ''}${plan.displayPrice} / ${period(plan)} · Cancel anytime`}
           onPress={() => buy(plan)}
           disabled={!!busy}
           busy={busy === 'buy'}
@@ -1112,7 +1119,10 @@ const useStyles = createStyles((colors) => ({
   tlWhen: { fontSize: 16, fontWeight: '600', color: colors.ink, marginTop: 4 },
   tlWhat: { fontSize: 14, color: colors.muted, marginTop: 2, lineHeight: 19 },
 
-  gift: { alignItems: 'stretch' },
+  gift: { alignItems: 'stretch', flex: 1 },
+  grow: { flexGrow: 1 },
+  giftLegal: { marginTop: 'auto' },
+  giftWord: { color: colors.rose },
   giftClose: { position: 'absolute', top: 56, right: 20, zIndex: 2 },
   giftCard: {
     marginTop: 32, alignItems: 'center', backgroundColor: colors.roseTint, borderRadius: 22, borderWidth: 2,
@@ -1147,9 +1157,10 @@ const useStyles = createStyles((colors) => ({
   ctaClip: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, borderRadius: 999, overflow: 'hidden' },
   ctaOff: { opacity: 0.5, shadowOpacity: 0, elevation: 0 },
   ctaFlush: { marginTop: 0 },
+  // Two lines: the action, and under it what it costs (Apple wants the billed amount clear, not fine print).
+  ctaTall: { height: 66 },
+  ctaInner: { color: 'rgba(255,255,255,0.92)', fontSize: 13, fontWeight: '600', marginTop: 2 },
   ctaText: { color: '#fff', fontWeight: '600', fontSize: 17, letterSpacing: 0.2 },
-  // Apple requires the billed amount to be clear and prominent, not fine print.
-  ctaSub: { textAlign: 'center', color: colors.ink, fontSize: 15, fontWeight: '700', marginTop: 12 },
 
   links: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 8, marginTop: 24, flexWrap: 'wrap' },
   link: { color: colors.ink, fontSize: 13, fontWeight: '600', textDecorationLine: 'underline' },
