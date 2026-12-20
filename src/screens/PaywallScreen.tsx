@@ -527,7 +527,7 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
 
   // The gift: only when the App Store has the product and it really is cheaper than the regular yearly plan.
   // The gift is Pro. Its discount is shown against a year of Pro paid monthly (12 monthly payments),
-  // so a gift priced at $66.99 reads "72% off" (and is well under Pro yearly at $167.99).
+  // so a gift priced at $67.99 reads "72% off" (and is well under Pro yearly at $167.99).
   const yearly = sub('pro', 'yearly');
   const monthly = sub('pro', 'monthly');
   const gift = subscriptions.find((s) => s.id === GIFT_SKU);
