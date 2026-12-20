@@ -152,11 +152,12 @@ async function steps(b: Body, userId: string) {
 const admin = () =>
   createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
 // Scans a week (the last 7 days, rolling). Keep in step with LEVELS in src/iap.ts:
-// Premium = baddies.pro.* (and its gift), Pro = baddies.max.* and Lifetime. Starter is no longer sold.
+// Plus = baddies.plus.*; Pro = baddies.pro.* (and its gift), the old baddies.max.* IDs, and Lifetime.
+// Starter is no longer sold.
 const weeklyFor = (productId: string) =>
-  productId.startsWith('baddies.max.') || productId === 'baddies.lifetime' ? 7
+  productId.startsWith('baddies.pro.') || productId.startsWith('baddies.max.') || productId === 'baddies.lifetime' ? 7
+  : productId.startsWith('baddies.plus.') ? 3
   : productId.startsWith('baddies.starter.') ? 1
-  : productId.startsWith('baddies.pro.') ? 3
   : 0;
 
 /** The caller's weekly allowance (from their best active purchase) and how much of it they've used. */

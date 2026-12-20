@@ -526,10 +526,10 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
   };
 
   // The gift: only when the App Store has the product and it really is cheaper than the regular yearly plan.
-  // Its discount is shown against a year of Premium paid monthly (the real price of 12 monthly payments),
-  // so a gift priced at $59.99 reads "50% off" while still only undercutting Premium yearly by about 30%.
-  const yearly = sub('premium', 'yearly');
-  const monthly = sub('premium', 'monthly');
+  // The gift is Pro. Its discount is shown against a year of Pro paid monthly (12 monthly payments),
+  // so a gift priced at $66.99 reads "72% off" (and is well under Pro yearly at $167.99).
+  const yearly = sub('pro', 'yearly');
+  const monthly = sub('pro', 'monthly');
   const gift = subscriptions.find((s) => s.id === GIFT_SKU);
   const giftBase = monthly?.price ? monthly.price * 12 : yearly?.price;
   const giftOff = giftBase && gift?.price ? Math.round((1 - gift.price / giftBase) * 100) : 0;
@@ -614,7 +614,7 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
           <Text style={styles.trialBig} numberOfLines={1} adjustsFontSizeToFit>
             A <Text style={styles.giftWord}>gift</Text> for you
           </Text>
-          <Text style={styles.sub}>Here’s {giftOff}% off a year of Baddies Premium, just for you.</Text>
+          <Text style={styles.sub}>Here’s {giftOff}% off a year of Baddies Pro, just for you.</Text>
         </FadeIn>
         <GiftTimer />
         <FadeIn delay={700} duration={600} style={styles.giftCard}>

@@ -48,7 +48,7 @@
               "locale": "en_US"
             }
           ],
-          "productID": "baddies.max.yearly",
+          "productID": "baddies.pro.yearly",
           "recurringSubscriptionPeriod": "P1Y",
           "referenceName": "Pro Yearly",
           "subscriptionGroupID": "21500001",
@@ -74,7 +74,7 @@
               "locale": "en_US"
             }
           ],
-          "productID": "baddies.max.monthly",
+          "productID": "baddies.pro.monthly",
           "recurringSubscriptionPeriod": "P1M",
           "referenceName": "Pro Monthly",
           "subscriptionGroupID": "21500001",
@@ -95,14 +95,14 @@
           },
           "localizations": [
             {
-              "description": "Baddies Premium Yearly",
-              "displayName": "Premium Yearly",
+              "description": "Baddies Plus Yearly",
+              "displayName": "Plus Yearly",
               "locale": "en_US"
             }
           ],
-          "productID": "baddies.pro.yearly",
+          "productID": "baddies.plus.yearly",
           "recurringSubscriptionPeriod": "P1Y",
-          "referenceName": "Premium Yearly",
+          "referenceName": "Plus Yearly",
           "subscriptionGroupID": "21500001",
           "type": "RecurringSubscription"
         },
@@ -121,23 +121,23 @@
           },
           "localizations": [
             {
-              "description": "Baddies Premium Monthly",
-              "displayName": "Premium Monthly",
+              "description": "Baddies Plus Monthly",
+              "displayName": "Plus Monthly",
               "locale": "en_US"
             }
           ],
-          "productID": "baddies.pro.monthly",
+          "productID": "baddies.plus.monthly",
           "recurringSubscriptionPeriod": "P1M",
-          "referenceName": "Premium Monthly",
+          "referenceName": "Plus Monthly",
           "subscriptionGroupID": "21500001",
           "type": "RecurringSubscription"
         },
         {
           "adHocOffers": [],
           "codeOffers": [],
-          "displayPrice": "59.99",
+          "displayPrice": "66.99",
           "familyShareable": false,
-          "groupNumber": 2,
+          "groupNumber": 1,
           "internalID": "6700000010",
           "introductoryOffer": {
             "internalID": "6700000030",
@@ -147,14 +147,14 @@
           },
           "localizations": [
             {
-              "description": "Baddies Premium Yearly (gift)",
-              "displayName": "Premium Yearly (gift)",
+              "description": "Baddies Pro Yearly (Gift)",
+              "displayName": "Pro Yearly (Gift)",
               "locale": "en_US"
             }
           ],
           "productID": "baddies.pro.yearly.gift",
           "recurringSubscriptionPeriod": "P1Y",
-          "referenceName": "Premium Yearly (gift)",
+          "referenceName": "Pro Yearly (gift)",
           "subscriptionGroupID": "21500001",
           "type": "RecurringSubscription"
         },

@@ -86,7 +86,7 @@ const FIELDS = 'id, username, avatar_color, is_public, display_name, avatar_url,
 // Read-only queries. Module-level so their identity never changes (safe in effect dependencies).
 async function counts(profileId: string) {
   const { data, error } = await supabase.rpc('follow_counts', { p_profile: profileId });
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   const row = (Array.isArray(data) ? data[0] : data) ?? { followers: 0, following: 0 };
   return { followers: Number(row.followers), following: Number(row.following) };
 }
@@ -101,7 +101,7 @@ async function list(profileId: string, which: FollowList, offset = 0, limit = PA
     .order('created_at', { ascending: false })
     .order(show, { ascending: true })
     .range(offset, offset + limit - 1);
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   // Private profiles you can't see come back as null; report the raw row count so paging continues.
   const rows = data ?? [];
   return { items: rows.map((r) => r.person as unknown as PublicProfile).filter(Boolean), fetched: rows.length };
@@ -117,7 +117,7 @@ async function search(query: string, offset = 0, limit = PAGE_SIZE) {
     .range(offset, offset + limit - 1);
   if (q) req = req.ilike('username', `%${q}%`);
   const { data, error } = await req;
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return (data ?? []) as PublicProfile[];
 }
 
@@ -129,13 +129,13 @@ async function comments(postId: string, offset = 0, limit = PAGE_SIZE) {
     .order('created_at', { ascending: true })
     .order('id', { ascending: true })
     .range(offset, offset + limit - 1);
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return (data ?? []) as unknown as Comment[];
 }
 
 async function commentCount(postId: string) {
   const { count, error } = await supabase.from('comments').select('id', { count: 'exact', head: true }).eq('post_id', postId);
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return count ?? 0;
 }
 
@@ -160,7 +160,7 @@ async function commentCounts(postIds: string[]) {
 /** Whether a username is free. Works without being signed in to Supabase only for the format check. */
 async function usernameAvailable(username: string) {
   const { data, error } = await supabase.rpc('username_available', { p_username: username });
-  if (error) throw error;
+  if (error) throw new Error(error.message);
   return data === true;
 }
 
@@ -170,7 +170,7 @@ async function byUsernames(usernames: string[]) {
     await Promise.all(
       chunks(usernames).map(async (names) => {
         const { data, error } = await supabase.from('profiles').select(FIELDS).in('username', names);
-        if (error) throw error;
+        if (error) throw new Error(error.message);
         return (data ?? []) as PublicProfile[];
       }),
     )
