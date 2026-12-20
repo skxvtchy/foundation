@@ -1,8 +1,8 @@
 import Constants from 'expo-constants';
-import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { ActivityIndicator, Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { supabase } from '../lib/supabase';
+import { GlassIconButton } from '../components/GlassIconButton';
 import { createStyles, useTheme } from '../theme';
 
 export type FeedbackKind = 'bug' | 'suggestion' | 'other';
@@ -47,9 +47,7 @@ export function ReportProblemScreen({ email, initialKind = 'bug', onClose }: { e
     <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.header}>
         <Text style={styles.title}>{kind === 'suggestion' ? 'Suggest a feature' : 'Report a problem'}</Text>
-        <Pressable style={styles.close} onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
-          <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={14} weight="bold" tintColor={colors.ink} />
-        </Pressable>
+        <GlassIconButton icon={{ ios: 'xmark', android: 'close', web: 'close' }} size={40} onPress={onClose} accessibilityLabel="Close" />
       </View>
       <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
         <Text style={styles.sub}>Found a bug or have a suggestion? Tell us and we’ll look into it.</Text>
@@ -103,7 +101,6 @@ export function ReportProblemScreen({ email, initialKind = 'bug', onClose }: { e
 const useStyles = createStyles((colors) => ({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6 },
   title: { fontSize: 30, fontWeight: '600', color: colors.ink, letterSpacing: -0.6 },
-  close: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },
   body: { paddingHorizontal: 20, paddingBottom: 40 },
   sub: { fontSize: 15, color: colors.muted, lineHeight: 21, marginTop: 6 },
   label: { fontSize: 15, color: colors.ink, fontWeight: '600', marginTop: 24, marginBottom: 10, marginLeft: 4 },

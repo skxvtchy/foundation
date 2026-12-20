@@ -7,6 +7,7 @@ import { Avatar } from '../components/Avatar';
 import { openLegal } from '../legal';
 import { useSocial } from '../SocialContext';
 import { useSubscription } from '../SubscriptionContext';
+import { GlassIconButton } from '../components/GlassIconButton';
 import { createStyles, useTheme } from '../theme';
 import { CONCERN_LABEL, SKIN_LABEL } from './ProductsScreen';
 
@@ -41,9 +42,7 @@ export function SettingsScreen({
     <View style={{ flex: 1 }}>
       <View style={styles.header}>
         <Text style={styles.title}>Settings</Text>
-        <Pressable style={styles.close} onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Close">
-          <SymbolView name={{ ios: 'xmark', android: 'close', web: 'close' }} size={14} weight="bold" tintColor={colors.ink} />
-        </Pressable>
+        <GlassIconButton icon={{ ios: 'xmark', android: 'close', web: 'close' }} size={40} onPress={onClose} accessibilityLabel="Close" />
       </View>
 
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body} showsVerticalScrollIndicator={false}>
@@ -246,7 +245,6 @@ function LinkBtn({ label, onPress }: { label: string; onPress: () => void }) {
 const useStyles = createStyles((colors) => ({
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 18, paddingBottom: 6 },
   title: { fontSize: 30, fontWeight: '600', color: colors.ink, letterSpacing: -0.6 },
-  close: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },
   body: { paddingHorizontal: 20, paddingBottom: 56 },
   me: {
     flexDirection: 'row', alignItems: 'center', gap: 14, backgroundColor: colors.card, borderRadius: 22, borderCurve: 'continuous',
