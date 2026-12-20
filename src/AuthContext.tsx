@@ -32,6 +32,15 @@ type Auth = {
 
 const AuthContext = createContext<Auth | null>(null);
 
+/**
+ * App Review's demo account. Apple's reviewers can't read an emailed code, so for this one
+ * email no code is sent: the 6-digit "code" they type is the account's password, set in
+ * Supabase (Authentication → Users) and given to Apple in App Review Information.
+ * Knowing the email alone gets nobody in. Every other email works as normal.
+ */
+const REVIEW_EMAIL = 'review@baddies.app';
+const isReviewEmail = (email: string) => email.trim().toLowerCase() === REVIEW_EMAIL;
+
 function requireConfig() {
   if (!isSupabaseConfigured) throw new Error('Sign-in isn’t set up yet. Add your Supabase keys to .env.local.');
 }
@@ -58,6 +67,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     skipForDev: __DEV__ ? () => setDevSkipped(true) : undefined,
     sendCode: async (email, createAccount) => {
       requireConfig();
+      if (isReviewEmail(email)) return; // no email: the code is the demo account's password
       const { error } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: createAccount } });
       // Sign-in with an email that has no account: Supabase refuses to create one.
       if (error && !createAccount && (error.code === 'otp_disabled' || /signups not allowed/i.test(error.message))) {
@@ -66,6 +76,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (error) throw error;
     },
     verifyCode: async (email, code) => {
+      if (isReviewEmail(email)) {
+        const { error } = await supabase.auth.signInWithPassword({ email: REVIEW_EMAIL, password: code });
+        if (error) throw new Error('That code is wrong. Check it and try again.');
+        return;
+      }
       const { error } = await supabase.auth.verifyOtp({ email, token: code, type: 'email' });
       if (error?.code === 'otp_expired') throw new Error('That code is wrong or has expired. Check it, or send a new one.');
       if (error) throw error;
