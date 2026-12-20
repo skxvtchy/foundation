@@ -29,6 +29,8 @@ Deno.serve(async (req) => {
       active: isActive(tx),
       productId: tx.productId,
       expiresAt: tx.expiresDate ? new Date(tx.expiresDate).toISOString() : null,
+      status: tx.status ?? null,
+      gracePeriodExpiresAt: tx.gracePeriodExpiresDate ? new Date(tx.gracePeriodExpiresDate).toISOString() : null,
     });
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;

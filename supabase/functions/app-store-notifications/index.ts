@@ -7,7 +7,12 @@
 
 import { admin, decodeJws, latestTransaction, saveSubscription } from '../_shared/apple.ts';
 
-type Notification = { notificationType: string; data?: { signedTransactionInfo?: string } };
+type Notification = {
+  notificationType: string;
+  subtype?: string;
+  notificationUUID?: string;
+  data?: { signedTransactionInfo?: string };
+};
 
 Deno.serve(async (req) => {
   try {
@@ -28,9 +33,16 @@ Deno.serve(async (req) => {
       .eq('original_transaction_id', tx.originalTransactionId)
       .maybeSingle();
     const userId = row?.user_id ?? tx.appAccountToken;
-    if (userId) await saveSubscription(userId, tx);
+    // Grace period: DID_FAIL_TO_RENEW (subtype GRACE_PERIOD) keeps access until the grace date;
+    // GRACE_PERIOD_EXPIRED ends it. Both come through here like any other change.
+    if (userId)
+      await saveSubscription(userId, tx, {
+        event: note.notificationType,
+        subtype: note.subtype,
+        notificationUuid: note.notificationUUID,
+      });
 
-    console.log(`[app-store-notifications] ${note.notificationType} ${tx.originalTransactionId}`);
+    console.log(`[app-store-notifications] ${note.notificationType}${note.subtype ? `:${note.subtype}` : ''} ${tx.originalTransactionId} ${tx.status ?? ''}`);
     return new Response('ok', { status: 200 });
   } catch (e) {
     console.error('[app-store-notifications]', e);

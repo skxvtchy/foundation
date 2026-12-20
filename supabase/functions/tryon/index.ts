@@ -169,7 +169,7 @@ async function usage(userId: string): Promise<{ limit: number; used: number }> {
     .select('product_id')
     .eq('user_id', userId)
     .is('revoked_at', null)
-    .gt('expires_at', new Date().toISOString());
+    .gt('access_until', new Date().toISOString()); // paid through, or in the billing grace period
   const limit = Math.max(0, ...(subs ?? []).map((s) => weeklyFor(s.product_id)));
   if (!limit) return { limit: 0, used: 0 };
   const since = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
