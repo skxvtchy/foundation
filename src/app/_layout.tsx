@@ -94,6 +94,7 @@ function RootStack() {
         <Stack.Screen name="user/[username]" />
         <Stack.Screen name="edit-profile" options={{ presentation: 'fullScreenModal', gestureEnabled: false }} />
         <Stack.Screen name="settings" options={{ presentation: 'modal' }} />
+        <Stack.Screen name="report-problem" options={{ presentation: 'modal' }} />
       </Stack.Protected>
       <Stack.Protected guard={app && !signedIn} redirectTo={signedInRedirect}>
         <Stack.Screen name="sign-in" options={{ gestureEnabled: false }} />

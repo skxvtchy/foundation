@@ -72,6 +72,8 @@ export default function SettingsRoute() {
         onSignOut={confirmSignOut}
         onDeleteAccount={isSupabaseConfigured ? confirmDelete : undefined}
         onDeactivateAccount={social.me ? confirmDeactivate : undefined}
+        onReportProblem={() => router.push('/report-problem')}
+        onSuggest={() => router.push({ pathname: '/report-problem', params: { kind: 'suggestion' } })}
       />
     </Screen>
   );

@@ -3,8 +3,11 @@ import { useEffect, useState } from 'react';
 import { Animated, Easing, StyleSheet, Text } from 'react-native';
 import { scriptFont, createStyles } from '../theme';
 
+/** Same pink as the native splash in app.json, in light and dark mode, so there is no colour jump. */
+const SPLASH_PINK = '#E5508A';
+
 /**
- * Picks up where the native splash (same rose background) leaves off:
+ * Picks up where the native splash (same pink background) leaves off:
  * the wordmark pops in, holds, then the whole overlay fades away.
  */
 export function AnimatedSplash({ onDone }: { onDone: () => void }) {
@@ -40,8 +43,8 @@ export function AnimatedSplash({ onDone }: { onDone: () => void }) {
   );
 }
 
-const useStyles = createStyles((colors) => ({
-  root: { backgroundColor: colors.rose, alignItems: 'center', justifyContent: 'center' },
+const useStyles = createStyles(() => ({
+  root: { backgroundColor: SPLASH_PINK, alignItems: 'center', justifyContent: 'center' },
   logo: { fontFamily: scriptFont, fontSize: 64, lineHeight: 110, color: '#fff' },
   tagline: { color: '#fff', opacity: 0.85, fontSize: 15, fontWeight: '600', letterSpacing: 3, textTransform: 'uppercase' },
 }));

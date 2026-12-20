@@ -19,13 +19,15 @@ type Props = {
   onSignOut: () => void;
   onDeleteAccount?: () => void;
   onDeactivateAccount?: () => void;
+  onReportProblem: () => void;
+  onSuggest: () => void;
 };
 
 const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** Edit your account and skin details in place, without going back through onboarding. */
 export function SettingsScreen({
-  profile, onChange, onClose, onFindUndertone, onManageSubscription, onSignOut, onDeleteAccount, onDeactivateAccount,
+  profile, onChange, onClose, onFindUndertone, onManageSubscription, onSignOut, onDeleteAccount, onDeactivateAccount, onReportProblem, onSuggest,
 }: Props) {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -137,6 +139,11 @@ export function SettingsScreen({
             </Row>
           </Group>
         )}
+
+        <Group title="Help us improve" footer="Goes straight to the Baddies team. We read every message.">
+          <Row icon="exclamationmark.bubble.fill" label="Report a problem" sub="Something broken or not working right" onPress={onReportProblem} />
+          <Row icon="lightbulb.fill" label="Suggest a feature" sub="Ideas to make Baddies better" onPress={onSuggest} />
+        </Group>
 
         <Group title="About">
           {onManageSubscription && <Row icon="creditcard.fill" label="Manage subscription" onPress={onManageSubscription} />}

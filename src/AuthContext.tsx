@@ -38,7 +38,7 @@ const AuthContext = createContext<Auth | null>(null);
  * Supabase (Authentication → Users) and given to Apple in App Review Information.
  * Knowing the email alone gets nobody in. Every other email works as normal.
  */
-const REVIEW_EMAIL = 'review@baddies.app';
+const REVIEW_EMAIL = 'review@baddies.studio';
 const isReviewEmail = (email: string) => email.trim().toLowerCase() === REVIEW_EMAIL;
 
 function requireConfig() {
