@@ -161,12 +161,11 @@ export function EditProfileScreen({ profile, onSave, onClose }: Props) {
             <View style={styles.group}>
               <ToggleRow label="Public profile" hint={isPublic ? 'Anyone can find you and see what you share.' : 'Only people who follow you can see what you share.'} value={isPublic} onChange={setIsPublic} />
               <View style={styles.sep} />
-              <ToggleRow label="Share skincare" hint="Your skincare days on your profile and in feeds." value={!privacy.hide_skincare} onChange={(v) => setPrivacy((p) => ({ ...p, hide_skincare: !v }))} />
+              <ToggleRow label="Share skincare" hint={privacy.hide_skincare ? 'Only you can see your skincare.' : 'Turn off to make your skincare visible only to you.'} value={!privacy.hide_skincare} onChange={(v) => setPrivacy((p) => ({ ...p, hide_skincare: !v }))} />
               <View style={styles.sep} />
-              <ToggleRow label="Share makeup" hint="Your makeup looks on your profile and in feeds." value={!privacy.hide_makeup} onChange={(v) => setPrivacy((p) => ({ ...p, hide_makeup: !v }))} />
-              <View style={styles.sep} />
-              <ToggleRow label="Count my product ratings" hint="Adds your ratings, without your name, to public scores and top brands." value={!privacy.hide_ratings} onChange={(v) => setPrivacy((p) => ({ ...p, hide_ratings: !v }))} />
+              <ToggleRow label="Share makeup" hint={privacy.hide_makeup ? 'Only you can see your makeup.' : 'Turn off to make your makeup visible only to you.'} value={!privacy.hide_makeup} onChange={(v) => setPrivacy((p) => ({ ...p, hide_makeup: !v }))} />
             </View>
+            <Text style={styles.note}>Product ratings are always public. They count toward product scores and top brands.</Text>
           </>
         )}
         {!me && <Text style={styles.note}>You’re not signed in to the community yet, so this is saved on this phone for now.</Text>}
