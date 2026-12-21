@@ -89,7 +89,11 @@ export function SubscriptionProvider({ children }: { children: ReactNode }) {
     },
     verifyTransaction: async (transactionId, auto) => {
       const { data, error } = await supabase.functions.invoke('verify-purchase', { body: { transactionId, auto } });
-      if (error) throw new Error(`Couldn’t confirm your purchase: ${error.message}`);
+      if (error) {
+        // Show the server's reason ("Missing secret…", "App Store API 401…"), not "non-2xx status code".
+        const reason = await (error as { context?: Response }).context?.json?.().then((b: { error?: string }) => b?.error).catch(() => null);
+        throw new Error(`Couldn’t confirm your purchase: ${reason ?? error.message}`);
+      }
       const active = data?.active === true;
       if (userId) setStatus((s) => ({ ...s, [userId]: active }));
       return active;

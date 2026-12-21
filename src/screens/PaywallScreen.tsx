@@ -78,6 +78,7 @@ export function PaywallScreen({ onClose }: { onClose?: () => void }) {
             return true;
           }}
           onDeclineGift={() => (onClose ? onClose() : setShowGift(false))}
+          onClose={close}
         />
       ) : (
         <ScrollView ref={scroller} contentContainerStyle={styles.scroll} showsVerticalScrollIndicator={false}>
@@ -456,9 +457,11 @@ type StoreProps = {
   /** Apple's payment sheet was cancelled; returns true if the gift offer is now showing. */
   onPurchaseCancelled: () => boolean;
   onDeclineGift: () => void;
+  /** The X top right: offers the gift once, then leaves. */
+  onClose?: () => void;
 };
 
-function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDeclineGift }: StoreProps) {
+function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDeclineGift, onClose }: StoreProps) {
   const { colors } = useTheme();
   const styles = useStyles();
   const { session } = useAuth();
@@ -783,6 +786,16 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
 
       <Legal onRestore={restore} restoring={busy === 'restore'} />
     </ScrollView>
+    {onClose && (
+      <View style={styles.giftClose}>
+        <GlassIconButton
+          icon={{ ios: 'xmark', android: 'close', web: 'close' }}
+          onPress={onClose}
+          accessibilityLabel="Close"
+          size={36}
+        />
+      </View>
+    )}
     {/* The button stays put at the bottom while the page scrolls under it. */}
     {plan && (
       <View style={styles.bar}>
