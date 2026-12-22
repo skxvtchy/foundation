@@ -6,15 +6,24 @@
 //
 // POST /functions/v1/amazon-add  { query }  ->  { products: Row[], added: number }
 //
+// New products then get their ingredients from their Amazon pages, after the answer is sent (one more
+// SerpApi search each).
+//
 // Signed-in users only, at most DAILY_LIMIT searches each per day.
 
 import { admin, callerId, cors, HttpError, json } from '../_shared/apple.ts';
+import { readIngredients } from '../_shared/ingredients.mjs';
 
-const API = 'https://serpapi.cloudsway.net/search.json';
+declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void };
+
+const SERPAPI = 'https://serpapi.cloudsway.net';
+const API = `${SERPAPI}/search.json`;
 // Our Amazon Associates tracking ID (same as AMAZON_TAG in src/amazon.ts).
 const AMAZON_TAG = 'novicaxne-20';
 const MAX_RESULTS = 8;
 const DAILY_LIMIT = 20;
+// Ingredient lookups stop when this few SerpApi searches are left, so finding products keeps working.
+const SEARCH_RESERVE = 30;
 // Same columns as LIST_FIELDS in src/beautyProducts.ts.
 const LIST_FIELDS = 'code,name,brand,app_category,category,quantity,image_url';
 
@@ -50,6 +59,29 @@ async function amazon(query: string): Promise<Search> {
       if (e instanceof HttpError || attempt === 1) throw e instanceof HttpError ? e : new HttpError(504, 'Amazon search timed out');
     }
   }
+}
+
+/** Fills in the ingredients of products just added. Any that can't be read simply stay empty. */
+async function addIngredients(db: ReturnType<typeof admin>, asins: string[]) {
+  const key = Deno.env.get('SERPAPI_KEY')!;
+  const account = await fetch(`${SERPAPI}/account.json?${new URLSearchParams({ api_key: key })}`, { signal: AbortSignal.timeout(10_000) });
+  const left = Number((await account.json()).total_searches_left);
+  if (!(left > SEARCH_RESERVE)) return console.warn('Ingredients skipped: searches left', left);
+  await Promise.all(
+    asins.slice(0, left - SEARCH_RESERVE).map(async (asin) => {
+      try {
+        const qs = new URLSearchParams({ engine: 'amazon_product', asin, amazon_domain: 'amazon.com', api_key: key });
+        const r = await fetch(`${API}?${qs}`, { signal: AbortSignal.timeout(60_000) });
+        const found = readIngredients((await r.json()).important_information);
+        if (!found) return;
+        const { error } = await db.from('beauty_products').update(found).eq('asin', asin).eq('ingredients_text', '');
+        if (error) console.error('Ingredients not saved', asin, error.message);
+      } catch (e) {
+        // The name only: a fetch error's message can hold the URL, and so the key.
+        console.error('Ingredients lookup failed', asin, e instanceof Error ? e.name : '');
+      }
+    }),
+  );
 }
 
 /** Amazon results carry no brand field: it's the longest brand from the search's own brand filters that starts the title. */
@@ -264,6 +296,9 @@ Deno.serve(async (req) => {
         const { error } = await db.from('beauty_products').upsert(rows, { onConflict: 'asin', ignoreDuplicates: true });
         if (error) throw new HttpError(500, error.message);
         added = rows.length;
+        EdgeRuntime.waitUntil(
+          addIngredients(db, rows.map((r) => r.asin)).catch((e) => console.error('Ingredients failed', e instanceof Error ? e.name : '')),
+        );
       }
     }
     await db.from('product_lookups').insert({ user_id: userId, query, added });
