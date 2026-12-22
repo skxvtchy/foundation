@@ -83,7 +83,7 @@ export function ProductPickerSheet({ visible, onClose, products, selected, onTog
         ListEmptyComponent={
           <Pressable onPress={() => (onAddOwn(query.trim()), close())} style={styles.empty} accessibilityRole="button">
             <Text style={styles.emptyText}>No matches.</Text>
-            <Text style={styles.emptyLink}>Add “{query.trim()}” as your own product</Text>
+            <Text style={styles.emptyLink}>Look up “{query.trim()}” on Amazon</Text>
           </Pressable>
         }
         renderItem={({ item: p, index }) => {

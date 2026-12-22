@@ -7,6 +7,7 @@ import {
 } from 'react-native';
 import { router } from 'expo-router';
 import { useApp } from '../AppDataContext';
+import { GlassIconButton } from '../components/GlassIconButton';
 import { FadeIn, PressableScale, Pulse } from '../components/Motion';
 import { useAuth } from '../AuthContext';
 import { useSubscription } from '../SubscriptionContext';
@@ -198,9 +199,7 @@ export function SignInScreen({ embedded }: Props = {}) {
   return (
     <KeyboardAvoidingView style={styles.root} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.header}>
-        <Pressable style={styles.backBtn} onPress={back} hitSlop={8} accessibilityRole="button" accessibilityLabel="Back">
-          <SymbolView name={BACK_ICON} size={16} weight="semibold" tintColor={colors.ink} fallback={<Text style={styles.backText}>‹</Text>} />
-        </Pressable>
+        <GlassIconButton icon={BACK_ICON} onPress={back} accessibilityLabel="Back" raised />
       </View>
 
       <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
@@ -327,12 +326,14 @@ export function SignInScreen({ embedded }: Props = {}) {
               <Text style={styles.strong}>{cleanEmail}</Text>
             </Text>
 
-            <Pressable style={styles.codeRow} onPress={() => inputRef.current?.focus()}>
+            <View style={styles.codeRow}>
               {Array.from({ length: 6 }, (_, i) => (
                 <View key={i} style={[styles.codeBox, i === code.length && styles.codeBoxActive]}>
                   <Text style={styles.codeDigit}>{code[i] ?? ''}</Text>
                 </View>
               ))}
+              {/* Lies over all six boxes, see-through, so pressing and holding any of them offers Paste.
+                  No maxLength: it would cut a pasted “123 456” short before the space is dropped. */}
               <TextInput
                 ref={inputRef}
                 value={code}
@@ -341,12 +342,13 @@ export function SignInScreen({ embedded }: Props = {}) {
                 keyboardType="number-pad"
                 autoComplete="one-time-code"
                 textContentType="oneTimeCode"
-                maxLength={6}
                 autoFocus
                 caretHidden
-                style={styles.hiddenInput}
+                selectionColor="transparent"
+                accessibilityLabel="6-digit code"
+                style={styles.codeInput}
               />
-            </Pressable>
+            </View>
 
             {error && <Text style={styles.error}>{error}</Text>}
 
@@ -503,8 +505,6 @@ const useStyles = createStyles((colors) => ({
 
   // Header
   header: { paddingHorizontal: GUTTER, paddingTop: 8, paddingBottom: 8 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },
-  backText: { fontSize: 22, color: colors.ink, fontWeight: '600' },
 
   scroll: { flexGrow: 1, paddingHorizontal: GUTTER, paddingTop: 24, paddingBottom: 24 },
   title: { fontSize: 30, lineHeight: 36, fontWeight: '600', color: colors.ink, letterSpacing: -0.6 },
@@ -556,7 +556,7 @@ const useStyles = createStyles((colors) => ({
   },
   codeBoxActive: { borderColor: colors.rose },
   codeDigit: { fontSize: 26, fontWeight: '600', color: colors.ink },
-  hiddenInput: { position: 'absolute', width: 1, height: 1, opacity: 0 },
+  codeInput: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, fontSize: 26, textAlign: 'center', color: 'transparent' },
   verifyLinks: { flexDirection: 'row', justifyContent: 'center', alignItems: 'center', gap: 10, marginTop: 20 },
   dot: { color: colors.tertiary },
 }));

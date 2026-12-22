@@ -1,7 +1,8 @@
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, Text, TextInput, View } from 'react-native';
 import { Avatar } from '../components/Avatar';
+import { PeopleSkeleton } from '../components/Skeleton';
 import { FollowButton } from '../components/FollowButton';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { openUser } from '../openUser';
@@ -53,7 +54,7 @@ export function SearchScreen({ onClose }: { onClose: () => void }) {
       ) : error ? (
         <Text style={[styles.empty, { color: colors.bad }]}>{error}</Text>
       ) : people === null ? (
-        <ActivityIndicator style={{ marginTop: 32 }} color={colors.rose} />
+        <PeopleSkeleton />
       ) : (
         <FlatList
           data={people}
@@ -62,7 +63,7 @@ export function SearchScreen({ onClose }: { onClose: () => void }) {
           contentContainerStyle={{ paddingVertical: 8 }}
           onEndReached={loadMore}
           onEndReachedThreshold={0.5}
-          ListFooterComponent={loading && !done ? <ActivityIndicator style={{ marginVertical: 16 }} color={colors.rose} /> : undefined}
+          ListFooterComponent={loading && !done ? <PeopleSkeleton count={2} inset={16} /> : undefined}
           ListEmptyComponent={<Text style={styles.empty}>No one found for “{q}”.</Text>}
           renderItem={({ item }) => (
             <View style={styles.row}>

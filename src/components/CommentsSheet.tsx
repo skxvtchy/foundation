@@ -1,12 +1,13 @@
 import { SymbolView } from 'expo-symbols';
 import { ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  ActivityIndicator, Alert, Animated, Dimensions, PanResponder, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View,
+  Alert, Animated, Dimensions, PanResponder, FlatList, KeyboardAvoidingView, Modal, Platform, Pressable, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { openUser } from '../openUser';
 import { reportFlow } from '../reportFlow';
 import { usePaged } from '../paging';
+import { CommentsSkeleton } from './Skeleton';
 import { Avatar } from './Avatar';
 import { Comment, useSocial } from '../SocialContext';
 import { createStyles, useTheme } from '../theme';
@@ -191,7 +192,7 @@ export function CommentsSheet({ postId, onClose, onCount, header, title = 'Comme
             }}
             onEndReached={loadMore}
             onEndReachedThreshold={0.5}
-            ListFooterComponent={list && loading && !done ? <ActivityIndicator style={{ marginVertical: 16 }} color={colors.rose} /> : undefined}
+            ListFooterComponent={list && loading && !done ? <CommentsSkeleton count={2} /> : undefined}
             scrollEventThrottle={16}
             bounces={false}
             ListHeaderComponent={
@@ -208,7 +209,7 @@ export function CommentsSheet({ postId, onClose, onCount, header, title = 'Comme
               ) : error ? (
                 <Text style={[styles.empty, { color: colors.bad }]}>{error}</Text>
               ) : list === null ? (
-                <ActivityIndicator style={{ marginTop: 32 }} color={colors.rose} />
+                <CommentsSkeleton />
               ) : (
                 <Text style={styles.empty}>No comments yet. Say something nice 💕</Text>
               )

@@ -73,6 +73,8 @@ function RootStack() {
         <Stack.Screen name="entry" />
         {/* Full screen, edge to edge, slides up; no swipe-down to dismiss. Leaving: cancel Apple's sheet, then the gift's X. */}
         <Stack.Screen name="paywall" options={{ presentation: 'fullScreenModal', animation: 'slide_from_bottom', gestureEnabled: false, statusBarHidden: true, autoHideHomeIndicator: true }} />
+        {/* After onboarding's paywall: their selfie with clearer skin, for Premium or 3 friends joining. */}
+        <Stack.Screen name="glow-up" options={{ gestureEnabled: false, animation: 'fade' }} />
         <Stack.Screen name="people" />
         {/* Search fades in over the feed. */}
         <Stack.Screen name="search" options={{ animation: 'fade' }} />

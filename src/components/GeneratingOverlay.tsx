@@ -18,7 +18,7 @@ const SLOW_AFTER = 45;
  * (it eases towards 95% and only fills once the parent unmounts it on completion).
  * Put it inside a parent with `overflow: 'hidden'`. Its clock starts when it mounts.
  */
-export function GeneratingOverlay({ title, compact = false }: { title?: string; compact?: boolean }) {
+export function GeneratingOverlay({ title, compact = false, messages = MESSAGES }: { title?: string; compact?: boolean; messages?: string[] }) {
   const [elapsed, setElapsed] = useState(0);
   const [width, setWidth] = useState(300);
 
@@ -28,7 +28,7 @@ export function GeneratingOverlay({ title, compact = false }: { title?: string; 
     return () => clearInterval(timer);
   }, []);
 
-  const message = MESSAGES[Math.floor(elapsed / 3.5) % MESSAGES.length];
+  const message = messages[Math.floor(elapsed / 3.5) % messages.length];
   // Asymptotic: ~60% at 25s, ~86% at 50s, never past 95%.
   const progress = Math.min(0.95, 1 - Math.exp(-elapsed / 27));
   const seconds = Math.floor(elapsed);

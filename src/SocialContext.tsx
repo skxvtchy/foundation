@@ -3,7 +3,7 @@ import { useAuth } from './AuthContext';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { chunks, fetchAll, Page, PAGE_SIZE } from './paging';
 
-/** A public profile (a member, or one of the sample creators in the feed). */
+/** A member's public profile. */
 export type PublicProfile = {
   id: string;
   username: string;
@@ -49,6 +49,8 @@ type Social = {
   list: (profileId: string, which: FollowList, offset?: number, limit?: number) => Promise<Page<PublicProfile>>;
   /** One page of public profiles matching a username, A–Z. */
   search: (query: string, offset?: number, limit?: number) => Promise<PublicProfile[]>;
+  /** People to follow, recent posters first. Works signed out too. */
+  suggested: () => Promise<PublicProfile[]>;
   byUsernames: (usernames: string[]) => Promise<Record<string, PublicProfile>>;
   /** One page of a post's comments, oldest first. */
   comments: (postId: string, offset?: number, limit?: number) => Promise<Comment[]>;
@@ -72,6 +74,8 @@ type Social = {
   deactivate: () => Promise<void>;
   /** One page of the posts you're allowed to see, newest first. */
   feedPosts: (offset?: number, limit?: number) => Promise<SharedPost[]>;
+  postsBy: (profileId: string) => Promise<SharedPost[]>;
+  postsByIds: (ids: string[]) => Promise<SharedPost[]>;
   /** Shares a skincare routine or makeup look to the feed. */
   createPost: (post: NewPost) => Promise<void>;
   /** Reports an account (optionally one of its posts); the account goes private until reviewed. */
@@ -105,6 +109,13 @@ async function list(profileId: string, which: FollowList, offset = 0, limit = PA
   // Private profiles you can't see come back as null; report the raw row count so paging continues.
   const rows = data ?? [];
   return { items: rows.map((r) => r.person as unknown as PublicProfile).filter(Boolean), fetched: rows.length };
+}
+
+/** People to follow, recent posters first. Works signed out too. */
+async function suggested(): Promise<PublicProfile[]> {
+  const { data, error } = await supabase.rpc('suggested_people');
+  if (error) throw new Error(error.message);
+  return (data ?? []) as PublicProfile[];
 }
 
 async function search(query: string, offset = 0, limit = PAGE_SIZE) {
@@ -181,12 +192,33 @@ async function byUsernames(usernames: string[]) {
 async function feedPosts(offset = 0, limit = PAGE_SIZE): Promise<SharedPost[]> {
   const { data, error } = await supabase
     .from('posts')
-    .select(`id, kind, caption, product_ids, score, photo_url, before_url, created_at, author:profiles(${FIELDS})` as '*')
+    .select(POST_FIELDS as '*')
     .order('created_at', { ascending: false })
     .order('id', { ascending: false })
     .range(offset, offset + limit - 1);
   if (error) throw new Error(error.message);
   return (data ?? []) as unknown as SharedPost[];
+}
+
+const POST_FIELDS = `id, kind, caption, product_ids, score, photo_url, before_url, created_at, author:profiles(${FIELDS})`;
+
+/** One person's posts, newest first. */
+async function postsBy(profileId: string): Promise<SharedPost[]> {
+  const { data, error } = await supabase
+    .from('posts').select(POST_FIELDS as '*').eq('profile_id', profileId).order('created_at', { ascending: false }).limit(60);
+  if (error) throw new Error(error.message);
+  return (data ?? []) as unknown as SharedPost[];
+}
+
+/** Posts by id (your saved ones); any that are gone, or you can't see, are left out. */
+async function postsByIds(ids: string[]): Promise<SharedPost[]> {
+  // Only real post ids: phones may still have saves of the old sample posts ("p1").
+  const real = ids.filter((id) => /^[0-9a-f-]{36}$/i.test(id));
+  if (real.length === 0) return [];
+  const { data, error } = await supabase.from('posts').select(POST_FIELDS as '*').in('id', real.slice(0, 100));
+  if (error) throw new Error(error.message);
+  const found = new Map(((data ?? []) as unknown as SharedPost[]).map((p) => [p.id, p]));
+  return real.map((id) => found.get(id)).filter((p): p is SharedPost => !!p);
 }
 
 export function SocialProvider({ children }: { children: ReactNode }) {
@@ -255,6 +287,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     counts,
     list,
     search,
+    suggested,
     byUsernames,
     usernameAvailable,
     updateMe: async (changes) => {
@@ -278,6 +311,8 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       return url;
     },
     feedPosts,
+    postsBy,
+    postsByIds,
     createPost: async ({ kind, caption, productIds, score, photoUri, beforeUri }) => {
       if (!me || !userId) throw new Error('Sign in to post.');
       const uploadPhoto = async (uri: string, tag: string) => {

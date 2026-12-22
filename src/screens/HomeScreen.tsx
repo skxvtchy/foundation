@@ -1,14 +1,16 @@
 import { SymbolView } from 'expo-symbols';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { CommentsSheet } from '../components/CommentsSheet';
 import { GlassIconButton } from '../components/GlassIconButton';
 import { FadeIn, PressableScale } from '../components/Motion';
+import { NoPosts } from '../components/NoPosts';
+import { FeedSkeleton } from '../components/Skeleton';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { SharedPost, useSocial } from '../SocialContext';
 import { PostDetail, PostTile } from '../components/FeedPost';
 import { rememberPosts } from '../postCache';
-import { FEED, Post, postKind } from '../data/feed';
+import { Post, postKind, toPost } from '../data/feed';
 import { CustomProduct, findProduct } from '../data/products';
 import { expiryInfo, expiryLabel } from '../expiry';
 import { nearEnd, usePaged } from '../paging';
@@ -24,26 +26,6 @@ type Props = {
   onFindPeople: () => void;
   onSearch: () => void;
 };
-
-/** A Supabase post in the shape the feed cards use. */
-function toPost(r: SharedPost): Post {
-  const mins = Math.max(1, Math.round((Date.now() - new Date(r.created_at).getTime()) / 60000));
-  const ago = mins < 60 ? `${mins}m` : mins < 1440 ? `${Math.round(mins / 60)}h` : `${Math.round(mins / 1440)}d`;
-  return {
-    id: r.id,
-    user: r.author!.username,
-    avatar: r.author!.avatar_color,
-    lookId: '',
-    image: r.photo_url ? { uri: r.photo_url } : undefined,
-    beforeImage: r.before_url ? { uri: r.before_url } : undefined,
-    caption: r.caption,
-    productIds: r.product_ids,
-    likes: 0,
-    ago,
-    kind: r.kind,
-    profileId: r.author!.id,
-  };
-}
 
 /** Tracked products that are expired or about to be, soonest first. */
 function expiringProducts(opened: Record<string, string>, custom: CustomProduct[]) {
@@ -64,9 +46,9 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
   const expiredCount = expiring.filter((x) => x.exp.status === 'expired').length;
 
   // Feed: posts from people you follow; if you follow none of them yet, everyone's public posts.
-  const { me, byUsernames, isFollowing, followingIds, commentCounts, feedPosts, version, blockedIds } = useSocial();
+  const { me, isFollowing, commentCounts, feedPosts, version, blockedIds } = useSocial();
   const [openPost, setOpenPost] = useState<string | null>(null);
-  // Real posts from Supabase, shown ahead of the sample ones: a page at a time as you scroll down.
+  // Posts from Supabase, a page at a time as you scroll down.
   // A new post (version bump) starts the list over from the newest.
   const fetchPage = useCallback(
     (offset: number, limit: number) => {
@@ -76,38 +58,32 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
     [feedPosts, version],
   );
   const posts = usePaged<SharedPost>(me ? fetchPage : null, (r) => r.id);
+  // Pull down on any tab: the newest posts, and new people to follow.
+  const [reloads, setReloads] = useState(0);
+  const reload = () => {
+    posts.refresh();
+    setReloads((n) => n + 1);
+  };
   const shared = useMemo(() => (posts.items ?? []).filter((r) => r.author).map(toPost), [posts.items]);
   const [counts, setCounts] = useState<Record<string, number>>({});
-  const countIds = useMemo(() => [...shared.map((p) => p.id), ...FEED.map((p) => p.id)].join(','), [shared]);
+  const countIds = useMemo(() => shared.map((p) => p.id).join(','), [shared]);
   useEffect(() => {
     if (!me) return;
     let live = true;
-    commentCounts(countIds.split(','))
+    commentCounts(countIds.split(',').filter(Boolean))
       .then((c) => live && setCounts((prev) => ({ ...prev, ...c })))
       .catch(() => {});
     return () => {
       live = false;
     };
   }, [me, commentCounts, countIds]);
-  const [creators, setCreators] = useState<Record<string, string>>({});
-  useEffect(() => {
-    if (!me) return;
-    let live = true;
-    byUsernames([...new Set(FEED.map((p) => p.user))])
-      .then((found) => live && setCreators(Object.fromEntries(Object.values(found).map((c) => [c.username, c.id]))))
-      .catch(() => {});
-    return () => {
-      live = false;
-    };
-  }, [me, byUsernames]);
-  // The sample posts come after the real ones, so they wait until every page of real posts is in.
-  const samples = !me || posts.done || posts.error ? FEED : [];
-  const all = [...shared, ...samples].filter((p) => !blockedIds.has(p.profileId ?? creators[p.user] ?? ''));
-  const idOf = (p: Post) => p.profileId ?? creators[p.user];
+  const all = shared.filter((p) => !blockedIds.has(p.profileId ?? ''));
+  const idOf = (p: Post) => p.profileId;
   const fromFriends = all.filter((p) => idOf(p) && isFollowing(idOf(p)!));
   // Following: only what the people you follow post. Skincare and Makeup: everyone's posts of that kind.
   const [tab, setTab] = useState<Tab>(fromFriends.length > 0 ? 'following' : 'makeup');
   const feed = { following: tab === 'following', posts: tab === 'following' ? fromFriends : all.filter((p) => postKind(p) === tab) };
+  const loading = !!me && posts.items === null && !posts.error;
   // A post's own page reads from here, so it opens instantly and can show more posts below.
   rememberPosts(feed.posts.map((p) => ({ post: p, profileId: idOf(p) })));
 
@@ -117,6 +93,7 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
       contentContainerStyle={styles.container}
       onScroll={(e) => !posts.done && nearEnd(e.nativeEvent) && posts.loadMore()}
       scrollEventThrottle={200}
+      refreshControl={<RefreshControl refreshing={posts.refreshing} onRefresh={reload} tintColor={colors.rose} colors={[colors.rose]} />}
     >
       <View style={styles.topRow}>
         <Text style={styles.title}>Explore</Text>
@@ -156,26 +133,21 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
           </Pressable>
         ))}
       </View>
-      {/* Following: people to follow, only until you follow someone */}
-      {tab === 'following' && followingIds.size === 0 && (
+      {/* Following: people to follow, signed in or not: a grid until there are posts, then a row above them */}
+      {tab === 'following' && (
         <View style={styles.suggested}>
-          <SuggestedPeople onSeeAll={onFindPeople} vertical />
+          <SuggestedPeople key={reloads} onSeeAll={onFindPeople} vertical={feed.posts.length === 0} />
         </View>
       )}
-      {feed.posts.length === 0 && (!me || posts.items !== null) && (
+      {/* Loading: grey tiles where the posts will be */}
+      {loading && tab !== 'following' && <FeedSkeleton />}
+      {feed.posts.length === 0 && !loading && tab !== 'following' && (
         <View style={styles.emptyFeed}>
-          <Text style={styles.emptyTitle}>No posts yet</Text>
-          <Text style={styles.emptyText}>
-            {tab !== 'following'
-              ? `No ${tab} posts yet. Share one from the + button.`
-              : followingIds.size === 0
-                ? 'Follow people above and their makeup and skincare posts show up here.'
-                : 'Nobody you follow has posted yet. Their makeup and skincare posts show up here.'}
-          </Text>
+          <NoPosts />
         </View>
       )}
       {/* Posts as a staggered two-column masonry; each goes in the shorter column */}
-      <View style={styles.masonry}>
+      {feed.posts.length > 0 && <View style={styles.masonry}>
         {masonry(feed.posts).map((col, c) => (
           <View key={c} style={styles.masonryCol}>
             {col.map(({ post: p, aspect, i }) => (
@@ -185,7 +157,7 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
             ))}
           </View>
         ))}
-      </View>
+      </View>}
       <CommentsSheet
         postId={openPost}
         title="Post"
@@ -207,7 +179,7 @@ const useStyles = createStyles((colors) => ({
   // Pinterest-like: tight gutters, nearly edge to edge.
   masonry: { flexDirection: 'row', gap: 8, marginTop: 14, marginHorizontal: -12 },
   masonryCol: { flex: 1, gap: 18 },
-  container: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 48 },
+  container: { flexGrow: 1, paddingHorizontal: 20, paddingTop: 4, paddingBottom: 48 },
   title: { fontSize: 26, fontWeight: '600', color: colors.ink, letterSpacing: -0.5 },
   // Same pill switcher as Home's Skincare / Makeup.
   tabs: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 999, padding: 3, marginBottom: 18 },
@@ -215,13 +187,11 @@ const useStyles = createStyles((colors) => ({
   tabOn: { backgroundColor: colors.card, shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
   tabText: { fontSize: 14, color: colors.muted },
   tabTextOn: { color: colors.ink, fontWeight: '500' },
-  emptyFeed: { alignItems: 'center', paddingVertical: 32, gap: 6 },
-  emptyTitle: { fontSize: 17, color: colors.ink },
+  // Fills what's left of the screen, so the icon and line sit in the middle of it.
+  emptyFeed: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingTop: 32, paddingBottom: 130 },
 
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
   suggested: { marginHorizontal: -20, marginBottom: 20 },
-
-  emptyText: { fontSize: 13, color: colors.muted, lineHeight: 18, textAlign: 'center' },
 
   expiry: {
     flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.badSoft,

@@ -5,7 +5,6 @@ import { BrandRow, brandLeaderboard, LeaderRow } from '../catalog';
 import { GridBadge, GridSection, ProductGrid, RateStar } from '../components/ProductGrid';
 import { Stars } from '../components/Stars';
 import { ProductGridSkeleton } from '../components/Skeleton';
-import { Member } from '../data/leaderboard';
 import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
 import { loadTop, TOP_TITLE, TopEmpty, TopGrid, TopKind } from '../components/TopPicks';
 import { ranked } from '../ranking';
@@ -21,8 +20,6 @@ type Props = {
   ranking: string[];
   /** Opens the rating sheet for a product. */
   onRate: (id: string) => void;
-  /** Your row on the leaderboard (kept for callers; the grid view doesn't show it). */
-  me?: Member;
 };
 
 /** Your ranking (stars and notes) and everyone's: products by use and stars, and brands by stars. */

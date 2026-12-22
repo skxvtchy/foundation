@@ -13,6 +13,9 @@ export type GlamItem = {
   createdAt: string;
 };
 
+/** The look id a saved glow-up has. */
+export const GLOW_UP_ID = 'glow-up';
+
 const KEY = 'baddies.glam-history';
 const MAX = 60;
 const listeners = new Set<(items: GlamItem[]) => void>();
@@ -34,7 +37,7 @@ async function write(items: GlamItem[]) {
 /** Saves a generation (downloading its photos first). Failures are ignored: history is a nice-to-have. */
 export async function saveGlam(item: Omit<GlamItem, 'id' | 'createdAt' | 'photos'> & { urls: string[] }) {
   try {
-    const photos = await Promise.all(item.urls.map(downloadPhoto));
+    const photos = await Promise.all(item.urls.map((u) => (u.startsWith('file:') ? u : downloadPhoto(u))));
     const { urls: _urls, ...rest } = item;
     await write([{ ...rest, photos, id: String(Date.now()), createdAt: new Date().toISOString() }, ...(await read())]);
   } catch {

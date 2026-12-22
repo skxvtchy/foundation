@@ -4,6 +4,7 @@ import { ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useSubscription } from '../SubscriptionContext';
 import { createStyles, useTheme } from '../theme';
+import { GlassIconButton } from './GlassIconButton';
 import { PressableScale } from './Motion';
 import { Screen } from './Screen';
 
@@ -19,9 +20,7 @@ export function PremiumOnly({
   return (
     <Screen>
       <View style={styles.top}>
-        <Pressable onPress={close} hitSlop={10} accessibilityRole="button" accessibilityLabel="Back">
-          <SymbolView name={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={18} tintColor={colors.ink} />
-        </Pressable>
+        <GlassIconButton raised icon={{ ios: 'xmark', android: 'close', web: 'close' }} onPress={close} accessibilityLabel="Close" />
       </View>
       <View style={styles.body}>
         <View style={styles.badge}>
@@ -49,7 +48,7 @@ export function PremiumOnly({
 }
 
 const useStyles = createStyles((colors) => ({
-  top: { paddingHorizontal: 20, paddingVertical: 12 },
+  top: { alignItems: 'flex-end', paddingHorizontal: 20, paddingVertical: 12 },
   body: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingBottom: 60 },
   badge: { width: 72, height: 72, borderRadius: 36, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.roseSoft },
   pill: {

@@ -5,12 +5,14 @@
 // POST /functions/v1/tryon/try-on  { imageBase64, mimeType, lookId, undertone, custom?, referenceUrls? }  ->  { url }
 // POST /functions/v1/tryon/upload  { imageBase64, mimeType }                                              ->  { url }
 // POST /functions/v1/tryon/step    { imageUrl, lookId, stepIndex, undertone, custom?, referenceUrls? }    ->  { url }
-// POST /functions/v1/tryon/steps   { imageUrl, lookId, undertone, stepIndexes?, custom?, referenceUrls? } -> { urls, errors }
+// POST /functions/v1/tryon/steps   { imageUrl, lookId, undertone, stepIndexes?, canvas?, custom?, referenceUrls? } -> { urls, errors }
 //   Makes every step photo at the same time, each from the bare selfie. One call counts as one scan.
 //   referenceUrls: up to 3 makeup reference photos for the "custom" look, each uploaded first with /upload.
+// POST /functions/v1/tryon/glow-up { imageBase64, mimeType }                                              ->  { url }
+//   Onboarding's clearer-skin preview. Any signed-in account, before subscribing, once ever.
 // GET  /functions/v1/tryon/health                                                         ->  { ok, configured }
 //
-// Every POST needs a signed-in user with an active subscription (public.has_active_subscription(),
+// Every other POST needs a signed-in user with an active subscription (public.has_active_subscription(),
 // run with the caller's own JWT), so free users can't spend AI credits by calling this directly.
 //
 // /step only accepts images this function handed out to the same user. Function instances share no
@@ -20,7 +22,7 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import { cors, HttpError, json } from '../_shared/apple.ts';
 import {
-  buildPrompt, buildStepPrompt, buildStepsSoFarPrompt, CUSTOM_ID, MAX_REFERENCES, NEGATIVE_PROMPT, stepCount,
+  buildPrompt, buildStepPrompt, buildStepsSoFarPrompt, CUSTOM_ID, GLOW_UP_PROMPT, MAX_REFERENCES, NEGATIVE_PROMPT, stepCount,
 } from '../_shared/looks.mjs';
 
 const HF = 'https://api.higgsfield.ai';
@@ -54,14 +56,17 @@ Deno.serve(async (req) => {
       });
       return json(200, userId ? await usage(userId) : { limit: 0, used: 0 });
     }
+    const isGlowUp = req.method === 'POST' && route === '/glow-up';
     const handler = req.method === 'POST' ? routes[route] : undefined;
-    if (!handler) throw new HttpError(404, 'Not found');
+    if (!handler && !isGlowUp) throw new HttpError(404, 'Not found');
 
-    const userId = await premiumCaller(req);
+    // The glow-up checks Premium itself: 3 friends joining also unlocks it.
+    const who = isGlowUp ? await caller(req) : null;
+    const userId = who?.userId ?? (await premiumCaller(req));
     if (!configured) throw new HttpError(503, 'Try-on is not set up yet (missing HF_API_KEY_ID / HF_API_KEY_SECRET).');
     const body = (await req.json().catch(() => null)) as Body | null;
     if (!body || typeof body !== 'object') throw new HttpError(400, 'Expected a JSON body');
-    return json(200, await handler(body, userId));
+    return json(200, who ? await glowUp(body, who) : await handler!(body, userId));
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
     if (status >= 500) console.error('[tryon]', route, e);
@@ -69,8 +74,8 @@ Deno.serve(async (req) => {
   }
 });
 
-/** The caller's user id, if they're signed in and have an active subscription. */
-async function premiumCaller(req: Request): Promise<string> {
+/** The signed-in caller, and a client that acts as them. */
+async function caller(req: Request) {
   const authorization = req.headers.get('Authorization') ?? '';
   const jwt = authorization.replace(/^Bearer /, '');
   if (!jwt) throw new HttpError(401, 'Sign in to use Glam.');
@@ -82,10 +87,16 @@ async function premiumCaller(req: Request): Promise<string> {
   });
   const { data: user, error: userError } = await asUser.auth.getUser(jwt);
   if (userError || !user.user) throw new HttpError(401, 'Sign in to use Glam.');
+  return { userId: user.user.id, asUser };
+}
+
+/** The caller's user id, if they're signed in and have an active subscription. */
+async function premiumCaller(req: Request): Promise<string> {
+  const { userId, asUser } = await caller(req);
   const { data: active, error } = await asUser.rpc('has_active_subscription');
   if (error) throw new HttpError(500, `Subscription check failed: ${error.message}`);
   if (active !== true) throw new HttpError(403, 'Glam is a Premium feature. Subscribe to try looks on.');
-  return user.user.id;
+  return userId;
 }
 
 async function tryOn(b: Body, userId: string) {
@@ -97,6 +108,44 @@ async function tryOn(b: Body, userId: string) {
   const url = await sign(await runEdit([selfie, ...refs], prompt), userId);
   await recordScan(userId, 'look', b.lookId);
   return { url };
+}
+
+const GLOW_UP = 'glow-up';
+
+/**
+ * One glow-up per account, for Premium or for the free scan earned when 3 friends join with your code.
+ * It's claimed in glam_scans before any credit is spent, and the earliest claim wins, so sending several
+ * requests at once still makes only one. A failed one gives the claim and the free scan back.
+ */
+async function glowUp(b: Body, { userId, asUser }: Awaited<ReturnType<typeof caller>>) {
+  const db = admin();
+  const { data: claim, error } = await db
+    .from('glam_scans').insert({ user_id: userId, kind: 'look', look_id: GLOW_UP }).select('id').single();
+  if (error) throw new HttpError(500, error.message);
+  let spentInvite = false;
+  const release = async () => {
+    await db.from('glam_scans').delete().eq('id', claim.id);
+    if (spentInvite) await db.from('invite_scans').update({ used_at: null }).eq('user_id', userId);
+  };
+  try {
+    const { data: first, error: firstError } = await db
+      .from('glam_scans').select('id').eq('user_id', userId).eq('look_id', GLOW_UP).order('id').limit(1).single();
+    if (firstError) throw new HttpError(500, firstError.message);
+    if (first.id !== claim.id) throw new HttpError(409, 'You’ve already had your glow-up.');
+    const { data: active, error: activeError } = await asUser.rpc('has_active_subscription');
+    if (activeError) throw new HttpError(500, `Subscription check failed: ${activeError.message}`);
+    if (active !== true) {
+      const { data: free, error: freeError } = await asUser.rpc('use_invite_scan');
+      if (freeError) throw new HttpError(500, freeError.message);
+      if (free !== true) throw new HttpError(403, 'The glow-up scan is a Premium feature. Get Premium, or have 3 friends sign up with your code for 1 free scan.');
+      spentInvite = true;
+    }
+    const selfie = await uploadSelfie(b.imageBase64, b.mimeType);
+    return { url: await sign(await runEdit([selfie], GLOW_UP_PROMPT), userId) };
+  } catch (e) {
+    await release();
+    throw e;
+  }
 }
 
 async function upload(b: Body, userId: string) {
@@ -117,7 +166,8 @@ async function step(b: Body, userId: string) {
  * from the bare selfie with every step up to it, so none waits for another. Counts as one scan.
  */
 async function steps(b: Body, userId: string) {
-  const total = stepCount(b.lookId);
+  const canvas = b.canvas === true; // step 0, the blank canvas (app 1.1 and later)
+  const total = stepCount(b.lookId, canvas);
   if (!total) throw new HttpError(400, `Unknown look "${b.lookId}"`);
   const wanted = Array.isArray(b.stepIndexes)
     ? [...new Set(b.stepIndexes.map(Number))].filter((i) => Number.isInteger(i) && i >= 0 && i < total)
@@ -125,7 +175,7 @@ async function steps(b: Body, userId: string) {
   if (wanted.length === 0) throw new HttpError(400, 'No steps to make');
   const refs = await references(b, userId);
   const imageUrl = await verify(b.imageUrl, userId);
-  const prompts = wanted.map((i) => buildStepsSoFarPrompt(b.lookId, i, b.undertone, b.custom, refs.length));
+  const prompts = wanted.map((i) => buildStepsSoFarPrompt(b.lookId, i, b.undertone, b.custom, refs.length, canvas));
   if (prompts.some((p) => !p)) throw new HttpError(400, 'Describe the look or add a reference photo first.');
   await checkLimit(userId);
   const results = await Promise.allSettled(prompts.map((p) => runEdit([imageUrl, ...refs], p!)));
@@ -177,6 +227,7 @@ async function usage(userId: string): Promise<{ limit: number; used: number }> {
     .from('glam_scans')
     .select('id', { count: 'exact', head: true })
     .eq('user_id', userId)
+    .neq('look_id', GLOW_UP) // the one-time glow-up doesn't use up a scan
     .gte('created_at', since.toISOString());
   return { limit, used: count ?? 0 };
 }

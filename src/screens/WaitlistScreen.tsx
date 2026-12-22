@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import { useAuth } from '../AuthContext';
 import { FadeIn, PressableScale, Pulse } from '../components/Motion';
+import { Skeleton } from '../components/Skeleton';
 import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { createStyles, scriptFont, useTheme } from '../theme';
 import { formatCooldown, useResendCooldown } from '../useResendCooldown';
@@ -142,7 +143,7 @@ function SignedOut() {
               placeholderTextColor={colors.tertiary}
               keyboardType="number-pad"
               autoComplete="one-time-code"
-              maxLength={6}
+              textContentType="oneTimeCode"
               autoFocus
               accessibilityLabelledBy="code-label"
               style={[styles.input, styles.codeInput]}
@@ -219,7 +220,12 @@ function SignedIn() {
             />
           </>
         ) : !status ? (
-          <ActivityIndicator style={styles.spinner} />
+          <View style={{ alignItems: 'center', gap: 12 }} accessibilityLabel="Loading" accessible>
+            <Skeleton width={64} height={64} radius={32} />
+            <Skeleton width="60%" height={24} radius={8} />
+            <Skeleton width="88%" height={14} />
+            <Skeleton width="70%" height={14} />
+          </View>
         ) : status.onboarded ? (
           <>
             <Pulse min={0.94} style={styles.heroIcon}>
@@ -346,7 +352,6 @@ const useStyles = createStyles((colors) => ({
   error: { fontSize: 14, color: colors.bad, marginTop: 12, lineHeight: 20 },
   legal: { fontSize: 12, color: colors.muted, marginTop: 20, lineHeight: 18 },
   inlineLink: { color: colors.rose, fontWeight: '600' },
-  spinner: { marginVertical: 24 },
   signOut: { marginTop: 20, alignSelf: 'flex-start' },
   footer: { flexDirection: 'row', gap: 8, marginTop: 'auto', paddingTop: 40, alignItems: 'center', justifyContent: 'center' },
   footerLink: { fontSize: 14, color: colors.muted },

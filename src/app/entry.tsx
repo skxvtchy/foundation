@@ -26,6 +26,7 @@ export default function EntryRoute() {
         profile={app.profile}
         customProducts={app.customProducts}
         onAddCustomProduct={app.addCustomProduct}
+        onSaveProduct={app.saveCustomProduct}
         onSave={(e) => {
           // A second log of the same kind today merges into the first, so share the id it was saved under.
           const savedId = app.saveEntry(e);

@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
-import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Avatar } from '../components/Avatar';
+import { PeopleSkeleton } from '../components/Skeleton';
 import { GlassIconButton } from '../components/GlassIconButton';
 import { FollowButton } from '../components/FollowButton';
 import { openUser } from '../openUser';
@@ -33,7 +34,7 @@ export function PeopleScreen({ initialTab, onClose }: { initialTab: PeopleTab; o
     },
     [tab, query, myId, search, list, followingVersion],
   );
-  const { items: people, error, loadMore, loading, done } = usePaged<PublicProfile>(myId ? fetchPage : null, (p) => p.id, {
+  const { items: people, error, loadMore, loading, done, refresh, refreshing } = usePaged<PublicProfile>(myId ? fetchPage : null, (p) => p.id, {
     delay: tab === 'find' ? 250 : 0,
   });
 
@@ -77,15 +78,17 @@ export function PeopleScreen({ initialTab, onClose }: { initialTab: PeopleTab; o
       ) : error ? (
         <Text style={[styles.empty, { color: colors.bad }]}>{error}</Text>
       ) : people === null ? (
-        <ActivityIndicator style={{ marginTop: 32 }} color={colors.rose} />
+        <PeopleSkeleton />
       ) : (
         <FlatList
           data={people}
           keyExtractor={(p) => p.id}
           contentContainerStyle={styles.list}
           onEndReached={loadMore}
+          onRefresh={refresh}
+          refreshing={refreshing}
           onEndReachedThreshold={0.5}
-          ListFooterComponent={loading && !done ? <ActivityIndicator style={{ marginVertical: 16 }} color={colors.rose} /> : undefined}
+          ListFooterComponent={loading && !done ? <PeopleSkeleton count={2} inset={0} /> : undefined}
           ListEmptyComponent={
             <Text style={styles.empty}>
               {tab === 'followers'

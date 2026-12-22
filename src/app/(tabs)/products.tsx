@@ -11,9 +11,7 @@ import { PersonalizedScreen } from '../../screens/PersonalizedScreen';
 import { RankScreen } from '../../screens/RankScreen';
 import { ShopScreen } from '../../screens/ShopScreen';
 import { YoursScreen } from '../../screens/YoursScreen';
-import { useSocial } from '../../SocialContext';
 import { useSubscription } from '../../SubscriptionContext';
-import { currentStreak, loggedDays } from '../../stats';
 import { createStyles, useTheme } from '../../theme';
 import { productUsage } from '../../useAppData';
 
@@ -30,7 +28,6 @@ export default function ProductsRoute() {
   const { colors } = useTheme();
   const styles = useStyles();
   const app = useApp();
-  const { me } = useSocial();
   const { active } = useSubscription();
   const { view: raw, rate } = useLocalSearchParams<{ view?: string; rate?: string }>();
   // Older links used separate Using and Tried views.
@@ -51,14 +48,6 @@ export default function ProductsRoute() {
   const usage = productUsage(app.entries);
   const rated = Object.keys(app.ratings).length;
   const using = Object.values(usage).filter((u) => u.last >= today().slice(0, 7)).length;
-  const month = today().slice(0, 7);
-  const handle = me?.username ?? app.profile.username ?? app.profile.email.split('@')[0];
-  const meRow = {
-    user: handle,
-    avatar: colors.rose,
-    streak: currentStreak(app.entries),
-    days: [...loggedDays(app.entries)].filter((d) => d.startsWith(month)).length,
-  };
 
   return (
     <Screen tab bg={colors.bg}>
@@ -110,7 +99,6 @@ export default function ProductsRoute() {
           customProducts={app.customProducts}
           ranking={app.ranking}
           onRate={setRating}
-          me={meRow}
         />
       ) : view === 'personal' ? (
         <PersonalizedScreen
@@ -130,6 +118,7 @@ export default function ProductsRoute() {
           premium={active}
           onOpen={openProduct}
           onRate={setRating}
+          onSave={app.saveCustomProduct}
           onSubmitNew={(q?: string) => {
             setAddQuery(q ?? '');
             setAdding(true);

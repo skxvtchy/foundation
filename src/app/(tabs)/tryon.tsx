@@ -1,11 +1,14 @@
 import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef } from 'react';
 import { SymbolView } from 'expo-symbols';
-import { Text, View } from 'react-native';
+import { ScrollView, Text, View } from 'react-native';
 import { useApp } from '../../AppDataContext';
+import { GlamHistory } from '../../components/GlamHistory';
+import { GlowUpCard } from '../../components/GlowUpCard';
 import { FadeIn, PressableScale, Pulse } from '../../components/Motion';
 import { Screen } from '../../components/Screen';
-import { savePhoto } from '../../photos';
+import { kindOf } from '../../entryKind';
+import { savedAt } from '../../uploads';
 import { TryOnScreen } from '../../screens/TryOnScreen';
 import { useSubscription } from '../../SubscriptionContext';
 import { createStyles, useTheme } from '../../theme';
@@ -13,7 +16,7 @@ import { createStyles, useTheme } from '../../theme';
 export default function TryOnRoute() {
   const { colors } = useTheme();
   const styles = useStyles();
-  const { profile, saveEntry, setProfile, entries } = useApp();
+  const { profile, saveEntry, setProfile, entries, customProducts } = useApp();
   const { active } = useSubscription();
   // Glam is a subscription feature: each time it's opened without one, offer the subscription.
   // Skip the refocus that happens when the paywall is closed, or it would reopen straight away.
@@ -33,7 +36,7 @@ export default function TryOnRoute() {
   if (!active) {
     return (
       <Screen tab>
-        <View style={styles.locked}>
+        <ScrollView contentContainerStyle={styles.locked}>
           <FadeIn style={styles.hero}>
             <Pulse style={styles.heroIcon}>
               <SymbolView name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }} size={34} tintColor={colors.rose} fallback={null} />
@@ -47,26 +50,35 @@ export default function TryOnRoute() {
               <Text style={styles.btnText}>Unlock Glam</Text>
             </PressableScale>
           </FadeIn>
-        </View>
+          {/* What they already have stays theirs: the glow-up scan and anything made of them */}
+          <GlowUpCard />
+          <View style={{ alignSelf: 'stretch' }}>
+            <GlamHistory title="Your glow-up and looks" everything quiet />
+          </View>
+        </ScrollView>
       </Screen>
     );
   }
+  // Your photo: the newest skincare photo, unless you've picked a selfie since.
+  const skincare = entries.filter((e) => e.photoUri && kindOf(e, customProducts) === 'skincare').map((e) => e.photoUri!);
+  const latest = skincare[0] && savedAt(skincare[0]) >= savedAt(profile.selfieUri) ? skincare[0] : (profile.selfieUri ?? skincare[0]);
   return (
     <Screen tab>
       <TryOnScreen
         profile={profile}
         onSaveToJournal={saveEntry}
         onAiConsent={(aiPhotoConsent) => setProfile({ ...profile, aiPhotoConsent })}
-        // Your selfie (updated by each new scan or selfie), else your newest journal photo.
-        latestPhotoUri={profile.selfieUri ?? entries.find((e) => e.photoUri && !e.lookId)?.photoUri}
-        onNewSelfie={(uri) => savePhoto(uri).then((saved) => setProfile({ ...profile, selfieUri: saved }))}
+        latestPhotoUri={latest}
+        pastPhotos={skincare}
+        onNewSelfie={(selfieUri) => setProfile({ ...profile, selfieUri })}
+        onUndertone={(undertone) => setProfile({ ...profile, undertone })}
       />
     </Screen>
   );
 }
 
 const useStyles = createStyles((colors) => ({
-  locked: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingVertical: 32 },
+  locked: { flexGrow: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, paddingVertical: 32 },
   hero: { alignItems: 'center' },
   heroIcon: {
     width: 80, height: 80, borderRadius: 40, alignItems: 'center', justifyContent: 'center',

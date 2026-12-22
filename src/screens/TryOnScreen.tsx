@@ -6,14 +6,20 @@ import { BottomSheet } from '../components/BottomSheet';
 import { CUSTOM_ID, LOOK_IMAGES, LOOKS, Look, customLook } from '../data/looks';
 import { Profile } from '../data/products';
 import { File } from 'expo-file-system';
-import { PickedPhoto, pickPhoto } from '../photos';
+import { PickedPhoto, pickPhoto, savePhoto } from '../photos';
 import { radius, createStyles, useTheme } from '../theme';
 import { ensureAiConsent } from '../aiConsent';
 import { MAX_REFERENCES, makeSteps, scanUsage, uploadSelfie } from '../tryOn';
 import { JournalEntry } from '../useAppData';
 import { GeneratingOverlay } from '../components/GeneratingOverlay';
+import { GlassIconButton } from '../components/GlassIconButton';
+import { GlamHistory } from '../components/GlamHistory';
 import { saveGlam } from '../glamHistory';
+import { guessMime } from '../mime';
+import { SavedStyle, useSavedStyles } from '../savedStyles';
+import { rememberUpload, useUploads } from '../uploads';
 import { FadeIn, PressableScale } from '../components/Motion';
+import { ColorView } from '../components/ColorView';
 import { PotentialView } from '../components/PotentialView';
 
 type Props = {
@@ -23,11 +29,20 @@ type Props = {
   onAiConsent: (allowed: boolean) => void;
   /** The newest photo of your face (onboarding selfie, scan or journal), used to start with. */
   latestPhotoUri?: string;
-  /** Remembers a newly picked selfie so every page starts with it next time. */
+  /** Your skincare photos, newest first. */
+  pastPhotos: string[];
+  /** Remembers a newly picked selfie (already saved on the phone) so every page starts with it next time. */
   onNewSelfie?: (uri: string) => void;
+  /** Uses the undertone found by the color analysis. */
+  onUndertone: (undertone: Profile['undertone']) => void;
 };
 
-type Mode = 'preview' | 'steps';
+type Mode = 'preview' | 'steps' | 'color';
+const TABS: { mode: Mode; label: string; sub: string }[] = [
+  { mode: 'steps', label: 'Makeup', sub: 'Makeup on your own face, step by step' },
+  { mode: 'preview', label: 'Natural', sub: 'Your bare skin, scored feature by feature' },
+  { mode: 'color', label: 'Color', sub: 'The colors that suit your skin, hair and eyes' },
+];
 /** Generated step images per look id; index i is the face after step i. */
 type Tutorials = Record<string, (string | null)[]>;
 
@@ -63,7 +78,95 @@ function Icon({ name, size = 18, color }: { name: IconName; size?: number; color
   return <SymbolView name={name} size={size} tintColor={color} />;
 }
 
-export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhotoUri, onNewSelfie }: Props) {
+const newStyleId = () => String(Date.now());
+
+type LookCardsProps = {
+  grid?: boolean;
+  disabled: boolean;
+  lookId: string;
+  styleId: string | null;
+  savedStyles: SavedStyle[];
+  tutorials: Tutorials;
+  onNew: () => void;
+  onSaved: (style: SavedStyle, selected: boolean) => void;
+  onRemove: (id: string) => void;
+  onLook: (look: Look) => void;
+};
+
+/** Your own style, the ones you've saved, then our looks: for the row (fixed size) and the See all grid. */
+function LookCards({ grid, disabled: busy, lookId, styleId, savedStyles, tutorials, onNew, onSaved, onRemove, onLook }: LookCardsProps) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const size = grid && styles.lookCardGrid;
+  return (
+    <>
+      <Pressable
+        disabled={busy}
+        onPress={onNew}
+        style={[styles.lookCard, size, styles.customCard]}
+        accessibilityRole="button"
+        accessibilityLabel="Describe your own style"
+      >
+        <Icon name={ICON.plus} size={26} color={colors.rose} />
+        <Text style={styles.customLabel}>Your own{'\n'}style</Text>
+      </Pressable>
+      {savedStyles.map((st) => {
+        const on = lookId === CUSTOM_ID && st.id === styleId;
+        return (
+          <Pressable
+            key={st.id}
+            disabled={busy}
+            onPress={() => onSaved(st, on)}
+            onLongPress={() => onRemove(st.id)}
+            style={[styles.lookCard, size, on && styles.lookCardOn]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={`Your style: ${st.text || 'reference photo'}`}
+            accessibilityHint="Press and hold to delete."
+          >
+            {st.photoUri ? (
+              <>
+                <Image source={{ uri: st.photoUri }} style={styles.lookImg} />
+                <View style={styles.lookShade} />
+              </>
+            ) : (
+              <View style={[styles.lookImg, styles.savedPlain]}>
+                <Icon name={ICON.sparkles} size={24} color="#fff" />
+              </View>
+            )}
+            <Text style={styles.lookCardName} numberOfLines={2}>{st.text || 'My style'}</Text>
+          </Pressable>
+        );
+      })}
+      {LOOKS.map((l) => {
+        const done = l.steps.every((_, i) => !!tutorials[l.id]?.[i]);
+        const on = l.id === lookId;
+        return (
+          <Pressable
+            key={l.id}
+            disabled={busy}
+            onPress={() => onLook(l)}
+            style={[styles.lookCard, size, on && styles.lookCardOn]}
+            accessibilityRole="button"
+            accessibilityState={{ selected: on }}
+            accessibilityLabel={l.name}
+          >
+            <Image source={LOOK_IMAGES[l.id]} style={styles.lookImg} />
+            <View style={styles.lookShade} />
+            {done && (
+              <View style={styles.lookDoneBadge}>
+                <Icon name={ICON.check} size={12} color="#fff" />
+              </View>
+            )}
+            <Text style={styles.lookCardName} numberOfLines={2}>{l.name}</Text>
+          </Pressable>
+        );
+      })}
+    </>
+  );
+}
+
+export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhotoUri, pastPhotos, onNewSelfie, onUndertone }: Props) {
   const { colors } = useTheme();
   const styles = useStyles();
   /** Runs fn only once the person has agreed to send their photo to Higgsfield (asks the first time). */
@@ -90,6 +193,8 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
     const uri = latestPhotoUri ?? profile.selfieUri;
     return uri ? { uri, mimeType: guessMime(uri) } : null;
   });
+  // A newer skincare photo (or selfie) taken while this tab was open takes over, unless something is being made.
+  const [startedWith, setStartedWith] = useState(latestPhotoUri);
   const [styleSheet, setStyleSheet] = useState(false);
   const [look, setLook] = useState<Look>(LOOKS[1]);
   const [customText, setCustomText] = useState('');
@@ -112,16 +217,57 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
   const addRef = async () => {
     const p = await pickPhoto('library', true, false, false);
     if (!p) return;
-    // One reference photo: a new pick replaces the old one.
-    setRefs((r) => [...r, p].slice(-MAX_REFERENCES));
+    // A saved copy, so the style can be used again later. One reference photo: a new pick replaces the old one.
+    const uri = await savePhoto(p.uri).catch(() => p.uri);
+    setRefs((r) => [...r, { ...p, uri }].slice(-MAX_REFERENCES));
     resetCustom();
   };
-  /** "Your own style": upload a reference photo straight away, then edit it all in a sheet. */
+  /** Your own styles, each kept with its photo and description. */
+  const { savedStyles, saveStyle, removeStyle } = useSavedStyles();
+  const [styleId, setStyleId] = useState<string | null>(null);
+  const [allLooks, setAllLooks] = useState(false);
+  const showStyle = (id: string, text: string, photoUri?: string) => {
+    setStyleId(id);
+    setCustomText(text);
+    setRefs(photoUri ? [{ uri: photoUri, mimeType: guessMime(photoUri) }] : []);
+    setLook(customLook(text));
+    resetCustom();
+  };
+  const pickStyle = (st: SavedStyle, selected: boolean) => {
+    if (!selected) showStyle(st.id, st.text, st.photoUri);
+  };
+  const closeGrid = (then: () => void) => {
+    setAllLooks(false);
+    then();
+  };
+  /** "Your own style" starts a new one: upload a reference photo straight away, then edit it all in a sheet. */
   const openOwnStyle = async () => {
-    setLook(customLook(customText));
-    if (refs.length === 0 && !customText.trim()) await addRef();
+    showStyle(newStyleId(), '');
+    await addRef();
     setStyleSheet(true);
   };
+  /** Closing the sheet keeps the style in "Pick a look". */
+  const closeStyle = () => {
+    setStyleSheet(false);
+    if (customOk && styleId) saveStyle({ id: styleId, text: customText.trim(), photoUri: refs[0]?.uri });
+  };
+  const confirmRemoveStyle = (id: string) =>
+    Alert.alert('Delete this style?', 'Its photo and description are removed from Pick a look.', [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Delete',
+        style: 'destructive',
+        onPress: () => {
+          removeStyle(id);
+          if (id !== styleId) return;
+          setStyleId(null);
+          setCustomText('');
+          setRefs([]);
+          resetCustom();
+          if (isCustom) setLook(LOOKS[1]);
+        },
+      },
+    ]);
   const removeRef = (uri: string) => {
     setRefs((r) => r.filter((x) => x.uri !== uri));
     resetCustom();
@@ -152,11 +298,19 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
     };
   }, [busy]);
   const [error, setError] = useState<string | null>(null);
-  const [mode, setMode] = useState<Mode>('steps');
   const [tutorials, setTutorials] = useState<Tutorials>({});
+  if (latestPhotoUri !== startedWith && !busy) {
+    setStartedWith(latestPhotoUri);
+    if (latestPhotoUri && latestPhotoUri !== selfie?.uri) {
+      setSelfie({ uri: latestPhotoUri, mimeType: guessMime(latestPhotoUri) });
+      setTutorials({});
+    }
+  }
+  const [mode, setMode] = useState<Mode>('steps');
   // Why each step photo failed, by step, from the last run.
   const [stepErrors, setStepErrors] = useState<Record<number, string>>({});
-  const selfieUrl = useRef<string | null>(null);
+  /** The selfie's uploaded url, and which photo it's of. */
+  const selfieUrl = useRef<{ uri: string; url: string } | null>(null);
   /** Bumped to abandon whatever is generating: a run only touches state while its id is still current. */
   const runId = useRef(0);
   const abandonRuns = () => {
@@ -169,9 +323,13 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
     const p = await pickPhoto(source, true, true);
     if (p) {
       abandonRuns(); // drop anything still generating for the old photo
-      selfieUrl.current = null;
-      setSelfie(p);
-      onNewSelfie?.(p.uri);
+      // Keep a copy, so it's still there after a restart and can be picked again from "Your uploads".
+      const uri = await savePhoto(p.uri).catch(() => p.uri);
+      if (uri !== p.uri) {
+        void rememberUpload(uri);
+        onNewSelfie?.(uri);
+      }
+      setSelfie({ ...p, uri });
       setTutorials({});
       setError(null);
     }
@@ -187,7 +345,26 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
 
   const tutorial = tutorials[look.id] ?? [];
   const madeCount = look.steps.filter((_, i) => !!tutorial[i]).length;
+  // Some steps came back and some didn't: why (when none did, `error` says it).
+  const failedStep = !busy && madeCount > 0 ? Object.values(stepErrors)[0] : undefined;
   const tutorialDone = madeCount === look.steps.length;
+
+  // Photos to pick from again: ones added here, then skincare days, without the one in use.
+  const { uploads, forget } = useUploads();
+  const earlier = [...new Set([...uploads, ...pastPhotos])].filter((u) => u !== selfie?.uri).slice(0, 20);
+  const reuse = (uri: string) => {
+    abandonRuns();
+    setSelfie({ uri, mimeType: guessMime(uri) });
+    setTutorials({});
+    setError(null);
+  };
+  const confirmForget = (uri: string) => {
+    if (!uploads.includes(uri)) return; // a skincare day's photo is managed in the diary
+    Alert.alert('Remove this photo?', 'It’s taken off your uploads here.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Remove', style: 'destructive', onPress: () => void forget(uri) },
+    ]);
+  };
 
   /**
    * Make every step photo at the same time, in one call that counts as one scan. Each is made from
@@ -203,11 +380,12 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
     setError(null);
     setStepErrors({});
     try {
-      const selfieIn = selfieUrl.current ?? (await withTimeout(
+      const uploaded = selfieUrl.current?.uri === selfie.uri ? selfieUrl.current.url : null;
+      const selfieIn = uploaded ?? (await withTimeout(
         (async () => uploadSelfie({ imageBase64: await selfieBase64(selfie), mimeType: selfie.mimeType }))(),
       ));
       if (runId.current !== id) return;
-      selfieUrl.current = selfieIn;
+      selfieUrl.current = { uri: selfie.uri, url: selfieIn };
       const refsForRun = await withTimeout(referenceUrls(target.id));
       if (runId.current !== id) return;
       const have = tutorials[target.id] ?? [];
@@ -245,13 +423,13 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
       {/* Header like Products: big title, then underlined tabs */}
       <View style={styles.header}>
         <Text style={styles.headerTitle}>Glam</Text>
-        <Text style={styles.headerSub}>{mode === 'preview' ? 'Your bare skin, scored feature by feature' : 'Makeup on your own face, step by step'}</Text>
+        <Text style={styles.headerSub}>{TABS.find((t) => t.mode === mode)!.sub}</Text>
         <View style={styles.tabs}>
-          {(['steps', 'preview'] as const).map((m) => {
+          {TABS.map(({ mode: m, label }) => {
             const on = mode === m;
             return (
               <Pressable key={m} disabled={busy} onPress={() => setMode(m)} style={[styles.tab, busy && !on && { opacity: 0.4 }]} accessibilityRole="tab" accessibilityState={{ selected: on }}>
-                <Text style={[styles.tabText, on && styles.tabTextOn]}>{m === 'steps' ? 'Makeup' : 'Natural'}</Text>
+                <Text style={[styles.tabText, on && styles.tabTextOn]}>{label}</Text>
                 {on && <View style={styles.tabLine} />}
               </Pressable>
             );
@@ -261,7 +439,9 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
 
       {/* Potential: a face scan with a score for each feature, no styles to pick */}
       {mode === 'preview' ? (
-        <PotentialView />
+        <PotentialView latestPhotoUri={latestPhotoUri} />
+      ) : mode === 'color' ? (
+        <ColorView latestPhotoUri={latestPhotoUri} undertone={profile.undertone} onUndertone={onUndertone} />
       ) : (
       <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
         {/* Photo */}
@@ -318,43 +498,37 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
           </>
         )}
 
+        {earlier.length > 0 && (
+          <>
+            <Text style={styles.uploadsTitle}>Your uploads</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.carousel} contentContainerStyle={styles.carouselRow}>
+              {earlier.map((uri) => (
+                <Pressable key={uri} disabled={busy} onPress={() => reuse(uri)} onLongPress={() => confirmForget(uri)} accessibilityRole="button" accessibilityLabel="Use this photo again">
+                  <Image source={{ uri }} style={styles.uploadImg} resizeMode="cover" />
+                </Pressable>
+              ))}
+            </ScrollView>
+          </>
+        )}
+
         {/* 2. Pick a look: a row you swipe through, the chosen one described under it */}
-        <View style={styles.stepLabel}><View style={styles.stepBadge}><Text style={styles.stepBadgeText}>2</Text></View><Text style={styles.stepLabelText}>Pick a look</Text></View>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.carousel} contentContainerStyle={styles.carouselRow}>
-          <Pressable
-            disabled={busy}
-            onPress={openOwnStyle}
-            style={[styles.lookCard, styles.customCard, isCustom && styles.lookCardOn]}
-            accessibilityRole="button"
-            accessibilityLabel="Describe your own style"
-          >
-            <Icon name={ICON.plus} size={26} color={colors.rose} />
-            <Text style={styles.customLabel}>Your own{'\n'}style</Text>
+        <View style={styles.stepLabel}><View style={styles.stepBadge}><Text style={styles.stepBadgeText}>2</Text></View><Text style={styles.stepLabelText}>Pick a look</Text>
+          <Pressable onPress={() => setAllLooks(true)} disabled={busy} hitSlop={10} style={styles.seeAll} accessibilityRole="button" accessibilityLabel="See all looks">
+            <Text style={styles.seeAllText}>See all</Text>
           </Pressable>
-          {LOOKS.map((l) => {
-            const done = l.steps.every((_, i) => !!tutorials[l.id]?.[i]);
-            const on = l.id === look.id;
-            return (
-              <Pressable
-                key={l.id}
-                disabled={busy}
-                onPress={() => setLook(l)}
-                style={[styles.lookCard, on && styles.lookCardOn]}
-                accessibilityRole="button"
-                accessibilityState={{ selected: on }}
-                accessibilityLabel={l.name}
-              >
-                <Image source={LOOK_IMAGES[l.id]} style={styles.lookImg} />
-                <View style={styles.lookShade} />
-                {done && (
-                  <View style={styles.lookDoneBadge}>
-                    <Icon name={ICON.check} size={12} color="#fff" />
-                  </View>
-                )}
-                <Text style={styles.lookCardName} numberOfLines={2}>{l.name}</Text>
-              </Pressable>
-            );
-          })}
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.carousel} contentContainerStyle={styles.carouselRow}>
+          <LookCards
+            disabled={busy}
+            lookId={look.id}
+            styleId={styleId}
+            savedStyles={savedStyles}
+            tutorials={tutorials}
+            onRemove={confirmRemoveStyle}
+            onNew={openOwnStyle}
+            onSaved={pickStyle}
+            onLook={setLook}
+          />
         </ScrollView>
         {isCustom ? (
           <Pressable onPress={() => setStyleSheet(true)} style={styles.ownRow} accessibilityRole="button" accessibilityLabel="Edit your own style">
@@ -377,6 +551,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
             <Text style={styles.lookInfoName}>{look.name}</Text>
             <Text style={styles.lookDesc}>{look.description}</Text>
             <Text style={styles.lookMeta}>{look.steps.length} steps · {look.categories.length} products</Text>
+            <Text style={styles.lookStart}>Step 0 is a blank canvas: moisturizer, then foundation just on spots.</Text>
           </View>
         )}
 
@@ -419,71 +594,30 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
                   : busy
                     ? `Making all ${look.steps.length} steps…`
                     : tutorialDone
-                      ? 'All steps done'
+                      ? 'Done. Saved below'
                       : madeCount
                         ? `Make the ${look.steps.length - madeCount} missing step${look.steps.length - madeCount === 1 ? '' : 's'}`
-                        : `Show me how to do ${look.name}`}
+                        : `Try ${look.name}`}
               </Text>
             </PressableScale>
             {tutorialDone && !busy && (
               <Pressable onPress={restartSteps} style={[styles.linkBtn, styles.linkRow]} hitSlop={6}>
                 <Icon name={ICON.refresh} size={14} color={colors.rose} />
-                <Text style={styles.link}>Redo steps</Text>
+                <Text style={styles.link}>Make it again</Text>
               </Pressable>
             )}
 
-            {selfie && (
-              <>
-                <View style={styles.stepLabel}><View style={styles.stepBadge}><Text style={styles.stepBadgeText}>3</Text></View><Text style={styles.stepLabelText}>How to do it</Text></View>
-                {look.steps.map((s, i) => {
-                  const url = tutorial[i];
-                  // Every missing step is made at the same time.
-                  const working = busy && !url;
-                  const failed = !busy && !url && (stepErrors[i] ?? (madeCount === 0 ? error : null));
-                  return (
-                    <View key={s.title} style={styles.stepCard}>
-                      <View style={styles.stepHead}>
-                        <Text style={styles.stepNum}>Step {i + 1}</Text>
-                        <Text style={styles.stepTitle}>{s.title}</Text>
-                        {url && <Icon name={ICON.checkCircle} size={18} color={colors.good} />}
-                      </View>
-                      <Text style={styles.stepTip}>{s.tip}</Text>
-                      {/* The photo only once it's being made, made, or failed; until then the step is just its tip */}
-                      {(url || working || failed) && (
-                      <View style={styles.stepPhotoWrap}>
-                        {url ? (
-                          <FadeIn distance={0}>
-                            <Image source={{ uri: url }} style={styles.stepPhoto} resizeMode="cover" />
-                          </FadeIn>
-                        ) : working ? (
-                          <>
-                            {/* The face so far, under the overlay, so the step looks like it's being worked on. */}
-                            <Image
-                              source={{ uri: selfie.uri }}
-                              style={styles.stepPhoto}
-                              resizeMode="cover"
-                            />
-                            <GeneratingOverlay compact />
-                          </>
-                        ) : (
-                          <View style={styles.stepPending}>
-                            <Icon name={busy ? ICON.wait : ICON.sparkles} size={22} color={failed ? colors.bad : colors.tertiary} />
-                            <Text style={styles.stepPendingText}>
-                              Couldn’t make this step
-                            </Text>
-                            {/* Why it failed, right where people are looking. */}
-                            {failed ? <Text style={styles.stepErrorText}>{failed}</Text> : null}
-                          </View>
-                        )}
-                      </View>
-                      )}
-                    </View>
-                  );
-                })}
-              </>
+            {selfie && busy && (
+              <View style={styles.making}>
+                <Image source={{ uri: selfie.uri }} style={styles.makingImg} resizeMode="cover" />
+                <GeneratingOverlay title={look.name} />
+              </View>
             )}
+            {failedStep && <Text style={styles.stepErrorText}>{failedStep}</Text>}
           </>
         )}
+
+        <GlamHistory />
 
         <Text style={styles.disclaimer}>
           Previews are AI-generated and approximate — real results depend on products and technique. Your photo is sent
@@ -492,9 +626,32 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
       </ScrollView>
       )}
 
+      {/* See all: every look in a grid */}
+      <BottomSheet visible={allLooks} onClose={() => setAllLooks(false)} style={styles.ownSheet}>
+        <View style={[styles.ownHead, styles.gridHead]}>
+          <Text style={[styles.sheetTitle, { flex: 1 }]}>Pick a look</Text>
+          <GlassIconButton raised size={36} icon={ICON.close} onPress={() => setAllLooks(false)} accessibilityLabel="Close" />
+        </View>
+        <ScrollView contentContainerStyle={styles.lookGrid} showsVerticalScrollIndicator={false}>
+          <LookCards
+            grid
+            disabled={busy}
+            lookId={look.id}
+            styleId={styleId}
+            savedStyles={savedStyles}
+            tutorials={tutorials}
+            onRemove={confirmRemoveStyle}
+            // iOS can't open the photo picker while the grid is still closing.
+            onNew={() => closeGrid(() => setTimeout(openOwnStyle, 450))}
+            onSaved={(st, on) => closeGrid(() => pickStyle(st, on))}
+            onLook={(l) => closeGrid(() => setLook(l))}
+          />
+        </ScrollView>
+      </BottomSheet>
+
       {/* "Your own style": reference photos and a description, in a sheet that rides above the keyboard. */}
-      <BottomSheet visible={styleSheet} onClose={() => setStyleSheet(false)} style={styles.ownSheet}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingBottom: 8 }}>
+      <BottomSheet visible={styleSheet} onClose={closeStyle} style={styles.ownSheet}>
+        <ScrollView keyboardShouldPersistTaps="handled" style={styles.ownScroll} contentContainerStyle={styles.ownBody}>
           <View style={styles.ownHead}>
             <View style={styles.ownHeadIcon}>
               <Icon name={ICON.sparkles} size={18} color={colors.rose} />
@@ -503,6 +660,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
               <Text style={styles.sheetTitle}>Your own style</Text>
               <Text style={styles.refHint}>Show us a look you love. We copy just the makeup onto your face.</Text>
             </View>
+            <GlassIconButton raised size={36} icon={ICON.close} onPress={closeStyle} accessibilityLabel="Close" />
           </View>
 
           <View style={styles.ownLabelRow}>
@@ -572,7 +730,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
           />
           <Text style={styles.ownChars}>{customText.length}/160</Text>
         </ScrollView>
-        <PressableScale style={[styles.ownCta, !customOk && styles.dim]} disabled={!customOk} onPress={() => setStyleSheet(false)} accessibilityRole="button">
+        <PressableScale style={[styles.ownCta, !customOk && styles.dim]} disabled={!customOk} onPress={closeStyle} accessibilityRole="button">
           <Text style={styles.primaryText}>Use this style</Text>
         </PressableScale>
       </BottomSheet>
@@ -620,7 +778,13 @@ const useStyles = createStyles((colors) => ({
   carouselRow: { paddingHorizontal: 20, gap: 10 },
   lookInfo: { marginTop: 14 },
   lookInfoName: { fontSize: 17, fontWeight: '700', color: colors.ink },
+  lookStart: { fontSize: 13, color: colors.muted, lineHeight: 18, marginTop: 4 },
   lookMeta: { fontSize: 13, fontWeight: '600', color: colors.rose, marginTop: 6 },
+  seeAll: { marginLeft: 'auto' },
+  seeAllText: { fontSize: 15, fontWeight: '600', color: colors.rose },
+  lookGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, paddingBottom: 24 },
+  lookCardGrid: { width: '31%', height: undefined, aspectRatio: 118 / 158 },
+  savedPlain: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.rose },
   lookCard: {
     width: 118, height: 158, borderRadius: radius + 4, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.fill,
     justifyContent: 'flex-end',
@@ -647,6 +811,10 @@ const useStyles = createStyles((colors) => ({
   },
   refHint: { color: colors.muted, fontSize: 13, lineHeight: 18, marginTop: 8 },
   lookDesc: { color: colors.muted, fontSize: 14, lineHeight: 20, marginTop: 4 },
+  making: { borderRadius: radius + 8, borderCurve: 'continuous', overflow: 'hidden', aspectRatio: 3 / 4, backgroundColor: colors.fill, marginTop: 16 },
+  makingImg: { width: '100%', height: '100%' },
+  uploadsTitle: { fontSize: 14, fontWeight: '600', color: colors.ink, marginTop: 16, marginBottom: 8 },
+  uploadImg: { width: 60, height: 76, borderRadius: radius - 2, borderCurve: 'continuous', backgroundColor: colors.fill },
   stepErrorText: { fontSize: 12, color: colors.muted, textAlign: 'center', paddingHorizontal: 20, marginTop: 2, lineHeight: 16 },
   error: { backgroundColor: colors.badSoft, borderRadius: 12, padding: 12, marginTop: 14 },
   errorText: { color: colors.bad, fontSize: 14, lineHeight: 20 },
@@ -671,11 +839,15 @@ const useStyles = createStyles((colors) => ({
   sheetTitle: { fontSize: 22, color: colors.ink, marginBottom: 2 },
   ownSheet: { maxHeight: '88%', paddingBottom: 34 },
   ownHead: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
+  gridHead: { alignItems: 'center', marginBottom: 14 },
+  // Full width, so the close button's shadow isn't cut off.
+  ownScroll: { marginHorizontal: -20 },
+  ownBody: { paddingHorizontal: 20, paddingTop: 4, paddingBottom: 8 },
   ownHeadIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.roseSoft, alignItems: 'center', justifyContent: 'center', marginTop: 2 },
   ownLabelRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', marginTop: 22, marginBottom: 10 },
   ownLabel: { fontSize: 15, fontWeight: '600', color: colors.ink },
   ownCount: { fontSize: 13, color: colors.muted, fontVariant: ['tabular-nums'] },
-  ownRefs: { flexDirection: 'row', gap: 10 },
+  ownRefs: { flexDirection: 'row', justifyContent: 'center', gap: 10 },
   scansRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 8, marginTop: 14 },
   scansDots: { flexDirection: 'row', gap: 4 },
   scansDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.line },
@@ -724,9 +896,4 @@ const useStyles = createStyles((colors) => ({
 /** The onboarding photo is saved as a file, so read its bytes when it's first sent. */
 async function selfieBase64(p: PickedPhoto): Promise<string> {
   return p.base64 ?? (await new File(p.uri).base64());
-}
-
-function guessMime(uri: string): string {
-  const ext = uri.split('.').pop()?.toLowerCase();
-  return ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
 }

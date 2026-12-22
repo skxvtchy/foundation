@@ -65,16 +65,43 @@ export function buildPrompt(lookId, undertone, custom, refCount = 0) {
   const look = isCustom ? (refCount > 0 ? referencePrompt(refCount, text) : text && customPrompt(text)) : LOOK_PROMPTS[lookId];
   if (!look) return null;
   // With references, their colors win over the undertone suggestion.
-  return [look, refCount > 0 ? '' : UNDERTONE_HINT[undertone] ?? '', KEEP_IDENTITY].filter(Boolean).join(' ');
+  return [look, refCount > 0 ? '' : UNDERTONE_HINT[undertone] ?? '', FINAL_PHOTO].filter(Boolean).join(' ');
 }
+
+/** Light and finish for the final photo: flattering, like a good portrait, but still the same person. */
+const FLATTERING_LIGHT =
+  'Relight it like a professional beauty portrait: large, soft, warm window light from the front, gentle catchlights in ' +
+  'the eyes, no harsh shadows, dullness or color cast, balanced exposure and crisp focus on the face. ';
+const SAME_PERSON =
+  'Keep the exact same person, instantly recognizable: identical face shape, facial features, skin tone, age, hairstyle, ' +
+  'expression, pose, clothing, background and framing. Keep moles, freckles and scars. Photorealistic.';
+
+/** The glow-up: the same person after a great skincare routine, in their best light. No makeup, no reshaping, same skin tone. */
+export const GLOW_UP_PROMPT =
+  'Beauty portrait retouch: show this exact person looking their most attractive, fresh and well rested, as if a consistent ' +
+  'skincare routine had really worked. Skin: clear away blemishes, breakouts, blotchy redness, dullness and flaky patches; ' +
+  'soften dark circles and puffiness under the eyes; make it smooth, even, plump and hydrated with a healthy dewy glow on the ' +
+  'cheekbones, while real pores and natural texture stay visible. Eyes bright and rested, lips soft and hydrated, eyebrows ' +
+  'neatly groomed, stray hairs tidied and hair healthy and shiny. ' +
+  FLATTERING_LIGHT +
+  'Do not add visible makeup. ' +
+  // Not KEEP_IDENTITY: that one holds skin and lighting still and only lets makeup change.
+  SAME_PERSON;
+
+/** Ends the finished look (its last step, or a whole look in one photo) instead of KEEP_IDENTITY, so the last photo is the best one. */
+const FINAL_PHOTO =
+  'This is the finished look, so make it the most flattering photo: skin clear, smooth, hydrated and softly glowing with real ' +
+  'texture still visible, eyes bright and rested, makeup neatly blended. ' +
+  FLATTERING_LIGHT +
+  SAME_PERSON;
 
 export const NEGATIVE_PROMPT =
   'different person, changed face shape, altered facial features, lightened or darkened skin tone, skin whitening, ' +
-  'plastic or airbrushed skin, cartoon, extra people, changed hairstyle, changed background';
+  'plastic or airbrushed skin, harsh shadows, dull flat lighting, cartoon, extra people, changed hairstyle, changed background';
 
 // Step-by-step tutorials. Each entry is one makeup step, applied on top of the
 // previous step's image, so the photos build up the look one layer at a time.
-// Order and count must match `steps` in src/data/looks.ts.
+// Order and count must match each look's own steps in src/data/looks.ts (after step 0, the blank canvas).
 export const LOOK_STEPS = {
   natural: [
     'Even out the skin with a sheer, skin-like foundation and a little concealer under the eyes and on any redness.',
@@ -130,6 +157,17 @@ export const LOOK_STEPS = {
   ],
 };
 
+// Step 0 of every look: an even, blank canvas. Must match BLANK_CANVAS in src/data/looks.ts.
+const BLANK_CANVAS =
+  'Prep a blank canvas: moisturize the whole face so the skin looks hydrated and smooth, then dab a skin-matching foundation ' +
+  'only on spots, redness and uneven patches and blend it out until the skin looks clear and even. No color on the eyes, cheeks or lips yet.';
+
+/** A look's steps in order. canvas puts step 0 first; app versions before 1.1 don't ask for it and count without it. */
+function stepsOf(lookId, canvas) {
+  const own = lookId === CUSTOM_ID ? CUSTOM_STEPS.map((s) => `apply ${s}`) : LOOK_STEPS[lookId];
+  return own && canvas ? [BLANK_CANVAS, ...own] : own;
+}
+
 const STEP_FRAME =
   'This photo shows a person partway through doing their makeup. Add ONLY this next step, on top of what is already there: ';
 const KEEP_EXISTING = 'Keep every bit of makeup already applied exactly as it is.';
@@ -144,7 +182,8 @@ export function buildStepPrompt(lookId, stepIndex, undertone, custom, refCount =
       ? `${refsIntro(refCount)} From the reference makeup${text ? ` (notes: "${text}")` : ''}, apply ${part}.`
       : part && text && `For this makeup look: "${text}", apply ${part}.`;
   if (!step) return null;
-  return [STEP_FRAME + step, KEEP_EXISTING, refCount > 0 ? '' : UNDERTONE_HINT[undertone] ?? '', KEEP_IDENTITY]
+  const last = stepIndex === stepsOf(lookId, false).length - 1;
+  return [STEP_FRAME + step, KEEP_EXISTING, refCount > 0 ? '' : UNDERTONE_HINT[undertone] ?? '', last ? FINAL_PHOTO : KEEP_IDENTITY]
     .filter(Boolean)
     .join(' ');
 }
@@ -156,27 +195,28 @@ const SO_FAR_FRAME =
  * Every step up to and including stepIndex, applied to the bare selfie in one edit. Lets all of a
  * look's step photos be made at the same time instead of each waiting for the one before.
  */
-export function buildStepsSoFarPrompt(lookId, stepIndex, undertone, custom, refCount = 0) {
+export function buildStepsSoFarPrompt(lookId, stepIndex, undertone, custom, refCount = 0, canvas = false) {
   const isCustom = lookId === CUSTOM_ID;
   const text = isCustom ? cleanCustom(custom) : null;
-  const all = isCustom ? CUSTOM_STEPS : LOOK_STEPS[lookId];
+  const all = stepsOf(lookId, canvas);
   if (!all || stepIndex < 0 || stepIndex >= all.length) return null;
   if (isCustom && !text && refCount === 0) return null;
   const list = all
     .slice(0, stepIndex + 1)
-    .map((s, i) => `${i + 1}. ${isCustom ? `apply ${s}` : s}`)
+    .map((s, i) => `${i + 1}. ${s}`)
     .join(' ');
   const intro = isCustom
     ? refCount > 0
       ? `${refsIntro(refCount)} Use the reference makeup${text ? ` (notes: "${text}")` : ''} for colors and style. `
       : `For this makeup look: "${text}". `
     : '';
-  return [intro + SO_FAR_FRAME + list, refCount > 0 ? '' : UNDERTONE_HINT[undertone] ?? '', KEEP_IDENTITY]
+  const last = stepIndex === all.length - 1;
+  return [intro + SO_FAR_FRAME + list, refCount > 0 ? '' : UNDERTONE_HINT[undertone] ?? '', last ? FINAL_PHOTO : KEEP_IDENTITY]
     .filter(Boolean)
     .join(' ');
 }
 
 /** How many steps a look has (null if unknown). */
-export function stepCount(lookId) {
-  return lookId === CUSTOM_ID ? CUSTOM_STEPS.length : LOOK_STEPS[lookId]?.length ?? null;
+export function stepCount(lookId, canvas = false) {
+  return stepsOf(lookId, canvas)?.length ?? null;
 }

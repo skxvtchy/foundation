@@ -14,10 +14,12 @@ type Props = {
   size?: number;
   /** Icon color; defaults to ink. */
   tint?: string;
+  /** Adds an edge and a soft shadow, for plain white pages where glass alone can't be seen. */
+  raised?: boolean;
 };
 
 /** Round icon button: native Liquid Glass on iOS 26, a frosted translucent disc elsewhere. */
-export function GlassIconButton({ icon, onPress, accessibilityLabel, size = 44, tint }: Props) {
+export function GlassIconButton({ icon, onPress, accessibilityLabel, size = 44, tint, raised }: Props) {
   const { colors } = useTheme();
   const styles = useStyles();
   const shape = { width: size, height: size, borderRadius: size / 2 };
@@ -32,7 +34,7 @@ export function GlassIconButton({ icon, onPress, accessibilityLabel, size = 44, 
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel}
       // Glass reacts to touch itself; Apple advises against fading glass, so only the fallback scales.
-      style={({ pressed }) => (!liquidGlass && pressed ? styles.pressed : null)}
+      style={({ pressed }) => [raised && liquidGlass && [shape, styles.raised], !liquidGlass && pressed ? styles.pressed : null]}
     >
       {liquidGlass ? (
         <GlassView isInteractive glassEffectStyle="regular" style={[styles.center, shape]}>
@@ -68,6 +70,10 @@ const useStyles = createStyles((colors) => ({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.glassBorder,
     boxShadow: '0 6px 18px rgba(43,30,36,0.10), inset 0 1px 1px rgba(255,255,255,0.95)',
+  },
+  raised: {
+    backgroundColor: colors.glass,
+    boxShadow: '0 4px 16px rgba(43,30,36,0.14), 0 0 0 1px rgba(43,30,36,0.07), inset 0 1px 1px rgba(255,255,255,0.95)',
   },
   pressed: { transform: [{ scale: 0.94 }] },
 }));

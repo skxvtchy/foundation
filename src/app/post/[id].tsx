@@ -11,7 +11,6 @@ import { FollowButton } from '../../components/FollowButton';
 import { GlassCircle, GlassIconButton } from '../../components/GlassIconButton';
 import { PressableScale } from '../../components/Motion';
 import { AddButton, ProductGrid } from '../../components/ProductGrid';
-import { MEMBERS } from '../../data/leaderboard';
 import { CATEGORY_LABEL, findProduct } from '../../data/products';
 import { today } from '../../dates';
 import { openUser } from '../../openUser';
@@ -47,8 +46,6 @@ export default function PostScreen() {
   }
   const { post, profileId } = entry;
   const saved = savedIds.includes(post.id);
-  /** Shown beside the time when the poster has a streak going. */
-  const streak = MEMBERS.find((m) => m.user === post.user)?.streak ?? 0;
   const toggleUse = (p: PostProduct) => {
     const using = !!opened[p.id];
     if (!using && !findProduct(p.id, customProducts)) saveCustomProduct({ id: p.id, name: p.name, brand: p.brand, category: p.category, imageUrl: p.image });
@@ -124,13 +121,6 @@ export default function PostScreen() {
               <Text style={styles.user} numberOfLines={1}>@{post.user}</Text>
               <View style={styles.metaRow}>
                 <Text style={styles.ago}>{post.ago}</Text>
-                {streak > 0 && (
-                  <>
-                    <Text style={styles.ago}>·</Text>
-                    <SymbolView name={{ ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }} size={11} tintColor={colors.rose} fallback={null} />
-                    <Text style={styles.ago}>{streak}-day streak</Text>
-                  </>
-                )}
               </View>
             </View>
             <FollowButton profileId={profileId} compact />

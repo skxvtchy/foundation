@@ -31,7 +31,14 @@ export const beautyId = (code: string) => PREFIX + code;
 const codeOf = (id: string) => id.slice(PREFIX.length);
 
 /** Categories in the Shop's Skincare tab; everything else is Makeup. */
-export const SKINCARE_APP_CATEGORIES: Category[] = ['cleanser', 'moisturizer', 'sunscreen', 'primer', 'other'];
+export const SKINCARE_APP_CATEGORIES: Category[] = ['cleanser', 'moisturizer', 'sunscreen', 'other'];
+const CORE_SKINCARE = SKINCARE_APP_CATEGORIES.filter((c) => c !== 'other').join(',');
+/** "Other" is a mix, sorted by name: body care goes with Skincare, brushes and sponges with Makeup, the rest (nails) only under All. */
+const otherNamed = (...words: string[]) => `and(app_category.eq.other,or(${words.map((w) => `name.ilike."*${w}*"`).join(',')}))`;
+const SHOP_FILTER = {
+  skincare: `app_category.in.(${CORE_SKINCARE}),${otherNamed('lotion', 'cream', 'gua sha')}`,
+  makeup: `app_category.not.in.(${SKINCARE_APP_CATEGORIES.join(',')}),${otherNamed('brush', 'sponge')}`,
+};
 
 const LIST_FIELDS = 'code,name,brand,app_category,category,quantity,image_url';
 const FULL_FIELDS = `${LIST_FIELDS},ingredients_text,link,source_url`;
@@ -78,8 +85,7 @@ export async function beautyProductsPage(
   // Characters that mean something in a PostgREST filter are dropped from the search text.
   const q = query.trim().replace(/[%,()*\\"]/g, ' ').replace(/\s+/g, ' ').trim();
   if (q) req = req.or(`name.ilike."*${q}*",brand.ilike."*${q}*"`);
-  else if (kind === 'skincare') req = req.in('app_category', SKINCARE_APP_CATEGORIES);
-  else if (kind === 'makeup') req = req.not('app_category', 'in', `(${SKINCARE_APP_CATEGORIES.join(',')})`);
+  else if (kind !== 'all') req = req.or(SHOP_FILTER[kind]);
   const { data, error } = await req
     .order('name')
     .order('code')
@@ -151,31 +157,16 @@ export function useBeautyProduct(id: string | undefined) {
   return { product: seen.get(id) ?? null, loading: true };
 }
 
-/**
- * Products that share another listing's photo: built-in catalog ids, plus one listing with no photo of
- * its own. Only exact matches belong here; everything else keeps its category icon.
- */
+/** Listings with no photo of their own that share another listing's. Only exact matches belong here. */
 const PHOTO_FROM: Record<string, string> = {
-  'cerave-hydrating': 'manual-cerave-hydrating-facial-cleanser',
-  'cerave-foaming': '3606000534957',
-  'fitme-matte': 'B0169YYGGY',
-  'maybelline-age-rewind': 'B004Y9GTOO',
-  'elf-camo': 'B07ZQZVMRW',
-  'elf-power-grip': 'B09XMYFTB7',
-  'elf-instant-lift': 'B00WAJAKOU',
-  'elf-no-budge': 'B07MWSXPT1',
-  'coty-airspun': 'B0BDW1MN6Y',
-  'laura-mercier-loose': 'B08MTVL2W7',
-  'nyx-epic-ink': 'B074Y8LM6T',
-  'stila-stay-all-day': 'B0031NNE56',
-  'rare-soft-pinch': 'amazon-B08L79L91T',
-  'laneige-lip-mask': 'B0B9HPYZJH',
   [beautyId('amazon-B01MYEZPC8')]: 'B01MYEZPC8',
 };
 
 /** A product's photo: the one given, or the one found by its id (saved copies may have none). */
 export function useProductImage(id: string | undefined, image?: string | null): string | null {
-  const from = id && PHOTO_FROM[id] ? beautyId(PHOTO_FROM[id]) : id;
-  const { product } = useBeautyProduct(image ? undefined : from);
-  return image || product?.imageUrl || null;
+  const { product, loading } = useBeautyProduct(image ? undefined : id);
+  const own = image || product?.imageUrl || null;
+  const from = !own && !loading && id ? PHOTO_FROM[id] : undefined;
+  const { product: twin } = useBeautyProduct(from ? beautyId(from) : undefined);
+  return own || twin?.imageUrl || null;
 }

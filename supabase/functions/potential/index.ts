@@ -5,6 +5,9 @@
 //
 // POST /functions/v1/potential  { imageBase64, mimeType }  ->  { overall, features, summary }
 //
+// With kind: 'color' it reads the selfie's coloring instead (Glam's Color tab):
+//   { imageBase64, mimeType, kind: 'color' }  ->  { season, undertone, depth, contrast, skin, hair, eyes, why }
+//
 // Like tryon, every call needs a signed-in user with an active subscription.
 
 import Anthropic from 'npm:@anthropic-ai/sdk';
@@ -96,12 +99,13 @@ Deno.serve(async (req) => {
     if (req.method !== 'POST') throw new HttpError(404, 'Not found');
     await premiumCaller(req);
     if (!configured) throw new HttpError(503, 'Potential is not set up yet (missing ANTHROPIC_API_KEY).');
-    const body = (await req.json().catch(() => null)) as { imageBase64?: unknown; mimeType?: unknown } | null;
+    const body = (await req.json().catch(() => null)) as { imageBase64?: unknown; mimeType?: unknown; kind?: unknown } | null;
     const data = typeof body?.imageBase64 === 'string' ? body.imageBase64 : '';
     const mime = typeof body?.mimeType === 'string' ? body.mimeType.replace('image/jpg', 'image/jpeg') : '';
     if (!data || data.length > MAX_BASE64) throw new HttpError(400, 'Send one photo under 10 MB.');
     if (!ALLOWED_TYPES.has(mime)) throw new HttpError(400, 'Send a JPEG, PNG or WebP photo.');
-    return json(200, await rate(data, mime as 'image/jpeg' | 'image/png' | 'image/webp'));
+    const type = mime as MediaType;
+    return json(200, body?.kind === 'color' ? await colors(data, type) : await rate(data, type));
   } catch (e) {
     const status = e instanceof HttpError ? e.status : 500;
     if (status >= 500) console.error('[potential]', e);
@@ -109,22 +113,25 @@ Deno.serve(async (req) => {
   }
 });
 
-async function rate(data: string, mediaType: 'image/jpeg' | 'image/png' | 'image/webp') {
+type MediaType = 'image/jpeg' | 'image/png' | 'image/webp';
+
+/** Shows Claude one selfie and returns its answer in the given shape. */
+async function read<T extends z.ZodType>(data: string, mediaType: MediaType, schema: T, system: string, ask: string): Promise<z.infer<T>> {
   const client = new Anthropic();
   let response;
   try {
     response = await client.messages.parse({
       model: 'claude-opus-5-5',
       max_tokens: 16000,
-      // Medium effort: enough care to read each zone of the face before scoring.
-      output_config: { effort: 'medium', format: zodOutputFormat(Rating) },
-      system: SYSTEM,
+      // Medium effort: enough care to read each zone of the face before answering.
+      output_config: { effort: 'medium', format: zodOutputFormat(schema) },
+      system,
       messages: [
         {
           role: 'user',
           content: [
             { type: 'image', source: { type: 'base64', media_type: mediaType, data } },
-            { type: 'text', text: 'Score this selfie using the bands. Give one entry in features for every key, in order.' },
+            { type: 'text', text: ask },
           ],
         },
       ],
@@ -135,9 +142,59 @@ async function rate(data: string, mediaType: 'image/jpeg' | 'image/png' | 'image
     throw e;
   }
   if (response.stop_reason === 'refusal') throw new HttpError(422, 'This photo couldn’t be scanned. Try a clear, front-facing selfie.');
-  const r = response.parsed_output;
-  if (!r) throw new HttpError(502, 'The scan came back incomplete. Try again.');
-  if (!r.face_found) throw new HttpError(422, 'No face found. Try a clear, front-facing selfie in good light.');
+  if (!response.parsed_output) throw new HttpError(502, 'The scan came back incomplete. Try again.');
+  return response.parsed_output as z.infer<T>;
+}
+
+const NO_FACE = 'No face found. Try a clear, front-facing selfie in good light.';
+
+/** Keep in step with SEASONS in src/colorSeason.ts. */
+const SEASONS = [
+  'light-spring', 'true-spring', 'bright-spring', 'light-summer', 'true-summer', 'soft-summer',
+  'soft-autumn', 'true-autumn', 'deep-autumn', 'deep-winter', 'true-winter', 'bright-winter',
+] as const;
+const Coloring = z.object({
+  /** False when the photo has no clear face. */
+  face_found: z.boolean(),
+  undertone: z.enum(['cool', 'warm', 'neutral']),
+  depth: z.enum(['light', 'medium', 'deep']),
+  contrast: z.enum(['low', 'medium', 'high']),
+  /** #RRGGBB, corrected for the light in the photo. */
+  skin: z.string(),
+  hair: z.string(),
+  eyes: z.string(),
+  season: z.enum(SEASONS),
+  why: z.string(),
+});
+const COLOR_SYSTEM = `You are an experienced color analyst inside a beauty app. From one selfie you find the person's
+color season in the 12-season system.
+
+Work in this order:
+1. Judge the light first (warm bulbs, blue shade, filters, tinted walls) and mentally correct for it, using the
+   whites of the eyes, teeth or any neutral object. Ignore makeup.
+2. Read the natural colors of the skin (cheek and jaw, not the lit forehead), hair and iris. Give each as #RRGGBB
+   after correcting for the light. If the hair is covered or clearly dyed, or the eyes can't be read, use your best
+   estimate and say so in "why".
+3. Undertone (cool, warm or neutral), overall depth of skin, hair and eyes together, contrast between them, and
+   whether the coloring is clear or muted.
+4. Pick the season that fits: spring is warm and clear, summer cool and soft, autumn warm and muted, winter cool
+   and clear; then light, deep, soft, bright or true by the strongest trait. Every skin depth can be any season:
+   never pick from depth alone.
+
+"why" is at most two short sentences, in plain words, about what you saw in their coloring. Be kind. Never mention
+race, ethnicity, age, weight or attractiveness.
+If there's no clear face, set face_found to false and fill the rest with any valid values.`;
+
+async function colors(data: string, mediaType: MediaType) {
+  const { face_found, ...r } = await read(data, mediaType, Coloring, COLOR_SYSTEM, 'Find the color season for this selfie.');
+  if (!face_found) throw new HttpError(422, NO_FACE);
+  if (![r.skin, r.hair, r.eyes].every((c) => /^#[0-9a-f]{6}$/i.test(c))) throw new HttpError(502, 'The scan came back incomplete. Try again.');
+  return { ...r, why: r.why.trim() };
+}
+
+async function rate(data: string, mediaType: MediaType) {
+  const r = await read(data, mediaType, Rating, SYSTEM, 'Score this selfie using the bands. Give one entry in features for every key, in order.');
+  if (!r.face_found) throw new HttpError(422, NO_FACE);
 
   const byKey = new Map(r.features.map((f) => [f.key, f]));
   if (KEYS.some((k) => !byKey.has(k))) throw new HttpError(502, 'The scan came back incomplete. Try again.');

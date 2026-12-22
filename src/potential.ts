@@ -39,21 +39,24 @@ export type PotentialResult = {
 /** A finished scan: the photo (saved on the phone) and its scores. */
 export type PotentialScan = PotentialResult & { photoUri: string; at: string };
 
-const KEY = 'potential.latest.v2';
+const KEY = 'potential.history.v1';
+const OLD_KEY = 'potential.latest.v2';
 const CONSENT_KEY = 'potential.consent.v1';
 
-export async function loadLatestScan(): Promise<PotentialScan | null> {
-  const raw = await AsyncStorage.getItem(KEY).catch(() => null);
-  if (!raw) return null;
+/** Every scan on this phone, newest first. */
+export async function loadScans(): Promise<PotentialScan[]> {
+  const [history, latest] = await Promise.all([KEY, OLD_KEY].map((k) => AsyncStorage.getItem(k).catch(() => null)));
   try {
-    return JSON.parse(raw) as PotentialScan;
+    if (history) return JSON.parse(history) as PotentialScan[];
+    // Before 1.1 only the latest scan was kept.
+    return latest ? [JSON.parse(latest) as PotentialScan] : [];
   } catch {
-    return null;
+    return [];
   }
 }
 
-export async function saveLatestScan(scan: PotentialScan) {
-  await AsyncStorage.setItem(KEY, JSON.stringify(scan)).catch(() => {});
+export async function saveScans(scans: PotentialScan[]) {
+  await AsyncStorage.setItem(KEY, JSON.stringify(scans)).catch(() => {});
 }
 
 /** App Store guideline 5.1.2: ask once before sending the selfie to Anthropic for scoring. */
@@ -61,9 +64,9 @@ export async function ensurePotentialConsent(): Promise<boolean> {
   if ((await AsyncStorage.getItem(CONSENT_KEY).catch(() => null)) === 'yes') return true;
   return new Promise((resolve) =>
     Alert.alert(
-      'Send your selfie to be scored?',
-      'To rate your features, your selfie is sent to Anthropic, the AI service that reads it. ' +
-        'It’s only used for your scores and isn’t posted anywhere.',
+      'Send your selfie to be read?',
+      'To score your skin or find your colors, your selfie is sent to Anthropic, the AI service that reads it. ' +
+        'It’s only used for your results and isn’t posted anywhere.',
       [
         { text: 'Not now', style: 'cancel', onPress: () => resolve(false) },
         {
@@ -80,18 +83,21 @@ export async function ensurePotentialConsent(): Promise<boolean> {
 }
 
 /** Sends one selfie to the `potential` function and returns the scores. */
-export async function ratePotential(imageBase64: string, mimeType: string): Promise<PotentialResult> {
+export const ratePotential = (imageBase64: string, mimeType: string) => invokeScan<PotentialResult>({ imageBase64, mimeType });
+
+/** Calls the `potential` function, with its errors in plain words. kind 'color' asks for the color season instead of scores. */
+export async function invokeScan<T>(body: { imageBase64: string; mimeType: string; kind?: 'color' }): Promise<T> {
   const { data: session } = await supabase.auth.getSession();
   if (!session.session) throw new Error('Sign in with a real account to scan. The dev skip buttons have no account.');
-  const { data, error } = await supabase.functions.invoke('potential', { body: { imageBase64, mimeType } });
+  const { data, error } = await supabase.functions.invoke('potential', { body });
   if (error) {
     let message = error.message;
     if (error instanceof FunctionsHttpError) {
-      const body = await error.context.json().catch(() => null);
-      if (body?.error) message = body.error;
+      const reply = await error.context.json().catch(() => null);
+      if (reply?.error) message = reply.error;
     }
     if (/Failed to send|fetch/i.test(message)) message = 'Can’t reach the scan service. Check your connection and try again.';
     throw new Error(message);
   }
-  return data as PotentialResult;
+  return data as T;
 }

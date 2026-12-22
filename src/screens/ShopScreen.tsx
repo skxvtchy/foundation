@@ -1,7 +1,7 @@
 import { SymbolView } from 'expo-symbols';
 import { useLocalSearchParams } from 'expo-router';
 import { useCallback, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useApp } from '../AppDataContext';
 import { BeautyProduct, beautyProductsPage } from '../beautyProducts';
 import { PressableScale } from '../components/Motion';
@@ -10,11 +10,11 @@ import { AddButton, ProductGrid, SearchField } from '../components/ProductGrid';
 import { CATEGORY_LABEL, CustomProduct } from '../data/products';
 import { today } from '../dates';
 import { nearEnd, usePaged } from '../paging';
-import { createStyles } from '../theme';
+import { createStyles, useTheme } from '../theme';
 
 const FILTERS = [
-  { key: 'skincare', label: 'Skincare' },
   { key: 'makeup', label: 'Makeup' },
+  { key: 'skincare', label: 'Skincare' },
   { key: 'all', label: 'All' },
 ] as const;
 type Filter = (typeof FILTERS)[number]['key'];
@@ -37,12 +37,13 @@ type Props = {
  * A search that comes up short can "Submit a product": it's looked up on Amazon and added to the shop.
  */
 export function ShopScreen({ opened, onSetOpened, onOpen, onSubmitNew }: Props) {
+  const { colors } = useTheme();
   const styles = useStyles();
   const { saveCustomProduct } = useApp();
   // ?shop=makeup (from Ranked's "See all") opens the Shop on that filter.
   const { shop } = useLocalSearchParams<{ shop?: string }>();
   const asked = FILTERS.find((f) => f.key === shop)?.key;
-  const [filter, setFilter] = useState<Filter>(asked ?? 'skincare');
+  const [filter, setFilter] = useState<Filter>(asked ?? 'makeup');
   const [shopParam, setShopParam] = useState(shop);
   if (shop !== shopParam) {
     setShopParam(shop);
@@ -74,6 +75,7 @@ export function ShopScreen({ opened, onSetOpened, onOpen, onSubmitNew }: Props) 
       keyboardDismissMode="on-drag"
       onScroll={onScroll}
       scrollEventThrottle={200}
+      refreshControl={<RefreshControl refreshing={full.refreshing} onRefresh={full.refresh} tintColor={colors.rose} colors={[colors.rose]} />}
     >
       <SearchField value={query} onChange={setQuery} placeholder="Search products or brands" />
       {!query.trim() && (
@@ -132,8 +134,8 @@ export function ShopScreen({ opened, onSetOpened, onOpen, onSubmitNew }: Props) 
 
 const useStyles = createStyles((colors) => ({
   body: { paddingBottom: 120 },
-  filters: { flexDirection: 'row', gap: 22, paddingHorizontal: 20 },
-  filter: { paddingVertical: 10 },
+  filters: { flexDirection: 'row', paddingHorizontal: 20 },
+  filter: { flex: 1, alignItems: 'center', paddingVertical: 10 },
   filterText: { fontSize: 15, color: colors.muted },
   filterOn: { color: colors.ink, fontWeight: '500' },
   underline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 2, backgroundColor: colors.ink },

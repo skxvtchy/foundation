@@ -1,13 +1,14 @@
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { Image } from '../components/CachedImage';
 import { useMemo, useState } from 'react';
-import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { Alert, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, View } from 'react-native';
 import { DatePickerSheet } from '../components/DatePickerSheet';
 import { GlassIconButton } from '../components/GlassIconButton';
 import { FadeIn, PressableScale } from '../components/Motion';
 import { ProductThumb } from '../components/ProductThumb';
 import { ProductPickerSheet } from '../components/ProductPickerSheet';
-import { CATEGORY_LABEL, Category, CustomProduct, KIT_SECTIONS, PRODUCTS, Profile } from '../data/products';
+import { AddProductSheet } from '../components/AddProductSheet';
+import { CATEGORY_LABEL, CustomProduct, KIT_SECTIONS, PRODUCTS, Profile } from '../data/products';
 import { addDays, formatDate, today } from '../dates';
 import { deletePhoto, pickPhoto, savePhoto } from '../photos';
 import { recommend } from '../recommend';
@@ -25,6 +26,8 @@ type Props = {
   profile: Profile;
   customProducts: CustomProduct[];
   onAddCustomProduct: (p: Omit<CustomProduct, 'id'>) => CustomProduct;
+  /** Keeps a Shop product on your account under its own id. */
+  onSaveProduct: (p: CustomProduct) => void;
   onSave: (entry: JournalEntry) => void;
   onDelete: (entry: JournalEntry) => void;
   onBack: () => void;
@@ -34,7 +37,7 @@ const ALL_CATEGORIES = KIT_SECTIONS.flatMap((s) => s.categories);
 const icon = (ios: string, android: string): SymbolViewProps['name'] => ({ ios, android, web: android }) as SymbolViewProps['name'];
 
 export function EntryScreen({
-  entry, initialPhotoUri, initialDate, usingIds = [], profile, customProducts, onAddCustomProduct, onSave, onDelete, onBack,
+  entry, initialPhotoUri, initialDate, usingIds = [], profile, customProducts, onAddCustomProduct, onSaveProduct, onSave, onDelete, onBack,
 }: Props) {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -47,8 +50,6 @@ export function EntryScreen({
   const [picking, setPicking] = useState(false);
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState('');
-  const [newBrand, setNewBrand] = useState('');
-  const [newCat, setNewCat] = useState<Category>('foundation');
   const [saving, setSaving] = useState(false);
   const [pickDate, setPickDate] = useState(false);
 
@@ -57,7 +58,10 @@ export function EntryScreen({
     [profile],
   );
 
-  const all = useMemo(() => [...customProducts, ...PRODUCTS], [customProducts]);
+  const all = useMemo(() => {
+    const mine = new Set(customProducts.map((p) => p.id));
+    return [...customProducts, ...PRODUCTS.filter((p) => !mine.has(p.id))];
+  }, [customProducts]);
   const used = selected.map((id) => all.find((p) => p.id === id)).filter((p): p is (typeof all)[number] => !!p);
 
   const toggle = (id: string) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]));
@@ -95,12 +99,8 @@ export function EntryScreen({
     });
   };
 
-  const addCustom = () => {
-    if (!newName.trim()) return;
-    const p = onAddCustomProduct({ name: newName.trim(), brand: newBrand.trim(), category: newCat });
-    setSelected((s) => [...s, p.id]);
-    setNewName('');
-    setNewBrand('');
+  const addNew = (id: string) => {
+    setSelected((all) => (all.includes(id) ? all : [...all, id]));
     setAdding(false);
   };
 
@@ -244,33 +244,22 @@ export function EntryScreen({
           suggestedIds={[...usingIds, ...kitIds]}
           onAddOwn={(name) => {
             setNewName(name);
-            setAdding(true);
+            // iOS can't open this sheet while the search is still closing.
+            setTimeout(() => setAdding(true), 450);
           }}
         />
 
-        {/* Opened from "Add your own" in the product search. */}
-        {adding && (
-          <View style={styles.addBox}>
-            <Text style={styles.addTitle}>Add your own product</Text>
-            <TextInput style={styles.field} value={newName} onChangeText={setNewName} placeholder="Product name" placeholderTextColor={colors.tertiary} />
-            <TextInput style={[styles.field, { marginTop: 8 }]} value={newBrand} onChangeText={setNewBrand} placeholder="Brand (optional)" placeholderTextColor={colors.tertiary} />
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catScroll} contentContainerStyle={styles.catRow}>
-              {ALL_CATEGORIES.map((c) => (
-                <Pressable key={c} onPress={() => setNewCat(c)} style={[styles.catChip, newCat === c && styles.catChipOn]}>
-                  <Text style={[styles.catChipText, newCat === c && { color: '#fff' }]}>{CATEGORY_LABEL[c]}</Text>
-                </Pressable>
-              ))}
-            </ScrollView>
-            <View style={styles.photoBtns}>
-              <PressableScale style={styles.pillBtn} onPress={() => setAdding(false)} accessibilityRole="button">
-                <Text style={styles.pillText}>Cancel</Text>
-              </PressableScale>
-              <PressableScale style={[styles.pillBtn, styles.pillDark]} onPress={addCustom} accessibilityRole="button">
-                <Text style={[styles.pillText, { color: '#fff' }]}>Add</Text>
-              </PressableScale>
-            </View>
-          </View>
-        )}
+        {/* Opened from "Add your own" in the product search: looked up on Amazon, so it comes with its photo and link. */}
+        <AddProductSheet
+          open={adding}
+          initialQuery={newName}
+          onClose={() => setAdding(false)}
+          onPick={(p) => {
+            onSaveProduct({ id: p.id, name: p.name, brand: p.brand, category: p.category, imageUrl: p.imageUrl });
+            addNew(p.id);
+          }}
+          onPersonal={(p) => addNew(onAddCustomProduct(p).id)}
+        />
 
         {/* Notes */}
         <Text style={[styles.section, { marginTop: 26 }]}>Notes</Text>
@@ -341,14 +330,6 @@ const useStyles = createStyles((colors) => ({
   check: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: colors.control, alignItems: 'center', justifyContent: 'center' },
   checkOn: { backgroundColor: colors.rose, borderColor: colors.rose },
   addIcon: { width: 40, height: 40, borderRadius: 12, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.roseTint },
-  addBox: { borderRadius: radius + 4, borderWidth: 1, borderColor: colors.line, padding: 14, marginTop: 12 },
-  addTitle: { fontSize: 15, color: colors.ink, marginBottom: 10 },
-  field: { backgroundColor: colors.fill, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 11, fontSize: 15, color: colors.ink },
-  catScroll: { marginHorizontal: -14, marginTop: 10 },
-  catRow: { gap: 6, paddingHorizontal: 14 },
-  catChip: { paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.fill },
-  catChipOn: { backgroundColor: colors.inverse },
-  catChipText: { fontSize: 13, color: colors.ink },
   footer: {
     position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 20, paddingTop: 12, paddingBottom: 8,
     backgroundColor: 'transparent', flexDirection: 'row', gap: 10,

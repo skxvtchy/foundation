@@ -28,6 +28,9 @@ function friendly(status: number, raw: string) {
   return raw.replace(/Higgsfield/gi, 'the image service');
 }
 
+/** This account already had its free glow-up. */
+export class GlowUpUsedError extends Error {}
+
 async function postJson(path: string, payload: object): Promise<Record<string, unknown>> {
   const base = serverUrl();
   // The hosted function checks the session for an active subscription; the local server ignores it.
@@ -55,6 +58,8 @@ async function postJson(path: string, payload: object): Promise<Record<string, u
     );
   }
   const body = await res.json().catch(() => ({}));
+  // Onboarding's glow-up is once per account; the screen just moves on.
+  if (res.status === 409) throw new GlowUpUsedError();
   if (!res.ok) throw new Error(friendly(res.status, body.error ?? body.message ?? `Request failed (${res.status})`));
   return body;
 }
@@ -93,6 +98,11 @@ export function tryOnLook(opts: {
   return post('/try-on', opts);
 }
 
+/** Onboarding's glow-up: the same person with clearer, glowing skin. Free, once per account. */
+export function glowUp(opts: { imageBase64: string; mimeType: string }) {
+  return post('/glow-up', opts);
+}
+
 /** Upload a selfie (or a reference photo) once; the returned url is the input for the first tutorial step. */
 export function uploadSelfie(opts: { imageBase64: string; mimeType: string }) {
   return post('/upload', opts);
@@ -125,6 +135,7 @@ export async function makeSteps(opts: {
   custom?: string;
   referenceUrls?: string[];
 }): Promise<{ urls: (string | null)[]; errors: Record<number, string> }> {
-  const body = await postJson('/steps', opts);
+  // canvas: every look starts with step 0, the blank canvas.
+  const body = await postJson('/steps', { ...opts, canvas: true });
   return { urls: (body.urls as (string | null)[]) ?? [], errors: (body.errors as Record<number, string>) ?? {} };
 }

@@ -8,6 +8,7 @@ import {
 import { cleanUsername } from '../components/Avatar';
 import { BirthdayPicker } from '../components/BirthdayPicker';
 import { EdgeSwipeBack } from '../components/EdgeSwipeBack';
+import { GlassIconButton } from '../components/GlassIconButton';
 import { FadeIn, PressableScale, Pulse } from '../components/Motion';
 import { isValidCode, normalizeCode } from '../referral';
 import { AFTER_PHOTO, BEFORE_PHOTO } from '../data/beforeAfter';
@@ -32,7 +33,7 @@ const SKIN_IMAGES: Record<string, ImageSourcePropType[]> = {
 };
 
 export type AnswerKey =
-  | 'gender' | 'source' | 'triedOther'
+  | 'gender' | 'race' | 'source' | 'triedOther'
   | 'goals' | 'skill' | 'frequency' | 'skinType' | 'undertone' | 'concerns' | 'coverage' | 'budget';
 
 export type Question = {
@@ -53,6 +54,23 @@ export const Q: Record<AnswerKey, Question> = {
       { label: 'Male', value: 'male' },
       { label: 'Other', value: 'other' },
       { label: 'Prefer not to say', value: 'unsaid' },
+    ],
+  },
+  race: {
+    key: 'race',
+    title: 'What’s your race or ethnicity?',
+    hint: 'Optional. Pick all that apply. Your answer stays on this phone.',
+    multi: true,
+    options: [
+      { label: 'Asian', value: 'asian' },
+      { label: 'Black or African descent', value: 'black' },
+      { label: 'Hispanic or Latino', value: 'hispanic' },
+      { label: 'Middle Eastern or North African', value: 'mena' },
+      { label: 'Native American or Alaska Native', value: 'native' },
+      { label: 'Pacific Islander', value: 'pacific' },
+      { label: 'South Asian', value: 'south-asian' },
+      { label: 'White', value: 'white' },
+      { label: 'Other', value: 'other' },
     ],
   },
   source: {
@@ -221,6 +239,7 @@ function firstRunSteps(askEmail: boolean, askAccount: boolean): Step[] {
     { kind: 'name' },
     { kind: 'username' },
     { kind: 'question', q: Q.gender },
+    { kind: 'question', q: Q.race },
     { kind: 'birthday' },
     { kind: 'question', q: Q.source },
     { kind: 'question', q: Q.triedOther },
@@ -287,7 +306,7 @@ const isoDate = (d: Date) =>
 function editSteps(askEmail: boolean): Step[] {
   return [
     ...(askEmail ? [{ kind: 'email' } as const] : []),
-    ...(['gender', 'goals', 'skill', 'frequency', 'skinType', 'undertone', 'concerns', 'coverage', 'budget'] as const).map(
+    ...(['gender', 'race', 'goals', 'skill', 'frequency', 'skinType', 'undertone', 'concerns', 'coverage', 'budget'] as const).map(
       (k) => ({ kind: 'question' as const, q: Q[k] }),
     ),
   ];
@@ -324,6 +343,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
     initial
       ? {
           gender: initial.gender ?? '',
+          race: initial.race ?? [],
           goals: initial.goals ?? [],
           skill: initial.skill,
           frequency: initial.frequency ?? '',
@@ -333,7 +353,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
           coverage: initial.coverage,
           budget: String(initial.budget),
         }
-      : { goals: [], concerns: [] },
+      : { goals: [], concerns: [], race: [] },
   );
 
   const step = steps[idx];
@@ -353,6 +373,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
         email: (defaultEmail ?? email).trim().toLowerCase(),
         ...(firstName.trim() ? { firstName: firstName.trim() } : {}),
         ...(answers.gender ? { gender: answers.gender as string } : {}),
+        ...((answers.race as string[]).length ? { race: answers.race as string[] } : {}),
         ...(editing && !initial?.birthDate ? {} : { birthDate: isoDate(birthDate) }),
         ...(answers.source ? { heardFrom: answers.source as string } : (initial?.heardFrom ? { heardFrom: initial.heardFrom } : {})),
         ...(answers.triedOther
@@ -515,7 +536,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
           : step.kind === 'consent'
             ? 'Agree & continue'
             : q?.multi && (value as string[]).length === 0
-              ? 'None of these'
+              ? q.key === 'race' ? 'Prefer not to say' : 'None of these'
               : 'Continue';
 
   return (
@@ -524,21 +545,12 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
       <EdgeSwipeBack enabled={idx > 0 || !!onCancel} onBack={goBack} />
       <View style={styles.header}>
         {idx > 0 || onCancel ? (
-          <Pressable
-            style={styles.backBtn}
+          <GlassIconButton
+            icon={idx > 0 ? BACK_ICON : CLOSE_ICON}
             onPress={() => (idx > 0 ? setIdx(idx - 1) : onCancel?.())}
-            hitSlop={8}
-            accessibilityRole="button"
             accessibilityLabel={idx > 0 ? 'Back' : 'Cancel'}
-          >
-            <SymbolView
-              name={idx > 0 ? BACK_ICON : CLOSE_ICON}
-              size={16}
-              weight="semibold"
-              tintColor={colors.ink}
-              fallback={<Text style={styles.backText}>{idx > 0 ? '‹' : '×'}</Text>}
-            />
-          </Pressable>
+            raised
+          />
         ) : (
           <View style={styles.backBtnPlaceholder} />
         )}
@@ -734,7 +746,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
             title="Use your camera & photos"
             body="Take or choose a selfie to try on looks and see step-by-step makeup on your own face, and add progress pics to your skincare history."
             points={[
-              'Photos stay on your phone unless you use AI try-on',
+              'Photos stay on your phone unless you allow AI photos',
               'We never post anything for you',
               'Change it anytime in Settings',
             ]}
@@ -786,7 +798,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
                 </PressableScale>
               </View>
             </View>
-            <Text style={styles.permFine}>Your photo stays on your phone unless you use AI try-on.</Text>
+            <Text style={styles.permFine}>{aiConsent ? 'Only sent to our AI provider if you run your glow-up scan.' : 'Your photo stays on your phone unless you allow AI photos.'}</Text>
           </>
         )}
 
@@ -804,7 +816,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
               <DataRow
                 icon={{ ios: 'photo.on.rectangle', android: 'photo_library', web: 'photo_library' }}
                 title="Photos you choose"
-                body="Saved on your phone. Only sent for AI try-on if you allow it below."
+                body="Saved on your phone. Only sent for AI photos (your glow-up and try-on) if you allow it below."
               />
               <DataRow
                 icon={{ ios: 'creditcard', android: 'credit_card', web: 'credit_card' }}
@@ -816,7 +828,7 @@ export function OnboardingScreen({ initial, onDone, onCancel, defaultEmail, sign
             <Checkbox
               on={aiConsent}
               onToggle={() => setAiConsent((v) => !v)}
-              label="Allow AI try-on: send the selfies I pick to our third-party AI provider to create makeup previews. Optional, and you can change it later."
+              label="Allow AI photos: when I run a glow-up scan or a makeup look, send the selfie I use to our third-party AI provider to create it. Optional, and you can change it later."
             />
             <Checkbox
               on={agreed}
@@ -1233,9 +1245,7 @@ const useStyles = createStyles((colors) => ({
   flex: { flex: 1 },
   center: { textAlign: 'center' },
   header: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingHorizontal: GUTTER, paddingTop: 8, paddingBottom: 8 },
-  backBtn: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center' },
-  backBtnPlaceholder: { width: 40, height: 40 },
-  backText: { fontSize: 22, color: colors.ink, fontWeight: '600' },
+  backBtnPlaceholder: { width: 44, height: 44 },
   track: { flex: 1, height: 6, borderRadius: 3, backgroundColor: colors.fill, overflow: 'hidden' },
   fill: { height: '100%', borderRadius: 3, backgroundColor: colors.rose },
   body: { flexGrow: 1, paddingHorizontal: GUTTER, paddingTop: 24, paddingBottom: 24 },

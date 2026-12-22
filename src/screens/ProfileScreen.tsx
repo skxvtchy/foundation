@@ -8,14 +8,14 @@ import { FadeIn, PressableScale } from '../components/Motion';
 import { Avatar } from '../components/Avatar';
 import { InviteCard } from '../components/InviteCard';
 import { SectionHeader, Trophies, cardRadius } from '../components/ProfileCards';
-import { FEED } from '../data/feed';
+import { Post, toPost } from '../data/feed';
+import { rememberPosts } from '../postCache';
 import { Profile, TIER_LABEL } from '../data/products';
 import { formatDate, today } from '../dates';
 import { planFor } from '../plan';
 import { skinScoreOn } from '../skinScore';
 import { currentStreak, loggedDays, photoDays, trophies, weekStart, weekSummary } from '../stats';
 import { useApp } from '../AppDataContext';
-import { openUser } from '../openUser';
 import { useSocial } from '../SocialContext';
 import { useSubscription } from '../SubscriptionContext';
 import { createStyles, useTheme } from '../theme';
@@ -45,8 +45,20 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
   const styles = useStyles();
   const social = useSocial();
   const { saved } = useApp();
-  // Saved sample posts, newest save first (real posts need the feed loaded, so they aren't listed yet).
-  const savedPosts = saved.map((id) => FEED.find((p) => p.id === id)).filter((p) => !!p);
+  // Posts you've saved, newest save first.
+  const [savedPosts, setSavedPosts] = useState<Post[]>([]);
+  const { postsByIds } = social;
+  const signedIn = !!social.me;
+  useEffect(() => {
+    if (!signedIn) return;
+    let live = true;
+    postsByIds(saved)
+      .then((rows) => live && setSavedPosts(rows.filter((r) => r.author).map(toPost)))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [signedIn, saved, postsByIds]);
   const handle = social.me?.username ?? profile.username ?? profile.email.split('@')[0];
   const displayName = social.me?.display_name ?? profile.displayName;
   const bio = social.me?.bio ?? profile.bio;
@@ -181,7 +193,10 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
       ) : (
         <View style={styles.grid}>
           {savedPosts.map((p) => (
-            <Pressable key={p.id} style={styles.gridCell} onPress={() => openUser(p.user)} accessibilityRole="imagebutton" accessibilityLabel={`Saved post by @${p.user}`}>
+            <Pressable key={p.id} style={styles.gridCell} onPress={() => {
+              rememberPosts(savedPosts.map((x) => ({ post: x, profileId: x.profileId })));
+              router.push({ pathname: '/post/[id]', params: { id: p.id } });
+            }} accessibilityRole="imagebutton" accessibilityLabel={`Saved post by @${p.user}`}>
               {p.image ? <Image source={p.image} style={styles.gridImg} /> : <View style={styles.gridImg} />}
             </Pressable>
           ))}

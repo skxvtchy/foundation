@@ -7,7 +7,7 @@ import { useCompleteOnboarding } from '../completeOnboarding';
 /**
  * Onboarding ends by creating the account. Its answers were saved on the phone at the account step;
  * as soon as the new account signs in, this saves them as the profile, sends them to Supabase and
- * opens the paywall, wherever the sign-in left the app.
+ * opens the paywall (then their glow-up), wherever the sign-in left the app.
  */
 export function OnboardingFinisher() {
   const { pendingOnboarding, setPendingOnboarding } = useApp();
@@ -21,7 +21,7 @@ export function OnboardingFinisher() {
       remindersOn: pendingOnboarding.remindersOn,
       signedIn: true,
     });
-    router.replace('/paywall');
+    router.replace('/paywall?next=glow-up');
   }, [pendingOnboarding, email, setPendingOnboarding, complete]);
   return null;
 }

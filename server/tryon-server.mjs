@@ -11,7 +11,7 @@
 
 import { createServer } from 'node:http';
 import { readFileSync } from 'node:fs';
-import { buildPrompt, buildStepPrompt, CUSTOM_ID, MAX_REFERENCES, NEGATIVE_PROMPT } from '../supabase/functions/_shared/looks.mjs';
+import { buildPrompt, buildStepPrompt, CUSTOM_ID, GLOW_UP_PROMPT, MAX_REFERENCES, NEGATIVE_PROMPT } from '../supabase/functions/_shared/looks.mjs';
 
 loadEnv(new URL('../.env.local', import.meta.url));
 loadEnv(new URL('./.env', import.meta.url));
@@ -89,7 +89,7 @@ async function runEdit(imageUrls, prompt) {
 const server = createServer(async (req, res) => {
   try {
     if (req.method === 'GET' && req.url === '/health') return send(res, 200, { ok: true, configured });
-    const routes = { '/try-on': tryOn, '/upload': upload, '/step': step };
+    const routes = { '/try-on': tryOn, '/upload': upload, '/step': step, '/glow-up': glowUp };
     const handler = req.method === 'POST' && routes[req.url];
     if (!handler) return send(res, 404, { error: 'Not found' });
     if (!configured) return send(res, 503, { error: 'Server is missing HF_API_KEY_ID / HF_API_KEY_SECRET in .env.local' });
@@ -113,6 +113,10 @@ async function tryOn({ imageBase64, mimeType, lookId, undertone, custom, referen
   const url = await runEdit([await uploadSelfie(imageBase64, mimeType), ...refs], prompt);
   console.log(`[try-on] ${lookId} done in ${((Date.now() - started) / 1000).toFixed(1)}s`);
   return { url };
+}
+
+async function glowUp({ imageBase64, mimeType }) {
+  return { url: await runEdit([await uploadSelfie(imageBase64, mimeType)], GLOW_UP_PROMPT) };
 }
 
 async function upload({ imageBase64, mimeType }) {

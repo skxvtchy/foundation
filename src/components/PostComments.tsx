@@ -5,6 +5,7 @@ import { reportFlow } from '../reportFlow';
 import { usePaged } from '../paging';
 import { Comment, useSocial } from '../SocialContext';
 import { createStyles, useTheme } from '../theme';
+import { CommentsSkeleton } from './Skeleton';
 import { Avatar } from './Avatar';
 
 /** Quick reactions: tap one to post it as a comment straight away. */
@@ -162,7 +163,7 @@ export const PostComments = forwardRef<PostCommentsHandle, { postId: string; onC
           {error ? (
             <Text style={[styles.empty, { color: colors.bad }]}>{error}</Text>
           ) : list === null ? (
-            <ActivityIndicator style={{ marginTop: 16 }} color={colors.rose} />
+            <CommentsSkeleton count={3} />
           ) : sorted.length === 0 ? (
             <Text style={styles.empty}>No comments yet. Say something nice 💕</Text>
           ) : (
@@ -186,7 +187,7 @@ export const PostComments = forwardRef<PostCommentsHandle, { postId: string; onC
               ))}
               {!done && (
                 <Pressable onPress={loadMore} disabled={loading} hitSlop={8} accessibilityRole="button">
-                  {loading ? <ActivityIndicator color={colors.rose} /> : <Text style={styles.more}>View more comments</Text>}
+                  {loading ? <CommentsSkeleton count={1} /> : <Text style={styles.more}>View more comments</Text>}
                 </Pressable>
               )}
             </View>

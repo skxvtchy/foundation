@@ -56,6 +56,8 @@ export type Paged<T> = {
   loadMore: () => void;
   /** Starts over from the first page, keeping what's on screen until it arrives. */
   refresh: () => void;
+  /** True while refresh() runs: drives pull to refresh. */
+  refreshing: boolean;
   /** Edits the loaded list in place, e.g. after adding or deleting a row. */
   setItems: (update: (items: T[]) => T[]) => void;
 };
@@ -74,6 +76,7 @@ export function usePaged<T>(
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [done, setDone] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
   // Bumped on every restart so answers to an older list are dropped.
   const gen = useRef(0);
   const busy = useRef(false);
@@ -89,6 +92,7 @@ export function usePaged<T>(
     setSource(() => fetchPage);
     setItemsState(null);
     setLoading(false);
+    setRefreshing(false);
     setDone(false);
     setError(null);
   }
@@ -120,6 +124,7 @@ export function usePaged<T>(
           if (g !== gen.current) return;
           busy.current = false;
           setLoading(false);
+          setRefreshing(false);
         });
     },
     [fetchPage, limit],
@@ -138,10 +143,14 @@ export function usePaged<T>(
   const loadMore = useCallback(() => {
     if (!done && !error) load(false);
   }, [done, error, load]);
-  const refresh = useCallback(() => load(true), [load]);
+  const refresh = useCallback(() => {
+    if (!fetchPage) return;
+    setRefreshing(true);
+    load(true);
+  }, [fetchPage, load]);
   const setItems = useCallback((update: (items: T[]) => T[]) => setItemsState((prev) => update(prev ?? [])), []);
 
-  return { items, error, loading, done, loadMore, refresh, setItems };
+  return { items, error, loading, done, loadMore, refresh, refreshing, setItems };
 }
 
 /** Shows a growing slice of a list that's already in memory, `step` more each time you near the end. */

@@ -33,7 +33,7 @@ export default function OnboardingRoute() {
         onDone={({ profile: p, remindersOn }) => {
           complete(p, { remindersOn, signedIn: !!session, previousReferral: initialReferral });
           if (editing) router.back();
-          else router.replace('/paywall');
+          else router.replace('/paywall?next=glow-up');
         }}
       />
     </Screen>

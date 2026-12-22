@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from 'react';
 export type Place = 'using' | 'tried' | 'removed';
 const KEY = 'baddies.shelf';
 
-/** Your own sorting of products into Using now / Tried before (or hidden), kept on this phone. */
+/** Your own sorting of products into Using now / Tried (or hidden), kept on this phone. */
 export function useShelf() {
   const [place, setPlaceState] = useState<Record<string, Place>>({});
   useEffect(() => {

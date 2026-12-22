@@ -20,11 +20,13 @@ export type Profile = {
   goals?: string[];
   /** How often they wear makeup (onboarding). */
   frequency?: string;
-  /** First name, for greetings. Kept on this phone only. */
+  /** First name, for greetings. */
   firstName?: string;
-  /** Onboarding answer. Kept on this phone only. */
+  /** Onboarding answer. */
   gender?: string;
-  /** Birthday as YYYY-MM-DD. Kept on this phone only. */
+  /** Race or ethnicity, any that apply; unset when they'd rather not say. Kept on this phone only: never synced or sent to AI. */
+  race?: string[];
+  /** Birthday as YYYY-MM-DD. */
   birthDate?: string;
   /** Where they heard about Baddies (onboarding). */
   heardFrom?: string;
@@ -117,101 +119,97 @@ export const SHADE_TIPS: Partial<Record<Category, Record<Undertone, string>>> = 
   },
 };
 
+/** Matches are picked from these. Every one is a real Shop listing ("obf:<code>"), so it has a photo and an Amazon link. */
 export const PRODUCTS: Product[] = [
   // Cleanser
-  { id: 'cerave-hydrating', name: 'Hydrating Facial Cleanser', brand: 'CeraVe', category: 'cleanser', tier: 1, skin: ['dry', 'normal'], concerns: ['sensitivity'], beginner: true, blurb: 'Creamy, non-stripping cleanser with ceramides.' },
-  { id: 'cerave-foaming', name: 'Foaming Facial Cleanser', brand: 'CeraVe', category: 'cleanser', tier: 1, skin: ['oily', 'combo'], beginner: true, blurb: 'Gel-to-foam cleanser that removes oil without over-drying.' },
-  { id: 'lrp-toleriane', name: 'Toleriane Hydrating Gentle Cleanser', brand: 'La Roche-Posay', category: 'cleanser', tier: 2, skin: ['dry', 'normal', 'combo'], concerns: ['sensitivity', 'redness'], blurb: 'Gentle milky cleanser for reactive skin.' },
-  { id: 'lrp-effaclar', name: 'Effaclar Medicated Gel Cleanser', brand: 'La Roche-Posay', category: 'cleanser', tier: 2, skin: ['oily', 'combo'], concerns: ['acne', 'pores'], blurb: 'Salicylic-acid gel cleanser that helps clear breakouts.' },
-  { id: 'fresh-soy', name: 'Soy Face Cleanser', brand: 'Fresh', category: 'cleanser', tier: 3, concerns: ['sensitivity'], blurb: 'Soft gel cleanser that also removes makeup.' },
+  { id: 'obf:manual-cerave-hydrating-facial-cleanser', name: 'Hydrating Facial Cleanser', brand: 'CeraVe', category: 'cleanser', tier: 1, skin: ['dry', 'normal'], concerns: ['sensitivity'], beginner: true, blurb: 'Creamy, non-stripping cleanser with ceramides.' },
+  { id: 'obf:3606000534957', name: 'Foaming Facial Cleanser', brand: 'CeraVe', category: 'cleanser', tier: 1, skin: ['oily', 'combo'], beginner: true, blurb: 'Gel-to-foam cleanser that removes oil without over-drying.' },
+  { id: 'obf:manual-la-roche-posay-toleriane-purifying-foaming-facial-wash', name: 'Toleriane Purifying Foaming Facial Wash', brand: 'La Roche-Posay', category: 'cleanser', tier: 2, skin: ['oily', 'combo', 'normal'], concerns: ['sensitivity', 'redness'], blurb: 'Gentle foaming wash for oily, sensitive skin.' },
+  { id: 'obf:manual-cosrx-low-ph-good-morning-gel-cleanser', name: 'Low pH Good Morning Gel Cleanser', brand: 'COSRX', category: 'cleanser', tier: 1, skin: ['oily', 'combo'], concerns: ['acne'], blurb: 'Mild low-pH gel cleanser for the morning.' },
+  { id: 'obf:manual-vanicream-gentle-facial-cleanser', name: 'Gentle Facial Cleanser', brand: 'Vanicream', category: 'cleanser', tier: 1, concerns: ['sensitivity', 'redness'], beginner: true, blurb: 'Fragrance-free cleanser for easily irritated skin.' },
+  { id: 'obf:manual-cetaphil-gentle-skin-cleanser', name: 'Gentle Skin Cleanser', brand: 'Cetaphil', category: 'cleanser', tier: 1, skin: ['dry', 'normal'], concerns: ['sensitivity'], beginner: true, blurb: 'Simple, creamy everyday cleanser.' },
+  { id: 'obf:B0BVV8BNYJ', name: 'Heartleaf Quercetinol Pore Deep Cleansing Foam', brand: 'Anua', category: 'cleanser', tier: 2, skin: ['oily', 'combo'], concerns: ['pores'], blurb: 'Foam cleanser made for clogged pores.' },
 
   // Moisturizer
-  { id: 'cerave-cream', name: 'Moisturizing Cream', brand: 'CeraVe', category: 'moisturizer', tier: 1, skin: ['dry', 'normal'], concerns: ['sensitivity'], beginner: true, blurb: 'Rich, fragrance-free cream for dry skin.' },
-  { id: 'hydro-boost', name: 'Hydro Boost Water Gel', brand: 'Neutrogena', category: 'moisturizer', tier: 1, skin: ['oily', 'combo', 'normal'], beginner: true, blurb: 'Lightweight gel that hydrates without grease.' },
-  { id: 'fab-ultra-repair', name: 'Ultra Repair Cream', brand: 'First Aid Beauty', category: 'moisturizer', tier: 2, skin: ['dry', 'normal'], concerns: ['redness', 'sensitivity'], blurb: 'Soothing whipped cream for dry, irritated patches.' },
-  { id: 'clinique-ddmg', name: 'Dramatically Different Moisturizing Gel', brand: 'Clinique', category: 'moisturizer', tier: 2, skin: ['oily', 'combo'], concerns: ['pores'], blurb: 'Oil-free gel that sits well under makeup.' },
-  { id: 'belif-aqua-bomb', name: 'The True Cream Aqua Bomb', brand: 'belif', category: 'moisturizer', tier: 3, skin: ['oily', 'combo', 'normal'], blurb: 'Bouncy gel-cream with a fresh, dewy finish.' },
-  { id: 'tatcha-dewy', name: 'The Dewy Skin Cream', brand: 'Tatcha', category: 'moisturizer', tier: 3, skin: ['dry', 'normal'], blurb: 'Plush cream for a glowy base.' },
+  { id: 'obf:amazon-B01N9SPQHQ', name: 'Toleriane Double Repair Face Moisturizer', brand: 'La Roche-Posay', category: 'moisturizer', tier: 2, skin: ['dry', 'normal', 'combo'], concerns: ['sensitivity', 'redness'], blurb: 'Light daily cream with ceramides and niacinamide.' },
+  { id: 'obf:B08BW46XXK', name: 'Daily Facial Moisturizer', brand: 'Vanicream', category: 'moisturizer', tier: 1, concerns: ['sensitivity', 'redness'], beginner: true, blurb: 'Lightweight, non-greasy and fragrance-free.' },
+  { id: 'obf:B0FKGJYFC8', name: '345 Relief Cream', brand: 'Dr.Althea', category: 'moisturizer', tier: 2, skin: ['oily', 'combo', 'normal'], concerns: ['acne', 'redness'], blurb: 'Soothing cream for breakout-prone skin.' },
+  { id: 'obf:B0CVNMWPH2', name: 'Hydra Zen Face Cream', brand: 'Lancôme', category: 'moisturizer', tier: 3, skin: ['dry', 'normal'], concerns: ['sensitivity'], blurb: 'Hydrating, soothing cream.' },
 
   // Sunscreen
-  { id: 'neutrogena-drytouch', name: 'Ultra Sheer Dry-Touch SPF', brand: 'Neutrogena', category: 'sunscreen', tier: 1, skin: ['oily', 'combo', 'normal'], beginner: true, blurb: 'Light, matte-feeling everyday sunscreen.' },
-  { id: 'lrp-anthelios', name: 'Anthelios Melt-in Milk SPF 60', brand: 'La Roche-Posay', category: 'sunscreen', tier: 2, skin: ['dry', 'normal'], concerns: ['sensitivity'], blurb: 'High-protection lotion that’s gentle on skin.' },
-  { id: 'supergoop-unseen', name: 'Unseen Sunscreen SPF 40', brand: 'Supergoop!', category: 'sunscreen', tier: 2, skin: ['oily', 'combo', 'normal'], concerns: ['pores'], beginner: true, blurb: 'Invisible gel that doubles as a primer.' },
-  { id: 'eltamd-uvclear', name: 'UV Clear SPF 46', brand: 'EltaMD', category: 'sunscreen', tier: 3, concerns: ['acne', 'redness', 'sensitivity'], blurb: 'Dermatologist favorite for breakout-prone, red skin.' },
+  { id: 'obf:B08L88LZ4V', name: 'Clear Face Sunscreen SPF 50', brand: 'Neutrogena', category: 'sunscreen', tier: 1, skin: ['oily', 'combo'], concerns: ['acne'], beginner: true, blurb: 'Light sunscreen made for breakout-prone skin.' },
+  { id: 'obf:B0CTTDLQF3', name: 'AM Facial Moisturizer SPF 50', brand: 'CeraVe', category: 'sunscreen', tier: 2, skin: ['dry', 'normal', 'combo'], beginner: true, blurb: 'Moisturizer and sunscreen in one step.' },
+  { id: 'obf:B0FXNHDWM7', name: 'Invisible Mineral Sunscreen SPF 50', brand: 'CeraVe', category: 'sunscreen', tier: 2, concerns: ['sensitivity', 'redness'], blurb: 'Mineral sunscreen for sensitive skin.' },
+  { id: 'obf:amazon-B0FXH5LHN8', name: 'Hyalu-Cica Water-Fit Sun Serum SPF 50', brand: 'SKIN1004', category: 'sunscreen', tier: 2, concerns: ['sensitivity'], blurb: 'Hydrating sunscreen with a serum feel.' },
 
   // Primer
-  { id: 'elf-power-grip', name: 'Power Grip Primer', brand: 'e.l.f.', category: 'primer', tier: 1, skin: ['dry', 'normal', 'combo'], beginner: true, blurb: 'Hydrating gel primer that helps makeup stick.' },
-  { id: 'elf-poreless-putty', name: 'Poreless Putty Primer', brand: 'e.l.f.', category: 'primer', tier: 1, skin: ['oily', 'combo'], concerns: ['pores'], beginner: true, blurb: 'Silky primer that blurs pores and texture.' },
-  { id: 'benefit-porefessional', name: 'The POREfessional Primer', brand: 'Benefit', category: 'primer', tier: 2, skin: ['oily', 'combo', 'normal'], concerns: ['pores'], blurb: 'Classic pore-blurring balm.' },
-  { id: 'milk-hydro-grip', name: 'Hydro Grip Primer', brand: 'Milk Makeup', category: 'primer', tier: 3, skin: ['dry', 'normal', 'combo'], blurb: 'Grippy, hydrating primer for long wear.' },
+  { id: 'obf:B09XMYFTB7', name: 'Power Grip Primer', brand: 'e.l.f.', category: 'primer', tier: 1, skin: ['dry', 'normal', 'combo'], beginner: true, blurb: 'Hydrating gel primer that helps makeup stick.' },
+  { id: 'obf:B0DMQM25H9', name: 'Grippy Serum Primer', brand: 'Maybelline', category: 'primer', tier: 1, skin: ['dry', 'normal', 'combo'], beginner: true, blurb: 'Hydrating grip primer with niacinamide.' },
+  { id: 'obf:B0DHHJDFSM', name: 'The Face Glue Gripping Primer', brand: 'NYX', category: 'primer', tier: 2, skin: ['dry', 'normal', 'combo'], blurb: 'Hydrating, gripping primer for long wear.' },
+  { id: 'obf:B00BR3VPLC', name: 'No Poreblem Primer', brand: 'TOUCH IN SOL', category: 'primer', tier: 2, skin: ['oily', 'combo'], concerns: ['pores'], blurb: 'Mattifying primer that smooths the look of pores.' },
+  { id: 'obf:B09WYT4QTJ', name: 'Photo Finish Primer', brand: 'Smashbox', category: 'primer', tier: 3, blurb: 'Smooths skin and helps makeup last.' },
 
   // Foundation
-  { id: 'fitme-matte', name: 'Fit Me Matte + Poreless Foundation', brand: 'Maybelline', category: 'foundation', tier: 1, skin: ['oily', 'combo'], concerns: ['pores'], coverage: 'medium', beginner: true, blurb: 'Matte, pore-blurring and easy to blend.' },
-  { id: 'fitme-dewy', name: 'Fit Me Dewy + Smooth Foundation', brand: 'Maybelline', category: 'foundation', tier: 1, skin: ['dry', 'normal'], coverage: 'light', beginner: true, blurb: 'Natural, radiant finish for dry skin.' },
-  { id: 'nyx-cswo', name: 'Can’t Stop Won’t Stop Foundation', brand: 'NYX', category: 'foundation', tier: 1, skin: ['oily', 'combo'], concerns: ['acne'], coverage: 'full', blurb: 'Full-coverage, long-wear matte foundation.' },
-  { id: 'rare-liquid-touch', name: 'Liquid Touch Weightless Foundation', brand: 'Rare Beauty', category: 'foundation', tier: 2, coverage: 'medium', beginner: true, blurb: 'Lightweight, buildable, natural-skin finish.' },
-  { id: 'fenty-profiltr', name: 'Pro Filt’r Soft Matte Foundation', brand: 'Fenty Beauty', category: 'foundation', tier: 3, skin: ['oily', 'combo', 'normal'], concerns: ['pores'], coverage: 'full', blurb: 'Huge shade range, soft-matte and long-wearing.' },
-  { id: 'nars-sheer-glow', name: 'Sheer Glow Foundation', brand: 'NARS', category: 'foundation', tier: 3, skin: ['dry', 'normal'], coverage: 'medium', blurb: 'Luminous, skin-like medium coverage.' },
-  { id: 'it-cc', name: 'CC+ Cream SPF 50', brand: 'IT Cosmetics', category: 'foundation', tier: 3, skin: ['dry', 'normal'], concerns: ['redness', 'sensitivity'], coverage: 'light', beginner: true, blurb: 'Color-correcting cream with SPF — very forgiving.' },
+  { id: 'obf:B0169YYGGY', name: 'Fit Me Matte + Poreless Foundation', brand: 'Maybelline', category: 'foundation', tier: 1, skin: ['oily', 'combo'], concerns: ['pores'], coverage: 'medium', beginner: true, blurb: 'Matte, pore-blurring and easy to blend.' },
+  { id: 'obf:B0BCGZMTSY', name: 'True Match Super-Blendable Foundation', brand: 'L’Oréal Paris', category: 'foundation', tier: 1, coverage: 'medium', beginner: true, blurb: 'Blendable medium coverage in many shades.' },
+  { id: 'obf:B0D3JFKVX1', name: 'Soft Glam Satin Foundation', brand: 'e.l.f.', category: 'foundation', tier: 1, skin: ['dry', 'normal', 'combo'], coverage: 'medium', beginner: true, blurb: 'Satin finish with medium coverage.' },
+  { id: 'obf:B0CN7X66Q7', name: 'BAREPRO Matte Liquid Foundation SPF 20', brand: 'bareMinerals', category: 'foundation', tier: 3, skin: ['oily', 'combo', 'normal'], coverage: 'full', blurb: 'Matte, long-wearing liquid foundation.' },
 
   // Concealer
-  { id: 'maybelline-age-rewind', name: 'Instant Age Rewind Eraser Concealer', brand: 'Maybelline', category: 'concealer', tier: 1, concerns: ['dark-circles'], coverage: 'medium', beginner: true, blurb: 'Sponge-tip concealer that brightens under-eyes.' },
-  { id: 'elf-camo', name: 'Hydrating Camo Concealer', brand: 'e.l.f.', category: 'concealer', tier: 1, concerns: ['acne', 'dark-circles'], coverage: 'full', blurb: 'Full coverage at a tiny price.' },
-  { id: 'tarte-shape-tape', name: 'Shape Tape Concealer', brand: 'tarte', category: 'concealer', tier: 2, skin: ['oily', 'combo', 'normal'], concerns: ['dark-circles', 'acne'], coverage: 'full', blurb: 'Cult full-coverage, matte concealer.' },
-  { id: 'nars-rcc', name: 'Radiant Creamy Concealer', brand: 'NARS', category: 'concealer', tier: 3, concerns: ['dark-circles', 'redness'], coverage: 'medium', blurb: 'Creamy, buildable and doesn’t crease easily.' },
+  { id: 'obf:B004Y9GTOO', name: 'Instant Age Rewind Eraser Concealer', brand: 'Maybelline', category: 'concealer', tier: 1, concerns: ['dark-circles'], coverage: 'medium', beginner: true, blurb: 'Sponge-tip concealer that brightens under-eyes.' },
+  { id: 'obf:B07ZQZVMRW', name: 'Hydrating Camo Concealer', brand: 'e.l.f.', category: 'concealer', tier: 1, concerns: ['acne', 'dark-circles'], coverage: 'full', blurb: 'Full coverage at a tiny price.' },
+  { id: 'obf:B009WI05BU', name: 'HD Pro Conceal', brand: 'L.A. Girl', category: 'concealer', tier: 1, concerns: ['redness'], coverage: 'full', blurb: 'Creamy budget concealer.' },
+  { id: 'obf:B09V1CPTR1', name: 'Under Eye Brightener', brand: 'Catrice', category: 'concealer', tier: 1, concerns: ['dark-circles'], coverage: 'light', beginner: true, blurb: 'Color corrector that brightens dark circles.' },
+  { id: 'obf:B00LNC3JD4', name: 'Colored Clay CC Undereye Corrector', brand: 'tarte', category: 'concealer', tier: 2, concerns: ['dark-circles'], coverage: 'full', blurb: 'Color-correcting under-eye concealer.' },
 
   // Powder
-  { id: 'coty-airspun', name: 'Airspun Loose Face Powder', brand: 'Coty', category: 'powder', tier: 1, skin: ['oily', 'combo', 'normal'], beginner: true, blurb: 'Classic budget setting powder.' },
-  { id: 'rimmel-stay-matte', name: 'Stay Matte Pressed Powder', brand: 'Rimmel', category: 'powder', tier: 1, skin: ['oily', 'combo'], concerns: ['pores'], blurb: 'Pressed powder for on-the-go shine control.' },
-  { id: 'laura-mercier-loose', name: 'Translucent Loose Setting Powder', brand: 'Laura Mercier', category: 'powder', tier: 3, blurb: 'Finely milled — sets without looking cakey.' },
-
-  // Setting spray
-  { id: 'milani-make-it-last', name: 'Make It Last Setting Spray', brand: 'Milani', category: 'setting', tier: 1, beginner: true, blurb: 'Budget mist that keeps makeup in place all day.' },
-  { id: 'nyx-matte-setting', name: 'Matte Finish Setting Spray', brand: 'NYX', category: 'setting', tier: 1, skin: ['oily', 'combo'], concerns: ['pores'], blurb: 'Cuts shine and locks in a matte finish.' },
-  { id: 'mac-fix-plus', name: 'Prep + Prime Fix+', brand: 'MAC', category: 'setting', tier: 2, skin: ['dry', 'normal', 'combo'], blurb: 'Hydrating mist that melts powder into skin.' },
-  { id: 'urban-decay-all-nighter', name: 'All Nighter Setting Spray', brand: 'Urban Decay', category: 'setting', tier: 3, blurb: 'Long-wear lock for up to 16 hours.' },
+  { id: 'obf:B0BDW1MN6Y', name: 'Airspun Loose Setting Powder', brand: 'Airspun', category: 'powder', tier: 1, skin: ['oily', 'combo', 'normal'], concerns: ['pores'], beginner: true, blurb: 'Classic budget setting powder, talc-free.' },
+  { id: 'obf:B07ZR111LV', name: 'Halo Glow Soft Focus Setting Powder', brand: 'e.l.f.', category: 'powder', tier: 1, skin: ['dry', 'normal'], beginner: true, blurb: 'Sets makeup with a soft glow.' },
+  { id: 'obf:B0F38QBPTN', name: 'Infallible Blur-fection Setting Powder', brand: 'L’Oréal Paris', category: 'powder', tier: 2, skin: ['oily', 'combo'], concerns: ['pores'], blurb: 'Blurring setting powder.' },
+  { id: 'obf:B08MTVL2W7', name: 'Translucent Loose Setting Powder', brand: 'Laura Mercier', category: 'powder', tier: 3, blurb: 'Finely milled, sets without looking cakey.' },
 
   // Brows
-  { id: 'elf-instant-lift', name: 'Instant Lift Brow Pencil', brand: 'e.l.f.', category: 'brows', tier: 1, beginner: true, blurb: 'Fine-tip pencil with a spoolie on the end.' },
-  { id: 'nyx-micro-brow', name: 'Micro Brow Pencil', brand: 'NYX', category: 'brows', tier: 1, blurb: 'Ultra-thin tip for hair-like strokes.' },
-  { id: 'glossier-boy-brow', name: 'Boy Brow', brand: 'Glossier', category: 'brows', tier: 2, beginner: true, blurb: 'Tinted brow gel — the easiest brow product to use.' },
-  { id: 'abh-brow-wiz', name: 'Brow Wiz', brand: 'Anastasia Beverly Hills', category: 'brows', tier: 2, blurb: 'Precise pencil for detailed shaping.' },
+  { id: 'obf:B00WAJAKOU', name: 'Instant Lift Brow Pencil', brand: 'e.l.f.', category: 'brows', tier: 1, beginner: true, blurb: 'Fine-tip pencil with a spoolie on the end.' },
+  { id: 'obf:B0815DW6LZ', name: 'Wow Brow Gel', brand: 'e.l.f.', category: 'brows', tier: 1, beginner: true, blurb: 'Volumizing tinted wax-gel.' },
+  { id: 'obf:B08M58SWB1', name: 'The Brow Glue', brand: 'NYX', category: 'brows', tier: 1, blurb: 'Clear, extra-strong hold for laminated brows.' },
+  { id: 'obf:B0CL11F7JM', name: 'ColorStay Brow Fantasy Pencil & Gel', brand: 'Revlon', category: 'brows', tier: 1, blurb: 'Pencil and gel in one.' },
 
   // Eyeshadow
-  { id: 'elf-bite-size', name: 'Bite-Size Eyeshadow', brand: 'e.l.f.', category: 'eyeshadow', tier: 1, beginner: true, blurb: 'Tiny 4-shade palettes — perfect for practicing.' },
-  { id: 'colourpop-palette', name: 'Pressed Powder Palette', brand: 'ColourPop', category: 'eyeshadow', tier: 1, blurb: 'Affordable palettes in tons of color stories.' },
-  { id: 'huda-nude-obsessions', name: 'Nude Obsessions Palette', brand: 'Huda Beauty', category: 'eyeshadow', tier: 2, beginner: true, blurb: 'Compact neutral palette tuned to skin depth.' },
-  { id: 'abh-soft-glam', name: 'Soft Glam Palette', brand: 'Anastasia Beverly Hills', category: 'eyeshadow', tier: 3, blurb: 'Blendable warm neutrals for everyday to glam.' },
+  { id: 'obf:B07LBLK57Q', name: 'Naked2 Basics Palette', brand: 'Urban Decay', category: 'eyeshadow', tier: 2, beginner: true, blurb: 'Six matte cool neutrals, easy to wear every day.' },
+  { id: 'obf:B095PSJ7QV', name: 'Naked3 Palette', brand: 'Urban Decay', category: 'eyeshadow', tier: 3, blurb: 'Rose-hued neutrals from soft to smoky.' },
+  { id: 'obf:B0BGR4TG4R', name: 'The Delectables Earthy Essentials Palette', brand: 'Laura Geller', category: 'eyeshadow', tier: 2, blurb: 'Earthy, wearable shades.' },
+  { id: 'obf:B07MQJRK7N', name: 'Matte & Shimmer Eyeshadow Palette', brand: 'UCANBE', category: 'eyeshadow', tier: 1, blurb: 'Budget palette with mattes and shimmers.' },
 
   // Eyeliner
-  { id: 'elf-no-budge', name: 'No Budge Retractable Eyeliner', brand: 'e.l.f.', category: 'eyeliner', tier: 1, beginner: true, blurb: 'Smooth pencil — the most forgiving liner to learn with.' },
-  { id: 'nyx-epic-ink', name: 'Epic Ink Liner', brand: 'NYX', category: 'eyeliner', tier: 1, blurb: 'Brush-tip liquid liner for wings.' },
-  { id: 'ud-247', name: '24/7 Glide-On Eye Pencil', brand: 'Urban Decay', category: 'eyeliner', tier: 2, beginner: true, blurb: 'Creamy pencil that smudges, then sets.' },
-  { id: 'stila-stay-all-day', name: 'Stay All Day Waterproof Liquid Eye Liner', brand: 'Stila', category: 'eyeliner', tier: 2, blurb: 'Fine felt tip for crisp, lasting lines.' },
+  { id: 'obf:B07MWSXPT1', name: 'No Budge Retractable Eyeliner', brand: 'e.l.f.', category: 'eyeliner', tier: 1, beginner: true, blurb: 'Smooth pencil, the most forgiving liner to learn with.' },
+  { id: 'obf:B074Y8LM6T', name: 'Epic Ink Liner', brand: 'NYX', category: 'eyeliner', tier: 1, blurb: 'Brush-tip liquid liner for wings.' },
+  { id: 'obf:B01J1A3TFW', name: 'ColorStay Pencil Eyeliner', brand: 'Revlon', category: 'eyeliner', tier: 1, beginner: true, blurb: 'Waterproof pencil liner.' },
+  { id: 'obf:B0031NNE56', name: 'Stay All Day Waterproof Liquid Eye Liner', brand: 'Stila', category: 'eyeliner', tier: 2, blurb: 'Fine felt tip for crisp, lasting lines.' },
 
   // Mascara
-  { id: 'lash-sensational', name: 'Lash Sensational Mascara', brand: 'Maybelline', category: 'mascara', tier: 1, beginner: true, blurb: 'Fans out and lengthens without clumps.' },
-  { id: 'lash-paradise', name: 'Voluminous Lash Paradise', brand: 'L’Oréal', category: 'mascara', tier: 1, blurb: 'Big volume, soft feel.' },
-  { id: 'better-than-sex', name: 'Better Than Sex Mascara', brand: 'Too Faced', category: 'mascara', tier: 2, blurb: 'Dramatic volume.' },
-  { id: 'lash-idole', name: 'Lash Idôle Mascara', brand: 'Lancôme', category: 'mascara', tier: 2, beginner: true, blurb: 'Lifted, separated, clump-free lashes.' },
+  { id: 'obf:B08H3JPH74', name: 'Lash Sensational Sky High Mascara', brand: 'Maybelline', category: 'mascara', tier: 1, beginner: true, blurb: 'Length and volume with a bendy wand.' },
+  { id: 'obf:B00T0C9XRK', name: 'Lash Princess False Lash Effect Mascara', brand: 'essence', category: 'mascara', tier: 1, blurb: 'Big volume at a tiny price.' },
+  { id: 'obf:B004BD107O', name: 'Telescopic Mascara', brand: 'L’Oréal Paris', category: 'mascara', tier: 1, blurb: 'Precise, lengthening mascara.' },
+  { id: 'obf:B0F566TFJN', name: 'Liquid Lash Extensions Mascara', brand: 'Thrive Causemetics', category: 'mascara', tier: 2, blurb: 'Tubing-style length that slides off with water.' },
 
   // Blush
-  { id: 'elf-putty-blush', name: 'Putty Blush', brand: 'e.l.f.', category: 'blush', tier: 1, skin: ['dry', 'normal', 'combo'], beginner: true, blurb: 'Cream-to-powder blush that’s hard to overdo.' },
-  { id: 'milani-baked', name: 'Baked Blush', brand: 'Milani', category: 'blush', tier: 1, skin: ['oily', 'combo', 'normal'], blurb: 'Powder blush with a soft glow.' },
-  { id: 'glossier-cloud-paint', name: 'Cloud Paint', brand: 'Glossier', category: 'blush', tier: 2, skin: ['dry', 'normal'], beginner: true, blurb: 'Sheer gel-cream blush — tap on with fingers.' },
-  { id: 'rare-soft-pinch', name: 'Soft Pinch Liquid Blush', brand: 'Rare Beauty', category: 'blush', tier: 2, blurb: 'Very pigmented — one dot per cheek is enough.' },
+  { id: 'obf:amazon-B08L79L91T', name: 'Soft Pinch Liquid Blush', brand: 'Rare Beauty', category: 'blush', tier: 2, blurb: 'Very pigmented liquid blush: one dot is plenty.' },
+  { id: 'obf:amazon-B0DFMXLWN2', name: 'Camo Liquid Blush', brand: 'e.l.f.', category: 'blush', tier: 1, blurb: 'Pigmented liquid blush on a budget.' },
+  { id: 'obf:amazon-B0F3JXBTNN', name: 'Fat Cheeks Juicy Liquid Blush', brand: 'NYX', category: 'blush', tier: 1, beginner: true, blurb: 'Juicy, buildable liquid blush.' },
+  { id: 'obf:amazon-B0F7J56RX6', name: 'Dew Blush Liquid Cheek Blush', brand: 'Saie', category: 'blush', tier: 2, skin: ['dry', 'normal'], beginner: true, blurb: 'Sheer, dewy blush that’s hard to overdo.' },
 
   // Bronzer
-  { id: 'physicians-butter', name: 'Butter Bronzer', brand: 'Physicians Formula', category: 'bronzer', tier: 1, beginner: true, blurb: 'Soft, blendable powder bronzer.' },
-  { id: 'elf-putty-bronzer', name: 'Putty Bronzer', brand: 'e.l.f.', category: 'bronzer', tier: 1, skin: ['dry', 'normal', 'combo'], blurb: 'Creamy bronzer that melts into skin.' },
-  { id: 'benefit-hoola', name: 'Hoola Matte Bronzer', brand: 'Benefit', category: 'bronzer', tier: 2, skin: ['oily', 'combo', 'normal'], blurb: 'Matte bronzer that’s easy to build.' },
+  { id: 'obf:B0C6CB2H86', name: 'Halo Glow Contour Beauty Wand', brand: 'e.l.f.', category: 'bronzer', tier: 1, beginner: true, blurb: 'Sponge-tip liquid contour that blends easily.' },
+  { id: 'obf:B01D1DRCTY', name: 'Contour Palette', brand: 'e.l.f.', category: 'bronzer', tier: 1, skin: ['oily', 'combo', 'normal'], blurb: 'Four powders to sculpt and brighten.' },
+  { id: 'obf:B00791F4KY', name: 'Wonder Stick', brand: 'NYX', category: 'bronzer', tier: 1, skin: ['dry', 'normal'], blurb: 'Dual-ended cream contour and highlight.' },
 
   // Lips
-  { id: 'nyx-butter-gloss', name: 'Butter Gloss', brand: 'NYX', category: 'lips', tier: 1, beginner: true, blurb: 'Non-sticky gloss — zero technique required.' },
-  { id: 'superstay-matte-ink', name: 'SuperStay Matte Ink', brand: 'Maybelline', category: 'lips', tier: 1, blurb: 'Liquid lipstick that lasts all day.' },
-  { id: 'laneige-lip-mask', name: 'Lip Sleeping Mask', brand: 'Laneige', category: 'lips', tier: 2, skin: ['dry'], concerns: ['sensitivity'], beginner: true, blurb: 'Overnight lip treatment for smooth lip prep.' },
-  { id: 'fenty-gloss-bomb', name: 'Gloss Bomb Universal Lip Luminizer', brand: 'Fenty Beauty', category: 'lips', tier: 2, beginner: true, blurb: 'Universally flattering shimmer gloss.' },
-  { id: 'ct-matte-revolution', name: 'Matte Revolution Lipstick', brand: 'Charlotte Tilbury', category: 'lips', tier: 3, blurb: 'Creamy matte bullet lipstick.' },
+  { id: 'obf:B0B9HPYZJH', name: 'Lip Sleeping Mask', brand: 'Laneige', category: 'lips', tier: 2, skin: ['dry'], concerns: ['sensitivity'], beginner: true, blurb: 'Overnight lip treatment for smooth lip prep.' },
+  { id: 'obf:B0CLRMZ4S2', name: 'Glow Reviver Lip Oil', brand: 'e.l.f.', category: 'lips', tier: 1, beginner: true, blurb: 'Hydrating, non-sticky tinted oil.' },
+  { id: 'obf:B0CGVXS6FF', name: 'Colour Riche Satin Lipstick', brand: 'L’Oréal Paris', category: 'lips', tier: 1, blurb: 'Satin lipstick with argan oil.' },
+  { id: 'obf:B0032RMX3U', name: 'Almost Lipstick in Black Honey', brand: 'Clinique', category: 'lips', tier: 2, beginner: true, blurb: 'Sheer tint that suits almost everyone.' },
+  { id: 'obf:B0DL3JFSG8', name: 'Lip Cheat Lip Liner', brand: 'Charlotte Tilbury', category: 'lips', tier: 2, blurb: 'Defines and shapes for a fuller look.' },
+  { id: 'obf:B0G95NGZZG', name: 'Pillow Talk Blush Balm Lip Tint', brand: 'Charlotte Tilbury', category: 'lips', tier: 3, blurb: 'Sheer, buildable balm tint.' },
 ];
 
 export type CustomProduct = {

@@ -2,15 +2,16 @@ import { router } from 'expo-router';
 import { Image } from '../components/CachedImage';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Avatar } from '../components/Avatar';
 import { FollowButton } from '../components/FollowButton';
 import { GlassIconButton } from '../components/GlassIconButton';
 import { FadeIn, PressableScale } from '../components/Motion';
+import { NoPosts } from '../components/NoPosts';
+import { Skeleton } from '../components/Skeleton';
 import { SuggestedPeople } from '../components/SuggestedPeople';
-import { FEED } from '../data/feed';
-import { MEMBERS } from '../data/leaderboard';
-import { LOOKS } from '../data/looks';
+import { Post, postKind, toPost } from '../data/feed';
+import { rememberPosts } from '../postCache';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { PublicProfile, useSocial } from '../SocialContext';
 import { createStyles, radius, useTheme } from '../theme';
@@ -20,15 +21,15 @@ import { createStyles, radius, useTheme } from '../theme';
 export function UserProfileScreen({ username, onBack }: { username: string; onBack: () => void }) {
   const { colors } = useTheme();
   const styles = useStyles();
-  const { me, byUsernames, counts, isFollowing, version } = useSocial();
+  const { me, byUsernames, counts, isFollowing, postsBy, version } = useSocial();
   const [person, setPerson] = useState<PublicProfile | null | undefined>(undefined);
   const [stats, setStats] = useState<{ followers: number; following: number } | null>(null);
-  const sample = MEMBERS.find((m) => m.user === username);
-  const posts = FEED.filter((p) => p.user === username);
-  // Posts without a kind are makeup looks (the sample feed predates kinds).
-  const kindOf = (p: (typeof posts)[number]) => p.kind ?? (p.lookId ? 'makeup' : 'skincare');
-  const [kind, setKind] = useState<'skincare' | 'makeup'>(() => (posts.some((p) => kindOf(p) === 'skincare') ? 'skincare' : 'makeup'));
-  const shown = posts.filter((p) => kindOf(p) === kind);
+  const [loadedPosts, setPosts] = useState<Post[] | null>(null);
+  const posts = loadedPosts ?? [];
+  const [picked, setKind] = useState<'skincare' | 'makeup' | null>(null);
+  // Opens on whichever kind they post, until you pick one.
+  const kind = picked ?? (posts.length > 0 && !posts.some((p) => postKind(p) === 'makeup') ? 'skincare' : 'makeup');
+  const shown = posts.filter((p) => postKind(p) === kind);
 
   useEffect(() => {
     if (!me || !isSupabaseConfigured) return;
@@ -47,6 +48,9 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
     counts(person.id)
       .then((c) => live && setStats(c))
       .catch(() => {});
+    postsBy(person.id)
+      .then((rows) => live && setPosts(rows.filter((r) => r.author).map(toPost)))
+      .catch(() => live && setPosts((p) => p ?? []));
     return () => {
       live = false;
     };
@@ -68,14 +72,26 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
       </View>
 
       {loading ? (
-        <ActivityIndicator style={{ marginTop: 40 }} color={colors.rose} />
-      ) : person === null && !sample ? (
+        <View accessibilityLabel="Loading profile" accessible>
+          <View style={styles.header}>
+            <Skeleton width={84} height={84} radius={42} />
+            <View style={{ flex: 1, gap: 9 }}>
+              <Skeleton width="62%" height={22} radius={8} />
+              <Skeleton width="40%" height={13} />
+              <Skeleton width="74%" height={30} radius={8} />
+            </View>
+          </View>
+          <Skeleton height={46} radius={23} style={{ marginTop: 18 }} />
+          <Skeleton width={110} height={18} style={{ marginTop: 28 }} />
+          <ActivitySkeleton />
+        </View>
+      ) : person === null ? (
         <Text style={styles.empty}>This account doesn’t exist, or it’s private.</Text>
       ) : (
         <>
           {/* Header: avatar left, name and counts beside it (same as the You page) */}
           <FadeIn style={styles.header}>
-            <Avatar uri={person?.avatar_url} name={name} color={person?.avatar_color ?? sample?.avatar} size={84} />
+            <Avatar uri={person?.avatar_url} name={name} color={person?.avatar_color} size={84} />
             <View style={{ flex: 1 }}>
               <View style={styles.nameRow}>
                 <Text style={styles.name} numberOfLines={1}>
@@ -114,23 +130,6 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
             </View>
           )}
 
-          {/* Streak card, the same as on Home */}
-          <FadeIn delay={120} style={styles.statsCard}>
-            <View style={styles.statMain}>
-              <View style={styles.flame}>
-                <SymbolView name={{ ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }} size={24} tintColor={colors.rose} fallback={null} />
-              </View>
-              <View>
-                <Text style={styles.statBig}>{sample?.streak ?? 0}</Text>
-                <Text style={styles.statLabel}>day streak</Text>
-              </View>
-            </View>
-            <View style={styles.statDivider} />
-            <HeadStat value={sample?.days ?? 0} label="This month" />
-            <View style={styles.statDivider} />
-            <HeadStat value={posts.length} label="Posts" />
-          </FadeIn>
-
           <Text style={styles.section}>Activities</Text>
           {/* Skincare / Makeup, the same switcher as Home */}
           <View style={styles.segment}>
@@ -154,15 +153,24 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
               <Text style={styles.privateTitle}>This account is private</Text>
               <Text style={styles.empty}>Follow @{username} to see their activity.</Text>
             </View>
+          ) : person && !loadedPosts ? (
+            <ActivitySkeleton />
           ) : shown.length === 0 ? (
-            <View style={styles.emptyCard}>
-              <Text style={styles.empty}>No {kind === 'skincare' ? 'skincare' : 'makeup'} posts yet.</Text>
+            <View style={{ paddingVertical: 40 }}>
+              <NoPosts />
             </View>
           ) : (
-            shown.map((p, i) => {
-              const look = LOOKS.find((l) => l.id === p.lookId);
-              return (
-                <FadeIn key={p.id} delay={Math.min(160 + i * 50, 400)} style={styles.activity}>
+            shown.map((p, i) => (
+              <FadeIn key={p.id} delay={Math.min(160 + i * 50, 400)}>
+                <Pressable
+                  style={styles.activity}
+                  onPress={() => {
+                    rememberPosts(shown.map((x) => ({ post: x, profileId: x.profileId })));
+                    router.push({ pathname: '/post/[id]', params: { id: p.id } });
+                  }}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Post from ${p.ago} ago`}
+                >
                   {p.image ? (
                     <Image source={p.image} style={styles.activityImg} />
                   ) : (
@@ -172,20 +180,30 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
                   )}
                   <View style={styles.activityBody}>
                     <Text style={styles.activityDate}>{p.ago} ago</Text>
-                    <Text style={styles.activityTitle} numberOfLines={1}>{look ? look.name : kind === 'skincare' ? 'Skincare routine' : 'New look'}</Text>
+                    <Text style={styles.activityTitle} numberOfLines={1}>
+                      {p.kind === 'progress' ? 'Progress' : kind === 'skincare' ? 'Skincare routine' : 'Makeup look'}
+                    </Text>
                     <Text style={styles.activityNote} numberOfLines={3}>{p.caption}</Text>
                     <View style={styles.activityStats}>
                       <ActivityStat label="Products" value={String(p.productIds.length)} />
-                      <ActivityStat label="Likes" value={p.likes.toLocaleString()} />
                     </View>
                   </View>
-                </FadeIn>
-              );
-            })
+                </Pressable>
+              </FadeIn>
+            ))
           )}
         </>
       )}
     </ScrollView>
+  );
+}
+
+/** Grey cards where the posts will be. */
+function ActivitySkeleton() {
+  return (
+    <View style={{ gap: 12, marginTop: 14 }}>
+      {[0, 1, 2].map((i) => <Skeleton key={i} height={120} radius={20} />)}
+    </View>
   );
 }
 
@@ -195,17 +213,6 @@ function Count({ label, value }: { label: string; value: number | undefined }) {
     <View>
       <Text style={styles.countLabel}>{label}</Text>
       <Text style={styles.countNum}>{value ?? '–'}</Text>
-    </View>
-  );
-}
-
-function HeadStat({ value, label, accent }: { value: number; label: string; accent?: boolean }) {
-  const { colors } = useTheme();
-  const styles = useStyles();
-  return (
-    <View style={styles.headStat}>
-      <Text style={[styles.headStatValue, accent && value > 0 && { color: colors.rose }]}>{value}</Text>
-      <Text style={styles.headStatLabel}>{label}</Text>
     </View>
   );
 }
@@ -235,23 +242,11 @@ const useStyles = createStyles((colors) => ({
   actionBtn: { alignItems: 'center', paddingVertical: 11, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.card },
   actionText: { fontSize: 15, fontWeight: '700', color: colors.ink },
   suggested: { marginTop: 22 },
-  statsCard: {
-    flexDirection: 'row', alignItems: 'center', backgroundColor: colors.roseTint, borderRadius: radius + 4, marginHorizontal: 20,
-    marginTop: 24, paddingVertical: 18, paddingHorizontal: 18, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.roseSoft,
-  },
-  statMain: { flex: 1.4, flexDirection: 'row', alignItems: 'center', gap: 12 },
-  flame: { width: 44, height: 44, borderRadius: 22, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.card },
-  statBig: { color: colors.ink, fontSize: 34, fontWeight: '400', fontVariant: ['tabular-nums'], lineHeight: 38 },
-  statLabel: { color: colors.muted, fontSize: 12, fontWeight: '500' },
-  statDivider: { width: StyleSheet.hairlineWidth, alignSelf: 'stretch', backgroundColor: colors.separator },
   segment: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 999, padding: 3, marginHorizontal: 20, marginBottom: 14 },
   segBtn: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: 'center' },
   segOn: { backgroundColor: colors.card, shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
   segText: { fontSize: 14, color: colors.muted },
   segTextOn: { color: colors.ink, fontWeight: '500' },
-  headStat: { flex: 1, alignItems: 'center' },
-  headStatValue: { fontSize: 22, fontWeight: '400', color: colors.ink, fontVariant: ['tabular-nums'] },
-  headStatLabel: { fontSize: 12, color: colors.muted, marginTop: 2 },
   section: { fontSize: 20, fontWeight: '500', color: colors.ink, marginHorizontal: 20, marginTop: 28, marginBottom: 12 },
   // Bordered cards with the photo on the left, like Home's rows.
   activity: {

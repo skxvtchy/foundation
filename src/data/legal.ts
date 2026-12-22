@@ -101,11 +101,12 @@ export const PRIVACY: LegalSection[] = [
     body: [
       'Account: your email address, and your name if you sign in with Apple or Google and choose to share it. If you join the waitlist we record when you joined.',
       'Profile: your username, display name, bio, avatar colour or photo, and whether your account is public or private.',
-      'Beauty preferences: your onboarding answers, such as skill level, skin type, undertone, skin concerns, coverage, budget, goals and how you heard about us. We store these with your account so you don’t have to answer them again on a new device.',
+      'Beauty preferences: your onboarding answers, such as first name, gender, birthday, skill level, skin type, undertone, skin concerns, coverage, budget, goals and how you heard about us. We store these with your account so you don’t have to answer them again on a new device.',
       'Content and activity: posts, photos you choose to post, comments, follows, ratings, reports and blocks.',
+      'Journal and products: your journal entries (date, notes, products, rating and scan scores) and the products you use, rate or add, so they’re there on a new phone.',
       'Photos for AI try-on: if you use Glam, the selfie and any reference photos you choose.',
       'Purchases: if you subscribe, Apple tells us which plan you bought and whether it is active. We never see your payment details.',
-      'Kept only on your device: your first name, gender and birthday from onboarding, your journal entries, face photo from onboarding, reminders and app settings stay on your phone unless you post them.',
+      'Kept only on your device: your race or ethnicity, if you choose to answer (we never receive it, and it isn’t sent to any AI provider), your face photo from onboarding, reminders and app settings stay on your phone. Face photos leave it only if you post them or use an AI feature.',
     ],
   },
   {
@@ -118,14 +119,14 @@ export const PRIVACY: LegalSection[] = [
     heading: 'Who we share it with',
     body: [
       'Other members see what you make public: your username, profile and posts (or only your followers, if your account is private). Blocked accounts can’t see your profile.',
-      'Service providers process data for us under contract: Supabase (accounts, database, storage and server functions), an AI image provider (creates AI try-on images from photos you send — only after you allow it), Anthropic (reads a selfie you send to score your skin in Glam → Natural — only after you allow it; Anthropic does not use it to train its models), Apple (sign-in and App Store purchases), Google (sign-in, if you use it) and our email provider (sign-in codes).',
+      'Service providers process data for us under contract: Supabase (accounts, database, storage and server functions), an AI image provider (creates AI try-on images from photos you send — only after you allow it), Anthropic (reads a selfie you send to score your skin in Glam → Natural or find your colors in Glam → Color — only after you allow it; Anthropic does not use it to train its models), Apple (sign-in and App Store purchases), Google (sign-in, if you use it) and our email provider (sign-in codes).',
       'We may also share information if the law requires it, to protect people’s safety or our rights, or as part of a merger or sale of the business, in which case this policy will still apply to your information.',
     ],
   },
   {
     heading: 'AI try-on photos',
     body: [
-      'Before your first try-on we ask for your permission to send your photo to our third-party AI image provider. The photo is used only to create the look you asked for. You can withdraw permission at any time in Settings; we won’t send new photos after that. Glam → Natural asks separately before sending a selfie to Anthropic to be scored; the photo and its scores stay on your phone, and Anthropic only receives it to return the scores.',
+      'Before your first try-on we ask for your permission to send your photo to our third-party AI image provider. The photo is used only to create the look you asked for. If you allow AI photos and run your glow-up scan (with Premium, or the free scan you get when 3 friends join), your selfie is sent to that provider once to create it. The finished photo may also improve the lighting and the look of your skin, so it is a preview, not a promise of results. You can withdraw permission at any time in Settings; we won’t send new photos after that. Glam → Natural and Color ask separately before sending a selfie to Anthropic to be read; the photo and its results stay on your phone, and Anthropic only receives it to return them.',
     ],
   },
   {

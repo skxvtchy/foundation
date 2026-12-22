@@ -13,6 +13,7 @@ import { ActivityIndicator, Alert, Animated, Easing, Platform, Pressable, Scroll
 import { useAuth } from '../AuthContext';
 import { GlassIconButton } from '../components/GlassIconButton';
 import { FadeIn, PressableScale, Pulse, Shimmer } from '../components/Motion';
+import { Skeleton } from '../components/Skeleton';
 import { tap } from '../haptics';
 import { isSupabaseConfigured } from '../lib/supabase';
 import { ALL_SKUS, Billing, GIFT_SKU, LEVELS, Level, SUBSCRIPTION_SKUS, iapAvailable } from '../iap';
@@ -91,6 +92,7 @@ export function PaywallScreen({ onClose }: { onClose?: () => void }) {
             {close && <Skip onPress={close} />}
         </ScrollView>
       )}
+      {!store && close && <GlassClose onPress={close} />}
     </View>
   );
 }
@@ -646,14 +648,7 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
       </View>
       </ScrollView>
       {/* Pinned to the screen, not the page: the X top right, the button floating at the bottom. */}
-      <View style={styles.giftClose}>
-        <GlassIconButton
-          icon={{ ios: 'xmark', android: 'close', web: 'close' }}
-          onPress={onDeclineGift}
-          accessibilityLabel="No thanks, close"
-          size={36}
-        />
-      </View>
+      <GlassClose onPress={onDeclineGift} label="No thanks, close" />
       <FadeIn delay={950} duration={600} style={styles.bar}>
         <Cta
           flush
@@ -699,9 +694,12 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
               </Pressable>
             </View>
           ) : (
-            <View style={styles.plansLoading}>
-              <ActivityIndicator color={colors.rose} />
-              <Text style={styles.fine}>{connected ? 'Loading plans…' : 'Connecting to the App Store…'}</Text>
+            // Loading: the Plus/Pro switch, two plans and the button, in grey.
+            <View style={{ gap: 12 }} accessibilityLabel="Loading plans" accessible>
+              <Skeleton height={44} radius={22} />
+              <Skeleton height={72} radius={20} />
+              <Skeleton height={72} radius={20} />
+              <Skeleton height={56} radius={28} />
             </View>
           )
         ) : (
@@ -786,16 +784,7 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
 
       <Legal onRestore={restore} restoring={busy === 'restore'} />
     </ScrollView>
-    {onClose && (
-      <View style={styles.giftClose}>
-        <GlassIconButton
-          icon={{ ios: 'xmark', android: 'close', web: 'close' }}
-          onPress={onClose}
-          accessibilityLabel="Close"
-          size={36}
-        />
-      </View>
-    )}
+    {onClose && <GlassClose onPress={onClose} />}
     {/* The button stays put at the bottom while the page scrolls under it. */}
     {plan && (
       <View style={styles.bar}>
@@ -810,6 +799,16 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
       </View>
     )}
     </>
+  );
+}
+
+/** The glass X, pinned to the top right while the page scrolls under it. */
+function GlassClose({ onPress, label = 'Close' }: { onPress: () => void; label?: string }) {
+  const styles = useStyles();
+  return (
+    <View style={styles.giftClose}>
+      <GlassIconButton raised icon={ICONS.close} onPress={onPress} accessibilityLabel={label} />
+    </View>
   );
 }
 
