@@ -1,34 +1,35 @@
-import { ReactNode } from 'react';
+import { Fragment } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { createStyles } from '../theme';
 import { Skeleton } from './Skeleton';
 
 type Counts = { followers: number; following: number };
 
-/** Following and Followers, small labels over bold numbers, with buttons (`children`) on the right. Tappable when `onOpen` is given. */
-export function FollowCounts({ counts, onOpen, children }: { counts: Counts | null; onOpen?: (tab: keyof Counts) => void; children?: ReactNode }) {
+/** "2 followers • 2 following" on one line. Tappable when `onOpen` is given. */
+export function FollowCounts({ counts, onOpen }: { counts: Counts | null; onOpen?: (tab: keyof Counts) => void }) {
   const styles = useStyles();
+  if (!counts) return <View style={styles.row}><Skeleton width={170} height={18} radius={6} /></View>;
   return (
     <View style={styles.row}>
-      {(['following', 'followers'] as const).map((k) => {
-        const n = counts?.[k];
-        const label = k === 'following' ? 'Following' : 'Followers';
+      {(['followers', 'following'] as const).map((k, i) => {
+        const n = counts[k];
+        const label = `${short(n)} ${k === 'followers' && n === 1 ? 'follower' : k}`;
         return (
-          <Pressable
-            key={k}
-            style={({ pressed }) => pressed && { opacity: 0.6 }}
-            onPress={onOpen ? () => onOpen(k) : undefined}
-            disabled={!onOpen}
-            hitSlop={8}
-            accessibilityRole={onOpen ? 'button' : undefined}
-            accessibilityLabel={n === undefined ? label : `${n} ${label}`}
-          >
-            <Text style={styles.label}>{label}</Text>
-            {n === undefined ? <Skeleton width={26} height={20} radius={6} style={{ marginTop: 4 }} /> : <Text style={styles.num}>{short(n)}</Text>}
-          </Pressable>
+          <Fragment key={k}>
+            {i > 0 && <Text style={styles.text}>•</Text>}
+            <Pressable
+              style={({ pressed }) => pressed && { opacity: 0.6 }}
+              onPress={onOpen ? () => onOpen(k) : undefined}
+              disabled={!onOpen}
+              hitSlop={12}
+              accessibilityRole={onOpen ? 'button' : undefined}
+              accessibilityLabel={label}
+            >
+              <Text style={styles.text}>{label}</Text>
+            </Pressable>
+          </Fragment>
         );
       })}
-      <View style={styles.actions}>{children}</View>
     </View>
   );
 }
@@ -41,8 +42,6 @@ function short(n: number) {
 }
 
 const useStyles = createStyles((colors) => ({
-  row: { flexDirection: 'row', alignItems: 'center', gap: 28, paddingHorizontal: 20, marginTop: 18 },
-  label: { fontSize: 13, color: colors.muted },
-  num: { fontSize: 20, lineHeight: 26, fontWeight: '700', letterSpacing: -0.3, color: colors.ink, fontVariant: ['tabular-nums'] },
-  actions: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 9, minHeight: 21, paddingHorizontal: 16, marginTop: 16 },
+  text: { fontSize: 16, color: colors.ink },
 }));

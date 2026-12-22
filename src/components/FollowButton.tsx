@@ -1,4 +1,4 @@
-import { Alert, Pressable, Text } from 'react-native';
+import { Alert, Pressable, StyleProp, Text, ViewStyle } from 'react-native';
 import { useSocial } from '../SocialContext';
 import { createStyles } from '../theme';
 
@@ -6,7 +6,7 @@ import { createStyles } from '../theme';
  * Follow / Following toggle. Hidden for yourself, and (unless `always`) when you're not signed in
  * or the account can't be found yet. With `always` it still shows and explains why it can't follow.
  */
-export function FollowButton({ profileId, compact, always, wide }: { profileId?: string; compact?: boolean; always?: boolean; wide?: boolean }) {
+export function FollowButton({ profileId, compact, always, wide, style }: { profileId?: string; compact?: boolean; always?: boolean; wide?: boolean; style?: StyleProp<ViewStyle> }) {
   const styles = useStyles();
   const { me, isFollowing, toggleFollow } = useSocial();
   if (me && profileId === me.id) return null;
@@ -21,7 +21,7 @@ export function FollowButton({ profileId, compact, always, wide }: { profileId?:
   return (
     <Pressable
       onPress={press}
-      style={({ pressed }) => [styles.btn, compact && styles.compact, wide && styles.wide, on ? styles.on : styles.off, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.btn, compact && styles.compact, wide && styles.wide, on ? styles.on : styles.off, pressed && styles.pressed, style]}
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
       hitSlop={6}
