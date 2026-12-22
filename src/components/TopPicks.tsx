@@ -38,7 +38,7 @@ export function useOwned() {
   const owned = (id: string) =>
     place[id] !== 'removed' && (!!app.opened[id] || !!usage[id] || !!app.ratings[id] || !!place[id]);
   const add = (p: LeaderRow) => {
-    app.saveCustomProduct({ id: p.id, name: p.name, brand: p.brand, category: p.category as Category });
+    app.saveCustomProduct({ id: p.id, name: p.name, brand: p.brand, category: p.category as Category, imageUrl: p.imageUrl });
     app.setOpened(p.id, today());
   };
   return { owned, add };

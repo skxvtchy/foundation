@@ -1,6 +1,9 @@
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
+import { useProductImage } from '../beautyProducts';
 import { Category } from '../data/products';
+import { Image } from './CachedImage';
 
 /** A coloured tile with an icon for the product's category: SF Symbols on iOS, Material icons elsewhere. */
 const LOOK: Record<Category, { icon: SymbolViewProps['name']; emoji: string; bg: string; fg: string }> = {
@@ -22,7 +25,32 @@ const LOOK: Record<Category, { icon: SymbolViewProps['name']; emoji: string; bg:
   other: { icon: { ios: 'shower.fill', android: 'shower', web: 'shower' }, emoji: '🧼', bg: '#E9EFEA', fg: '#4E7A5B' },
 };
 
-export function ProductThumb({ category, size = 56 }: { category: Category; size?: number }) {
+type Props = {
+  category: Category;
+  size?: number;
+  /** The product's id: finds its photo when the copy we have was saved without one. */
+  id?: string;
+  /** Its photo, when already known. */
+  image?: string | null;
+};
+
+/** The product's photo; the category icon when it has none or it won't load. */
+export function ProductThumb({ category, size = 56, id, image }: Props) {
+  const uri = useProductImage(id, image);
+  const [failed, setFailed] = useState<string | null>(null);
+  if (uri && failed !== uri) {
+    return (
+      <View style={[styles.tile, styles.photoTile, { width: size, height: size, borderRadius: size * 0.26 }]}>
+        <Image
+          source={{ uri }}
+          style={{ width: size * 0.9, height: size * 0.9 }}
+          resizeMode="contain"
+          onError={() => setFailed(uri)}
+          accessibilityIgnoresInvertColors
+        />
+      </View>
+    );
+  }
   const l = LOOK[category];
   return (
     <View style={[styles.tile, { width: size, height: size, borderRadius: size * 0.26, backgroundColor: l.bg }]}>
@@ -33,4 +61,6 @@ export function ProductThumb({ category, size = 56 }: { category: Category; size
 
 const styles = StyleSheet.create({
   tile: { alignItems: 'center', justifyContent: 'center', borderCurve: 'continuous' },
+  // Product photos are shot on white, so the tile is white in dark mode too.
+  photoTile: { backgroundColor: '#fff', overflow: 'hidden' },
 });

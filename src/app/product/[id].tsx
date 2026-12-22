@@ -98,7 +98,7 @@ export default function ProductRoute() {
   // Full-catalog products are saved on your account before you use or rate them, so the rest of the
   // app knows what they are.
   const remember = () => {
-    if (full && !findProduct(full.id, customProducts)) saveCustomProduct({ id: full.id, name, brand, category });
+    if (full && !findProduct(full.id, customProducts)) saveCustomProduct({ id: full.id, name, brand, category, imageUrl: full.imageUrl });
   };
   const ingredients = fromCatalog?.ingredients?.length ? fromCatalog.ingredients.join(', ') : full?.ingredientsText;
 
@@ -121,7 +121,7 @@ export default function ProductRoute() {
           {(full?.imageUrl ?? custom?.imageUrl) ? (
             <Image source={{ uri: (full?.imageUrl ?? custom?.imageUrl)! }} style={styles.photo} resizeMode="contain" accessibilityIgnoresInvertColors />
           ) : (
-            <ProductThumb category={category} size={140} />
+            <ProductThumb category={category} id={id} size={140} />
           )}
         </View>
 

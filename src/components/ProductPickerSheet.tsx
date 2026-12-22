@@ -7,7 +7,7 @@ import { BottomSheet } from './BottomSheet';
 import { PressableScale } from './Motion';
 import { ProductThumb } from './ProductThumb';
 
-type Item = { id: string; name: string; brand: string; category: Category };
+type Item = { id: string; name: string; brand: string; category: Category; imageUrl?: string | null };
 
 /** Rows shown at first, and added each time you scroll near the end. */
 const PAGE = 25;
@@ -96,7 +96,7 @@ export function ProductPickerSheet({ visible, onClose, products, selected, onTog
               accessibilityState={{ checked: on }}
               accessibilityLabel={`${p.brand} ${p.name}`}
             >
-              <ProductThumb category={p.category} size={40} />
+              <ProductThumb category={p.category} id={p.id} image={p.imageUrl} size={40} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.name} numberOfLines={1}>{p.name}</Text>
                 <Text style={styles.meta} numberOfLines={1}>{p.brand || CATEGORY_LABEL[p.category]}</Text>

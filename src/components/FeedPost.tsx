@@ -89,7 +89,7 @@ export function FeedPost({ post, onTry, profileId, comments, onComments, onOpen 
           <View style={styles.chips}>
             {products.slice(0, 3).map((p) => (
               <View key={p.id} style={styles.chip}>
-                <ProductThumb category={p.category} size={20} />
+                <ProductThumb category={p.category} id={p.id} image={p.image} size={20} />
                 <Text style={styles.chipText} numberOfLines={1}>{p.name}</Text>
               </View>
             ))}
@@ -156,7 +156,7 @@ export function PostDetail({ post, comments, onLeave }: { post: Post; comments?:
   const toggleUse = (p: PostProduct) => {
     const using = !!opened[p.id];
     // Full-catalog products are saved on your account first so the rest of the app knows them.
-    if (!using && !findProduct(p.id, customProducts)) saveCustomProduct({ id: p.id, name: p.name, brand: p.brand, category: p.category });
+    if (!using && !findProduct(p.id, customProducts)) saveCustomProduct({ id: p.id, name: p.name, brand: p.brand, category: p.category, imageUrl: p.image });
     setOpened(p.id, using ? null : today());
   };
   return (
@@ -189,7 +189,7 @@ export function PostDetail({ post, comments, onLeave }: { post: Post; comments?:
                     accessibilityRole="button"
                     accessibilityLabel={p.name}
                   >
-                    {p.image ? <Image source={{ uri: p.image }} style={styles.sideImg} resizeMode="contain" /> : <ProductThumb category={p.category} size={34} />}
+                    {p.image ? <Image source={{ uri: p.image }} style={styles.sideImg} resizeMode="contain" /> : <ProductThumb category={p.category} id={p.id} size={34} />}
                     {more && (
                       <View style={styles.sideMore}>
                         <Text style={styles.sideMoreText}>+{products.length - 5}</Text>

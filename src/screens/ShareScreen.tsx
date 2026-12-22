@@ -70,7 +70,7 @@ export function ShareScreen({ entry, customProducts, onDone }: Props) {
           <View style={styles.products}>
             {shown.map(({ id, p }) => (
               <View key={id} style={styles.productRow}>
-                <ProductThumb category={p!.category} size={34} />
+                <ProductThumb category={p!.category} id={id} image={p!.imageUrl} size={34} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.productName} numberOfLines={1}>{p!.name}</Text>
                   {!!p!.brand && <Text style={styles.productBrand} numberOfLines={1}>{p!.brand}</Text>}

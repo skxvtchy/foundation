@@ -1,5 +1,6 @@
 import { SymbolView } from 'expo-symbols';
-import { ReactNode } from 'react';
+import { ReactNode, useState } from 'react';
+import { useProductImage } from '../beautyProducts';
 import { Image } from './CachedImage';
 import { Pressable, Text, TextInput, View } from 'react-native';
 import { Category } from '../data/products';
@@ -48,11 +49,7 @@ export function ProductGrid({ items, onPress, columns = 2 }: { items: GridItem[]
         >
           <View style={[styles.artPad, compact && { padding: 8 }]}>
             <View style={styles.art}>
-            {it.image ? (
-              <Image source={{ uri: it.image }} style={styles.photo} resizeMode="contain" accessibilityIgnoresInvertColors />
-            ) : (
-              <ProductThumb category={it.category} size={compact ? 56 : 92} />
-            )}
+            <GridPhoto item={it} size={compact ? 56 : 92} />
             {it.badge ? <View style={styles.badge}>{it.badge}</View> : null}
             {it.rating ? <View style={styles.rating}>{it.rating}</View> : null}
             </View>
@@ -69,6 +66,15 @@ export function ProductGrid({ items, onPress, columns = 2 }: { items: GridItem[]
       ))}
     </View>
   );
+}
+
+/** The photo filling the cell (looked up by id if the item came without one), or the category icon. */
+function GridPhoto({ item, size }: { item: GridItem; size: number }) {
+  const styles = useStyles();
+  const uri = useProductImage(item.id, item.image);
+  const [failed, setFailed] = useState<string | null>(null);
+  if (!uri || failed === uri) return <ProductThumb category={item.category} size={size} />;
+  return <Image source={{ uri }} style={styles.photo} resizeMode="contain" onError={() => setFailed(uri)} accessibilityIgnoresInvertColors />;
 }
 
 /** A section title above a grid, matching the grid's edges. */

@@ -209,7 +209,7 @@ export function EntryScreen({
               accessibilityState={{ checked: true }}
               accessibilityHint="Removes it from this day"
             >
-              <ProductThumb category={p.category} size={40} />
+              <ProductThumb category={p.category} id={p.id} image={'imageUrl' in p ? p.imageUrl : null} size={40} />
               <View style={{ flex: 1 }}>
                 <Text style={styles.productName} numberOfLines={1}>{p.name}</Text>
                 <Text style={styles.productMeta} numberOfLines={1}>

@@ -71,7 +71,7 @@ function PlanBody() {
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.usingScroll} contentContainerStyle={styles.usingRow}>
           {using.map(({ id, p }) => (
             <Pressable key={id} style={styles.usingCard} onPress={() => router.push({ pathname: '/product/[id]', params: { id } })} accessibilityRole="button">
-              <ProductThumb category={p!.category} size={52} />
+              <ProductThumb category={p!.category} id={id} image={p!.imageUrl} size={52} />
               <Text style={styles.usingBrand} numberOfLines={1}>{p!.brand}</Text>
               <Text style={styles.usingName} numberOfLines={2}>{p!.name}</Text>
             </Pressable>

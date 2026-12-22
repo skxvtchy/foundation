@@ -150,3 +150,32 @@ export function useBeautyProduct(id: string | undefined) {
   if (product?.id === id) return { product: product.p, loading: false };
   return { product: seen.get(id) ?? null, loading: true };
 }
+
+/**
+ * Products that share another listing's photo: built-in catalog ids, plus one listing with no photo of
+ * its own. Only exact matches belong here; everything else keeps its category icon.
+ */
+const PHOTO_FROM: Record<string, string> = {
+  'cerave-hydrating': 'manual-cerave-hydrating-facial-cleanser',
+  'cerave-foaming': '3606000534957',
+  'fitme-matte': 'B0169YYGGY',
+  'maybelline-age-rewind': 'B004Y9GTOO',
+  'elf-camo': 'B07ZQZVMRW',
+  'elf-power-grip': 'B09XMYFTB7',
+  'elf-instant-lift': 'B00WAJAKOU',
+  'elf-no-budge': 'B07MWSXPT1',
+  'coty-airspun': 'B0BDW1MN6Y',
+  'laura-mercier-loose': 'B08MTVL2W7',
+  'nyx-epic-ink': 'B074Y8LM6T',
+  'stila-stay-all-day': 'B0031NNE56',
+  'rare-soft-pinch': 'amazon-B08L79L91T',
+  'laneige-lip-mask': 'B0B9HPYZJH',
+  [beautyId('amazon-B01MYEZPC8')]: 'B01MYEZPC8',
+};
+
+/** A product's photo: the one given, or the one found by its id (saved copies may have none). */
+export function useProductImage(id: string | undefined, image?: string | null): string | null {
+  const from = id && PHOTO_FROM[id] ? beautyId(PHOTO_FROM[id]) : id;
+  const { product } = useBeautyProduct(image ? undefined : from);
+  return image || product?.imageUrl || null;
+}

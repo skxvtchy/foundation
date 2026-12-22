@@ -51,7 +51,7 @@ export default function PostScreen() {
   const streak = MEMBERS.find((m) => m.user === post.user)?.streak ?? 0;
   const toggleUse = (p: PostProduct) => {
     const using = !!opened[p.id];
-    if (!using && !findProduct(p.id, customProducts)) saveCustomProduct({ id: p.id, name: p.name, brand: p.brand, category: p.category });
+    if (!using && !findProduct(p.id, customProducts)) saveCustomProduct({ id: p.id, name: p.name, brand: p.brand, category: p.category, imageUrl: p.image });
     setOpened(p.id, using ? null : today());
   };
 

@@ -74,7 +74,7 @@ export function UsingScreen({ entries, customProducts, opened, ratings }: Props)
             const i = n++;
             return (
               <FadeIn key={id} delay={Math.min(60 + i * 50, 400)} duration={i < 10 ? 420 : 0} style={styles.row}>
-                <ProductThumb category={p!.category} size={48} />
+                <ProductThumb category={p!.category} id={id} image={p!.imageUrl} size={48} />
                 <View style={{ flex: 1 }}>
                   <Text style={styles.brand} numberOfLines={1}>
                     {p!.brand} · {CATEGORY_LABEL[p!.category]}

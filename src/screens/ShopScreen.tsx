@@ -59,7 +59,7 @@ export function ShopScreen({ opened, onSetOpened, onOpen, onSubmitNew }: Props) 
   const toggle = (p: BeautyProduct) => {
     const using = !!opened[p.id];
     // Saved on your account so the rest of the app (Yours, expiry, ranking) knows what it is.
-    if (!using) saveCustomProduct({ id: p.id, name: p.name, brand: p.brand, category: p.category });
+    if (!using) saveCustomProduct({ id: p.id, name: p.name, brand: p.brand, category: p.category, imageUrl: p.imageUrl });
     onSetOpened(p.id, using ? null : today());
   };
   const onScroll = (e: { nativeEvent: Parameters<typeof nearEnd>[0] }) => {

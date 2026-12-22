@@ -78,7 +78,7 @@ function Sheet({ productId, ratings, notes, customProducts, onDone, onRemove, on
             <Image source={{ uri: image }} style={styles.thumbImg} resizeMode="contain" accessibilityIgnoresInvertColors />
           </View>
         ) : (
-          <ProductThumb category={category} size={64} />
+          <ProductThumb category={category} id={productId} size={64} />
         )}
         <View style={{ flex: 1 }}>
           <Text style={styles.name} numberOfLines={2}>{name}</Text>

@@ -185,7 +185,7 @@ function MakeupHome({ entries, customProducts, onCapture }: { entries: JournalEn
         <View style={styles.mGrid}>
           {top.map(({ id, u, p }) => (
             <Pressable key={id} style={styles.mItem} onPress={() => router.push({ pathname: '/product/[id]', params: { id } })} accessibilityRole="button">
-              <ProductThumb category={p!.category} size={48} />
+              <ProductThumb category={p!.category} id={id} image={p!.imageUrl} size={48} />
               <Text style={styles.mItemName} numberOfLines={2}>{p!.name}</Text>
               <Text style={styles.mItemMeta}>Used {u.count}×</Text>
             </Pressable>

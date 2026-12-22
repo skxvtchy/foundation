@@ -13,7 +13,7 @@ export function ProductCard({ rec, compact }: { rec: Recommendation; compact?: b
   return (
     <View style={styles.card}>
       <View style={styles.head}>
-        <ProductThumb category={category} />
+        <ProductThumb category={category} id={p.id} />
         <View style={{ flex: 1 }}>
           <View style={styles.topRow}>
             <Text style={styles.category}>{CATEGORY_LABEL[category].toUpperCase()}</Text>

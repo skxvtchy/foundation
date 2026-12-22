@@ -25,6 +25,7 @@ export function Image({ resizeMode = 'cover', source, style, ...rest }: Props) {
       cachePolicy="memory-disk"
       recyclingKey={typeof source === 'object' && source && 'uri' in source ? String(source.uri) : undefined}
       transition={120}
+      onError={rest.onError as never}
       accessibilityLabel={rest.accessibilityLabel}
       accessible={rest.accessible}
     />
