@@ -10,13 +10,14 @@ import { Avatar } from '../components/Avatar';
 import { InviteCard } from '../components/InviteCard';
 import { SectionHeader, Trophies, cardRadius } from '../components/ProfileCards';
 import { ProfileScores } from '../components/ProfileScores';
+import { WeekLog } from '../components/WeekLog';
 import { Post, toPost } from '../data/feed';
 import { rememberPosts } from '../postCache';
 import { Profile, TIER_LABEL } from '../data/products';
 import { formatDate, today } from '../dates';
 import { planFor } from '../plan';
 import { skinScoreOn } from '../skinScore';
-import { currentStreak, loggedDays, photoDays, trophies, weekStart, weekSummary } from '../stats';
+import { loggedDays, photoDays, trophies } from '../stats';
 import { useApp } from '../AppDataContext';
 import { useSocial } from '../SocialContext';
 import { useSubscription } from '../SubscriptionContext';
@@ -77,21 +78,13 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when you follow/unfollow (version)
   }, [me, version]);
   const photos = entries.filter((e) => e.photoUri && !e.lookId);
-  const streak = currentStreak(entries);
-  const { active } = useSubscription();
-  const now = weekSummary(entries, weekStart(today()));
   const loggedSet = loggedDays(entries);
   const photoSet = photoDays(entries);
   const score = skinScoreOn(today(), loggedSet, photoSet);
   const awards = trophies(entries, ratings);
   const earned = awards.filter((t) => t.earned).length;
 
-  const skin = [
-    { label: 'Skin type', value: SKIN_LABEL[profile.skinType].replace(' skin', '') },
-    { label: 'Main goal', value: profile.concerns[0] ? CONCERN_LABEL[profile.concerns[0]] : 'Healthy skin' },
-    { label: 'Undertone', value: cap(profile.undertone) },
-    { label: 'Budget', value: TIER_LABEL[profile.budget] },
-  ];
+  const skin = [SKIN_LABEL[profile.skinType].replace(' skin', ''), profile.concerns[0] ? CONCERN_LABEL[profile.concerns[0]] : 'Healthy skin', TIER_LABEL[profile.budget]].join(' · ');
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
@@ -100,14 +93,13 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
           <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={40} onPress={onBack} accessibilityLabel="Back" />
         )}
         <View style={{ flex: 1 }} />
-        <GlassIconButton icon={{ ios: 'pencil', android: 'edit', web: 'edit' }} size={40} onPress={onEditProfile} accessibilityLabel="Edit profile and picture" />
         <GlassIconButton icon={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }} size={40} onPress={onEdit} accessibilityLabel="Settings" />
       </View>
 
-      {/* Header: avatar, name and your skin at a glance */}
+      {/* Laid out like Strava: who you are, photos, your weekly log, then rows for the rest */}
       <FadeIn style={styles.header}>
-        <Pressable onPress={onEditProfile} style={styles.avatarRing} accessibilityRole="button" accessibilityLabel="Edit profile picture">
-          <Avatar uri={avatarUri} name={displayName || handle} color={me?.avatar_color} size={64} />
+        <Pressable onPress={onEditProfile} accessibilityRole="button" accessibilityLabel="Edit profile picture">
+          <Avatar uri={avatarUri} name={displayName || handle} color={me?.avatar_color} size={76} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={styles.handle} numberOfLines={1}>{displayName || profile.firstName || handle}</Text>
@@ -115,73 +107,42 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
         </View>
       </FadeIn>
       {!!bio && <Text style={styles.bio}>{bio}</Text>}
-      <FadeIn delay={30} style={styles.follows}>
-        <FollowCounts counts={me ? counts : { followers: 0, following: 0 }} onOpen={onOpenPeople} />
-      </FadeIn>
-
-      {/* Plan card: your plan (premium) with your numbers */}
-      <FadeIn delay={60}>
-        <PressableScale style={styles.planCard} scaleTo={0.98} onPress={() => router.push('/plan')} accessibilityRole="button">
-          <View style={styles.planHead}>
-            <Text style={styles.planMeta}>{active ? 'Your plan' : 'Your plan · Premium'}</Text>
-            {!active && <SymbolView name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }} size={12} tintColor="rgba(255,255,255,0.8)" />}
-          </View>
-          <Text style={styles.planTitle}>{planFor(profile).title}</Text>
-          <View style={styles.planSegs}>
-            {Array.from({ length: 7 }, (_, i) => (
-              <View key={i} style={[styles.planSeg, i < now.days && styles.planSegOn]} />
-            ))}
-          </View>
-          <View style={styles.planStats}>
-            <PlanStat value={photos.length} label="scans" />
-            <PlanStat value={streak} label="day streak" />
-            <PlanStat value={now.days} label={now.days === 1 ? 'day this week' : 'days this week'} />
-          </View>
+      <FollowCounts counts={me ? counts : { followers: 0, following: 0 }} onOpen={onOpenPeople}>
+        <PressableScale style={styles.editBtn} onPress={onEditProfile} accessibilityRole="button">
+          <SymbolView name={{ ios: 'pencil', android: 'edit', web: 'edit' }} size={13} weight="semibold" tintColor={colors.rose} />
+          <Text style={styles.editText}>Edit</Text>
         </PressableScale>
-      </FadeIn>
+      </FollowCounts>
 
+      {/* Your photos, newest first */}
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scans} style={styles.scanStrip}>
+        {photos.slice(0, 10).map((e) => (
+          <Pressable key={e.id} onPress={() => onOpenEntry(e)} accessibilityRole="imagebutton" accessibilityLabel={formatDate(e.date)}>
+            <Image source={{ uri: e.photoUri }} style={styles.scan} />
+          </Pressable>
+        ))}
+        <Pressable style={[styles.scan, styles.scanAdd, photos.length === 0 && styles.scanFirst]} onPress={() => router.push('/scan')} accessibilityRole="button" accessibilityLabel="Do a face scan">
+          <SymbolView name={{ ios: 'faceid', android: 'face', web: 'face' }} size={26} tintColor={colors.rose} />
+          <Text style={styles.scanAddText}>{photos.length ? 'New scan' : 'Do your first face scan'}</Text>
+        </Pressable>
+      </ScrollView>
+
+      <View style={styles.band} />
+      <WeekLog entries={entries} />
+
+      <View style={styles.band} />
+      <LinkRow icon={{ ios: 'list.bullet.rectangle', android: 'list_alt', web: 'list_alt' }} label="Activities" note={entries[0] ? formatDate(entries[0].date) : 'Nothing logged yet'} onPress={onOpenDiary} />
+      <LinkRow icon={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }} label="Your plan" note={planFor(profile).title} premium onPress={() => router.push('/plan')} />
+      <LinkRow icon={{ ios: 'square.split.2x1', android: 'compare', web: 'compare' }} label="Progress" note="Your first and latest photos" premium onPress={() => router.push('/progress')} />
+      <LinkRow icon={{ ios: 'drop', android: 'water_drop', web: 'water_drop' }} label="Skin profile" note={skin} onPress={() => router.push('/skin-profile')} />
+      <LinkRow icon={{ ios: 'paintpalette', android: 'palette', web: 'palette' }} label="Undertone" note={cap(profile.undertone)} premium onPress={onUndertone} />
+      <LinkRow icon={{ ios: 'bell', android: 'notifications', web: 'notifications' }} label="Reminders" note="Routine and weekly photo" premium onPress={() => router.push('/reminders')} />
+
+      <View style={styles.band} />
       <ProfileScores entries={entries} routine={score} />
 
-      {/* Scan history */}
-      <SectionHeader title="Scan history" right={photos.length > 0 ? <LinkText label="See all" onPress={onOpenDiary} /> : undefined} />
-      {photos.length > 0 ? (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scans}>
-          {photos.slice(0, 10).map((e, i) => (
-            <Pressable key={e.id} onPress={() => onOpenEntry(e)} accessibilityRole="imagebutton" accessibilityLabel={formatDate(e.date)}>
-              <View style={[styles.scan, i === 0 && styles.scanLatest]}>
-                <Image source={{ uri: e.photoUri }} style={styles.scanImg} />
-                <View style={styles.scanBadge}>
-                  <Text style={styles.scanBadgeText}>{skinScoreOn(e.date, loggedSet, photoSet)}</Text>
-                </View>
-              </View>
-              <Text style={styles.scanDate}>{formatDate(e.date)}</Text>
-            </Pressable>
-          ))}
-        </ScrollView>
-      ) : (
-        <Pressable style={styles.emptyCard} onPress={() => router.push('/scan')}>
-          <SymbolView name={{ ios: 'faceid', android: 'face', web: 'face' }} size={22} tintColor={colors.rose} />
-          <Text style={styles.empty}>Do your first face scan to start your history.</Text>
-        </Pressable>
-      )}
-
-      {/* Skin profile */}
-      <SectionHeader title="Skin profile" right={<LinkText label="Edit" onPress={() => router.push('/skin-profile')} />} />
-      <View style={styles.list}>
-        {skin.map((s, i) => (
-          <View key={s.label} style={[styles.row, i > 0 && styles.rowLine]}>
-            <Text style={styles.rowLabel}>{s.label}</Text>
-            <Text style={styles.rowValue} numberOfLines={1}>{s.value}</Text>
-          </View>
-        ))}
-      </View>
-
-      {/* Shortcuts */}
-      <View style={styles.tiles}>
-        <Tile icon={{ ios: 'bell', android: 'notifications', web: 'notifications' }} label="Reminders" onPress={() => router.push('/reminders')} />
-        <Tile icon={{ ios: 'square.split.2x1', android: 'compare', web: 'compare' }} label="Progress" onPress={() => router.push('/progress')} />
-        <Tile icon={{ ios: 'paintpalette', android: 'palette', web: 'palette' }} label="Undertone" onPress={onUndertone} />
-      </View>
+      <SectionHeader title="Trophy case" right={`${earned} of ${awards.length}`} />
+      <Trophies items={awards} />
 
       {/* Posts you've saved from the feed */}
       <SectionHeader title="Saved" right={savedPosts.length > 0 ? <Text style={styles.savedCount}>{savedPosts.length}</Text> : undefined} />
@@ -201,9 +162,6 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
           ))}
         </View>
       )}
-
-      <SectionHeader title="Trophies" right={`${earned} of ${awards.length}`} />
-      <Trophies items={awards} />
 
       <InviteCard email={profile.email} />
 
@@ -236,39 +194,22 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
   );
 }
 
-function PlanStat({ value, label }: { value: number; label: string }) {
-  const styles = useStyles();
-  return (
-    <View style={{ flex: 1 }}>
-      <Text style={styles.planStatVal}>{value}</Text>
-      <Text style={styles.planStatLabel}>{label}</Text>
-    </View>
-  );
-}
-
-function Tile({ icon, label, onPress }: { icon: SymbolViewProps['name']; label: string; onPress: () => void }) {
+/** A full-width row: icon, name, a short note and an arrow. `premium` ones show a lock until you subscribe. */
+function LinkRow({ icon, label, note, premium, onPress }: { icon: SymbolViewProps['name']; label: string; note: string; premium?: boolean; onPress: () => void }) {
   const { colors } = useTheme();
   const styles = useStyles();
-  // These shortcuts are Premium: a small lock shows until you subscribe.
   const { active } = useSubscription();
   return (
-    <PressableScale style={styles.tile} onPress={onPress} accessibilityRole="button" accessibilityLabel={label}>
-      <SymbolView name={icon} size={18} tintColor={colors.ink} />
-      <Text style={styles.tileText}>{label}</Text>
-      {!active && (
-        <View style={styles.tileLock}>
-          <SymbolView name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }} size={9} tintColor={colors.rose} />
+    <Pressable style={({ pressed }) => [styles.link, pressed && styles.rowPressed]} onPress={onPress} accessibilityRole="button">
+      <SymbolView name={icon} size={22} tintColor={colors.ink} />
+      <View style={styles.linkBody}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.linkLabel}>{label}</Text>
+          <Text style={styles.linkNote} numberOfLines={1}>{note}</Text>
         </View>
-      )}
-    </PressableScale>
-  );
-}
-
-function LinkText({ label, onPress }: { label: string; onPress: () => void }) {
-  const styles = useStyles();
-  return (
-    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="link">
-      <Text style={styles.link}>{label}</Text>
+        {premium && !active && <SymbolView name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }} size={13} tintColor={colors.rose} />}
+        <Chevron />
+      </View>
     </Pressable>
   );
 }
@@ -281,51 +222,35 @@ function Chevron() {
 }
 
 const useStyles = createStyles((colors) => ({
-  avatarRing: { padding: 3, borderRadius: 40, borderWidth: 1.5, borderColor: colors.rose },
-  planCard: {
-    marginHorizontal: 16, marginTop: 20, backgroundColor: colors.rose, borderRadius: cardRadius, borderCurve: 'continuous', padding: 18,
+  /** The thick grey break between parts of the page. */
+  band: { height: 8, backgroundColor: colors.fill },
+  editBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: 999, borderWidth: 1.5, borderColor: colors.rose,
+    paddingHorizontal: 16, paddingVertical: 7,
   },
-  planHead: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  planMeta: { color: 'rgba(255,255,255,0.75)', fontSize: 12 },
-  planTitle: { color: '#fff', fontSize: 21, fontWeight: '400', marginTop: 4 },
-  planSegs: { flexDirection: 'row', gap: 5, marginTop: 14 },
-  planSeg: { flex: 1, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.3)' },
-  planSegOn: { backgroundColor: '#fff' },
-  planStats: { flexDirection: 'row', marginTop: 16 },
-  planStatVal: { color: '#fff', fontSize: 22, fontWeight: '300', fontVariant: ['tabular-nums'] },
-  planStatLabel: { color: 'rgba(255,255,255,0.75)', fontSize: 11 },
-  scans: { gap: 10, paddingHorizontal: 16 },
-  scan: { width: 78, height: 96, borderRadius: 14, borderCurve: 'continuous', overflow: 'hidden', backgroundColor: colors.line },
-  scanLatest: { borderWidth: 2, borderColor: colors.rose },
-  scanImg: { width: '100%', height: '100%' },
-  scanBadge: { position: 'absolute', top: 5, left: 5, backgroundColor: 'rgba(255,255,255,0.92)', borderRadius: 999, paddingHorizontal: 6, paddingVertical: 1 },
-  scanBadgeText: { fontSize: 11, color: colors.ink, fontVariant: ['tabular-nums'] },
-  scanDate: { fontSize: 11, color: colors.muted, marginTop: 5, textAlign: 'center' },
-  tiles: { flexDirection: 'row', gap: 10, marginHorizontal: 16, marginTop: 14 },
-  tile: {
-    flex: 1, gap: 8, padding: 14, backgroundColor: colors.card, borderRadius: cardRadius, borderCurve: 'continuous',
-    borderWidth: 1, borderColor: colors.line,
+  editText: { fontSize: 14, fontWeight: '600', color: colors.rose },
+  scanStrip: { marginTop: 20, marginBottom: 20 },
+  scans: { gap: 6, paddingHorizontal: 20 },
+  scan: { width: 116, height: 148, borderRadius: 10, borderCurve: 'continuous', backgroundColor: colors.fill },
+  scanAdd: { alignItems: 'center', justifyContent: 'center', gap: 8, padding: 10, backgroundColor: colors.roseTint },
+  scanFirst: { width: 220 },
+  scanAddText: { fontSize: 13, fontWeight: '500', color: colors.rose, textAlign: 'center' },
+  link: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingLeft: 20 },
+  linkBody: {
+    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 13, paddingRight: 20,
+    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator,
   },
-  tileText: { fontSize: 13, color: colors.ink },
-  tileLock: {
-    position: 'absolute', top: 8, right: 8, width: 18, height: 18, borderRadius: 9, alignItems: 'center',
-    justifyContent: 'center', backgroundColor: colors.roseSoft,
-  },
+  linkLabel: { fontSize: 16, fontWeight: '500', color: colors.ink },
+  linkNote: { fontSize: 13, color: colors.muted, marginTop: 2 },
   body: { paddingBottom: 48 },
 
   topBar: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingHorizontal: 16, paddingTop: 4 },
 
-  header: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, marginTop: 4 },
-  avatar: {
-    width: 84, height: 84, borderRadius: 42, backgroundColor: colors.roseSoft,
-    alignItems: 'center', justifyContent: 'center',
-  },
-  handle: { fontSize: 24, fontWeight: '400', color: colors.ink, letterSpacing: -0.5 },
+  header: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, marginTop: 14 },
+  handle: { fontSize: 24, fontWeight: '700', color: colors.ink, letterSpacing: -0.5 },
   username: { fontSize: 14, color: colors.muted, marginTop: 2 },
   bio: { fontSize: 15, lineHeight: 21, color: colors.ink, paddingHorizontal: 20, marginTop: 12 },
 
-
-  link: { color: colors.rose, fontSize: 15 },
   savedCount: { color: colors.muted, fontSize: 15 },
 
   grid: { flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: 14 },
@@ -343,16 +268,13 @@ const useStyles = createStyles((colors) => ({
   },
   listGap: { marginTop: 20 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingHorizontal: 16 },
-  rowLine: { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.separator },
   rowPressed: { backgroundColor: colors.grouped },
   rowIcon: {
     width: 28, height: 28, borderRadius: 7, borderCurve: 'continuous', backgroundColor: colors.rose,
     alignItems: 'center', justifyContent: 'center',
   },
   rowLabel: { flex: 1, fontSize: 15, color: colors.muted },
-  rowValue: { flexShrink: 1, maxWidth: '60%', fontSize: 15, color: colors.ink, textAlign: 'right' },
   signOut: { flex: 1, fontSize: 17, color: colors.bad, textAlign: 'center' },
-  follows: { marginBottom: -4 },
   deleteBtn: { alignSelf: 'center', marginTop: 18, padding: 6 },
   deleteText: { fontSize: 14, color: colors.muted, textDecorationLine: 'underline' },
 }));

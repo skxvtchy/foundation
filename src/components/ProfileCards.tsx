@@ -179,7 +179,7 @@ const useStyles = createStyles((colors) => ({
     flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline',
     paddingHorizontal: 20, marginTop: 28, marginBottom: 10,
   },
-  sectionTitle: { fontSize: 17, fontWeight: '500', color: colors.ink, letterSpacing: -0.2 },
+  sectionTitle: { fontSize: 20, fontWeight: '700', color: colors.ink, letterSpacing: -0.2 },
   sectionMeta: { fontSize: 13, color: colors.muted },
   card: {
     backgroundColor: colors.card, borderRadius: cardRadius, borderCurve: 'continuous',

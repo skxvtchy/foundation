@@ -65,6 +65,10 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
   // Private accounts only show their activity to followers.
   const locked = !!person && !person.is_public && !isMe && !following;
   const name = person?.display_name || username;
+  const open = (p: Post) => {
+    rememberPosts(posts.map((x) => ({ post: x, profileId: x.profileId })));
+    router.push({ pathname: '/post/[id]', params: { id: p.id } });
+  };
 
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
@@ -81,8 +85,10 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
               <Skeleton width="40%" height={13} />
             </View>
           </View>
-          <Skeleton height={76} radius={20} style={{ marginTop: 18 }} />
-          <Skeleton height={46} radius={23} style={{ marginTop: 14 }} />
+          <View style={{ flexDirection: 'row', gap: 28, paddingHorizontal: 20, marginTop: 20 }}>
+            <Skeleton width={62} height={40} radius={8} />
+            <Skeleton width={62} height={40} radius={8} />
+          </View>
           <Skeleton width={110} height={18} style={{ marginTop: 28 }} />
           <ActivitySkeleton />
         </View>
@@ -106,25 +112,32 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
             </View>
           </FadeIn>
           {!!person?.bio && <Text style={styles.bio}>{person.bio}</Text>}
-          <FollowCounts counts={stats} />
-
-          <FadeIn delay={60} style={styles.actions}>
+          <FollowCounts counts={stats}>
             {isMe ? (
-              <View style={{ flex: 1 }}>
-                <PressableScale style={styles.actionBtn} onPress={() => router.push('/edit-profile')} accessibilityRole="button">
-                  <Text style={styles.actionText}>Edit profile</Text>
-                </PressableScale>
-              </View>
+              <PressableScale style={styles.actionBtn} onPress={() => router.push('/edit-profile')} accessibilityRole="button">
+                <Text style={styles.actionText}>Edit profile</Text>
+              </PressableScale>
             ) : (
-              <View style={{ flex: 1 }}>
-                <FollowButton profileId={person?.id} always wide />
-              </View>
+              <FollowButton profileId={person?.id} always />
             )}
-          </FadeIn>
+          </FollowCounts>
+
+          {/* Their latest photos in a strip */}
+          {!locked && posts.some((p) => p.image) && (
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.strip} style={{ marginTop: 20 }}>
+              {posts.filter((p) => p.image).slice(0, 10).map((p) => (
+                <Pressable key={p.id} onPress={() => open(p)} accessibilityRole="imagebutton" accessibilityLabel={`Post from ${p.ago} ago`}>
+                  <Image source={p.image!} style={styles.stripImg} />
+                </Pressable>
+              ))}
+            </ScrollView>
+          )}
+          <View style={[styles.band, { marginTop: 20 }]} />
 
           {!isMe && (
             <View style={styles.suggested}>
               <SuggestedPeople onSeeAll={() => router.push('/search')} inset={20} exclude={username} />
+              <View style={[styles.band, { marginTop: 20 }]} />
             </View>
           )}
 
@@ -160,33 +173,25 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
           ) : (
             shown.map((p, i) => (
               <FadeIn key={p.id} delay={Math.min(160 + i * 50, 400)}>
-                <Pressable
-                  style={styles.activity}
-                  onPress={() => {
-                    rememberPosts(shown.map((x) => ({ post: x, profileId: x.profileId })));
-                    router.push({ pathname: '/post/[id]', params: { id: p.id } });
-                  }}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Post from ${p.ago} ago`}
-                >
-                  {p.image ? (
-                    <Image source={p.image} style={styles.activityImg} />
-                  ) : (
-                    <View style={[styles.activityImg, styles.activityNoImg]}>
-                      <SymbolView name={{ ios: 'sparkles', android: 'auto_awesome', web: 'auto_awesome' }} size={22} tintColor={colors.rose} />
-                    </View>
-                  )}
-                  <View style={styles.activityBody}>
-                    <Text style={styles.activityDate}>{p.ago} ago</Text>
-                    <Text style={styles.activityTitle} numberOfLines={1}>
-                      {p.kind === 'progress' ? 'Progress' : kind === 'skincare' ? 'Skincare routine' : 'Makeup look'}
-                    </Text>
-                    <Text style={styles.activityNote} numberOfLines={3}>{p.caption}</Text>
-                    <View style={styles.activityStats}>
-                      <ActivityStat label="Products" value={String(p.productIds.length)} />
+                {/* An activity, like Strava's: who and when, a bold title, its numbers, then the photo edge to edge */}
+                <Pressable style={styles.activity} onPress={() => open(p)} accessibilityRole="button" accessibilityLabel={`Post from ${p.ago} ago`}>
+                  <View style={styles.activityWho}>
+                    <Avatar uri={person?.avatar_url} name={name} color={person?.avatar_color} size={38} />
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.activityName} numberOfLines={1}>{name}</Text>
+                      <Text style={styles.activityDate}>{p.ago} ago</Text>
                     </View>
                   </View>
+                  <Text style={styles.activityTitle} numberOfLines={1}>
+                    {p.kind === 'progress' ? 'Progress' : kind === 'skincare' ? 'Skincare routine' : 'Makeup look'}
+                  </Text>
+                  {!!p.caption && <Text style={styles.activityNote} numberOfLines={3}>{p.caption}</Text>}
+                  <View style={styles.activityStats}>
+                    <ActivityStat label="Products" value={String(p.productIds.length)} />
+                  </View>
+                  {p.image && <Image source={p.image} style={styles.activityImg} />}
                 </Pressable>
+                <View style={styles.band} />
               </FadeIn>
             ))
           )}
@@ -220,31 +225,29 @@ const useStyles = createStyles((colors) => ({
   topBar: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 8 },
   header: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, marginTop: 4 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  name: { flexShrink: 1, fontSize: 24, fontWeight: '600', color: colors.ink, letterSpacing: -0.4 },
+  name: { flexShrink: 1, fontSize: 24, fontWeight: '700', color: colors.ink, letterSpacing: -0.4 },
   summary: { fontSize: 14, color: colors.muted, marginTop: 2 },
   bio: { fontSize: 15, lineHeight: 21, color: colors.ink, marginTop: 14, paddingHorizontal: 20 },
-  actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginTop: 18 },
-  actionBtn: { alignItems: 'center', paddingVertical: 11, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.card },
-  actionText: { fontSize: 15, fontWeight: '700', color: colors.ink },
-  suggested: { marginTop: 22 },
+  actionBtn: { borderRadius: 999, borderWidth: 1.5, borderColor: colors.rose, paddingHorizontal: 16, paddingVertical: 7 },
+  actionText: { fontSize: 14, fontWeight: '600', color: colors.rose },
+  suggested: { marginTop: 20 },
   segment: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 999, padding: 3, marginHorizontal: 20, marginBottom: 14 },
   segBtn: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: 'center' },
   segOn: { backgroundColor: colors.card, shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
   segText: { fontSize: 14, color: colors.muted },
   segTextOn: { color: colors.ink, fontWeight: '500' },
-  section: { fontSize: 20, fontWeight: '500', color: colors.ink, marginHorizontal: 20, marginTop: 28, marginBottom: 12 },
-  // Bordered cards with the photo on the left, like Home's rows.
-  activity: {
-    flexDirection: 'row', gap: 14, marginHorizontal: 20, marginBottom: 10, padding: 10, borderRadius: radius + 4,
-    borderCurve: 'continuous', borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,
-  },
-  activityImg: { width: 104, height: 132, borderRadius: radius, backgroundColor: colors.fill },
-  activityNoImg: { alignItems: 'center', justifyContent: 'center', backgroundColor: colors.roseTint },
-  activityBody: { flex: 1, paddingVertical: 4 },
-  activityDate: { fontSize: 12, color: colors.muted },
-  activityTitle: { fontSize: 16, fontWeight: '500', color: colors.ink, marginTop: 2 },
-  activityNote: { fontSize: 13, color: colors.ink, marginTop: 4, lineHeight: 18 },
-  activityStats: { flexDirection: 'row', marginTop: 'auto', paddingTop: 8 },
+  section: { fontSize: 20, fontWeight: '700', color: colors.ink, marginHorizontal: 20, marginTop: 20, marginBottom: 12 },
+  band: { height: 8, backgroundColor: colors.fill },
+  strip: { gap: 6, paddingHorizontal: 20 },
+  stripImg: { width: 116, height: 148, borderRadius: 10, borderCurve: 'continuous', backgroundColor: colors.fill },
+  activity: { paddingTop: 16 },
+  activityWho: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20 },
+  activityName: { fontSize: 14, fontWeight: '600', color: colors.ink },
+  activityDate: { fontSize: 12, color: colors.muted, marginTop: 1 },
+  activityTitle: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3, color: colors.ink, marginTop: 12, paddingHorizontal: 20 },
+  activityNote: { fontSize: 14, lineHeight: 20, color: colors.ink, marginTop: 4, paddingHorizontal: 20 },
+  activityImg: { width: '100%', aspectRatio: 1, backgroundColor: colors.fill },
+  activityStats: { flexDirection: 'row', paddingHorizontal: 20, paddingTop: 12, paddingBottom: 16 },
   activityStatLabel: { fontSize: 11, color: colors.muted },
   activityStatValue: { fontSize: 15, fontWeight: '500', color: colors.ink, marginTop: 1 },
   emptyCard: {

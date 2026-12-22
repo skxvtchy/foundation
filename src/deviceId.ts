@@ -1,3 +1,4 @@
+import { requireOptionalNativeModule } from 'expo';
 import { randomUUID } from 'expo-crypto';
 import { Platform } from 'react-native';
 
@@ -16,6 +17,8 @@ export async function deviceId(): Promise<string | null> {
       localStorage.setItem(KEY, cached);
       return cached;
     }
+    // Older builds don't have the Keychain module; importing it there shows a red error in development.
+    if (!requireOptionalNativeModule('ExpoSecureStore')) return null;
     const SecureStore = await import('expo-secure-store');
     const opts = { keychainAccessible: SecureStore.AFTER_FIRST_UNLOCK_THIS_DEVICE_ONLY };
     cached = (await SecureStore.getItemAsync(KEY, opts)) ?? randomUUID();

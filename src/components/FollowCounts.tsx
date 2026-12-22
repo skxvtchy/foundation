@@ -1,32 +1,34 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ReactNode } from 'react';
+import { Pressable, Text, View } from 'react-native';
 import { createStyles } from '../theme';
-import { cardRadius } from './ProfileCards';
 import { Skeleton } from './Skeleton';
 
 type Counts = { followers: number; following: number };
 
-/** Followers and Following side by side in one card, big numbers over small labels. Tappable when `onOpen` is given. */
-export function FollowCounts({ counts, onOpen }: { counts: Counts | null; onOpen?: (tab: keyof Counts) => void }) {
+/** Following and Followers, small labels over bold numbers, with buttons (`children`) on the right. Tappable when `onOpen` is given. */
+export function FollowCounts({ counts, onOpen, children }: { counts: Counts | null; onOpen?: (tab: keyof Counts) => void; children?: ReactNode }) {
   const styles = useStyles();
   return (
-    <View style={styles.card}>
-      {(['followers', 'following'] as const).map((k, i) => {
+    <View style={styles.row}>
+      {(['following', 'followers'] as const).map((k) => {
         const n = counts?.[k];
-        const label = k === 'following' ? 'Following' : n === 1 ? 'Follower' : 'Followers';
+        const label = k === 'following' ? 'Following' : 'Followers';
         return (
           <Pressable
             key={k}
-            style={({ pressed }) => [styles.half, i > 0 && styles.divider, pressed && styles.pressed]}
+            style={({ pressed }) => pressed && { opacity: 0.6 }}
             onPress={onOpen ? () => onOpen(k) : undefined}
             disabled={!onOpen}
+            hitSlop={8}
             accessibilityRole={onOpen ? 'button' : undefined}
             accessibilityLabel={n === undefined ? label : `${n} ${label}`}
           >
-            {n === undefined ? <Skeleton width={34} height={22} radius={7} style={{ marginVertical: 3 }} /> : <Text style={styles.num}>{short(n)}</Text>}
             <Text style={styles.label}>{label}</Text>
+            {n === undefined ? <Skeleton width={26} height={20} radius={6} style={{ marginTop: 4 }} /> : <Text style={styles.num}>{short(n)}</Text>}
           </Pressable>
         );
       })}
+      <View style={styles.actions}>{children}</View>
     </View>
   );
 }
@@ -39,13 +41,8 @@ function short(n: number) {
 }
 
 const useStyles = createStyles((colors) => ({
-  card: {
-    flexDirection: 'row', marginHorizontal: 16, marginTop: 18, backgroundColor: colors.card, borderRadius: cardRadius,
-    borderCurve: 'continuous', borderWidth: 1, borderColor: colors.line, overflow: 'hidden',
-  },
-  half: { flex: 1, alignItems: 'center', paddingVertical: 14 },
-  divider: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.separator },
-  pressed: { backgroundColor: colors.roseSoft },
-  num: { fontSize: 24, lineHeight: 28, fontWeight: '600', letterSpacing: -0.5, color: colors.ink, fontVariant: ['tabular-nums'] },
-  label: { fontSize: 13, color: colors.muted, marginTop: 3 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 28, paddingHorizontal: 20, marginTop: 18 },
+  label: { fontSize: 13, color: colors.muted },
+  num: { fontSize: 20, lineHeight: 26, fontWeight: '700', letterSpacing: -0.3, color: colors.ink, fontVariant: ['tabular-nums'] },
+  actions: { flex: 1, flexDirection: 'row', justifyContent: 'flex-end', gap: 8 },
 }));
