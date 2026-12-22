@@ -1,0 +1,45 @@
+# By hand (Actions > Build iPhone app > Run workflow), because every run uses an EAS build.
+name: Build iPhone app
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Which app
+        type: choice
+        options: [staging, production]
+        default: staging
+      testflight:
+        description: Send the production build to TestFlight
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: ${{ inputs.version }}
+    env:
+      EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+      VERSION: ${{ inputs.version }}
+      TESTFLIGHT: ${{ inputs.testflight }}
+    steps:
+      - name: Ready to build?
+        run: |
+          [ -n "$EXPO_TOKEN" ] || { echo "::error::Add EXPO_TOKEN to the $VERSION environment (docs/CICD.md)."; exit 1; }
+          [ "$VERSION" != production ] || [ "$GITHUB_REF_NAME" = main ] || { echo "::error::Production builds only run from main."; exit 1; }
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: |
+          if [ "$VERSION" = production ]; then profile=production; else profile=preview; fi
+          if [ "$VERSION" = production ] && [ "$TESTFLIGHT" = true ]; then submit=--auto-submit; else submit=; fi
+          npx --yes eas-cli@latest build --platform ios --profile "$profile" --non-interactive --no-wait $submit

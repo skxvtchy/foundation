@@ -1,0 +1,79 @@
+# staging branch -> staging Supabase project. main branch -> the live one.
+# Runs the checks first, then new migrations, then the edge functions that changed.
+# Does nothing until the environment has SUPABASE_PROJECT_REF and SUPABASE_ACCESS_TOKEN (docs/CICD.md).
+name: Deploy
+
+on:
+  push:
+    branches: [staging, main]
+  # By hand: deploys every function that isn't on hold.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  supabase:
+    name: Supabase (${{ github.ref_name == 'main' && 'production' || 'staging' }})
+    needs: checks
+    if: github.ref_name == 'main' || github.ref_name == 'staging'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: ${{ github.ref_name == 'main' && 'production' || 'staging' }}
+    env:
+      SUPABASE_ACCESS_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      REF: ${{ vars.SUPABASE_PROJECT_REF }}
+      BEFORE: ${{ github.event.before }}
+      # Functions not to deploy to production yet. Remove a name to let it go live:
+      #   tryon: the glow-up spends Higgsfield credits (waiting for the subscription)
+      #   potential: the Color tab
+      HOLD: ${{ github.ref_name == 'main' && 'tryon potential' || '' }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+
+      - name: Is it set up?
+        id: setup
+        run: |
+          if [ -n "$SUPABASE_ACCESS_TOKEN" ] && [ -n "$REF" ]; then
+            echo "ready=yes" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Nothing deployed: add SUPABASE_PROJECT_REF and SUPABASE_ACCESS_TOKEN to this environment (docs/CICD.md)."
+          fi
+
+      - name: Database migrations
+        if: steps.setup.outputs.ready == 'yes'
+        run: npx --yes supabase@3.7.0 db push --remote="$REF" --yes
+
+      - name: Edge functions
+        if: steps.setup.outputs.ready == 'yes'
+        run: |
+          all=$(ls supabase/functions | grep -v '^_')
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] || ! git cat-file -e "$BEFORE^{commit}" 2>/dev/null; then
+            changed=$all
+          else
+            files=$(git diff --name-only "$BEFORE" "$GITHUB_SHA" -- supabase/functions supabase/config.jsonc)
+            # Shared code or settings can affect any of them.
+            if echo "$files" | grep -qE '^supabase/(functions/_|config)'; then
+              changed=$all
+            else
+              changed=$(echo "$files" | cut -d/ -f3 | sort -u)
+            fi
+          fi
+          for name in $changed; do
+            [ -f "supabase/functions/$name/index.ts" ] || continue
+            if [[ " $HOLD " == *" $name "* ]]; then
+              echo "::notice::$name is on hold, not deployed"
+              continue
+            fi
+            npx --yes supabase@3.7.0 functions deploy "$name" --remote="$REF" --use-api --yes
+          done

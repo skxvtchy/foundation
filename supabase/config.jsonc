@@ -465,6 +465,13 @@
     // },
   },
 
+  // Apple calls this one, so there's no signed-in user. It checks Apple's signature itself.
+  "functions": {
+    "app-store-notifications": {
+      "verify_jwt": false
+    }
+  },
+
   "analytics": {
     "enabled": true,
     "port": 54327,

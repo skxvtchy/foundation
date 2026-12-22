@@ -16,4 +16,5 @@ AI try-on needs the local proxy server in development (release builds use a Supa
 ## Docs
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — how the app is put together
 - [docs/TRYON_SETUP.md](docs/TRYON_SETUP.md) — Higgsfield keys and the try-on server
+- [docs/CICD.md](docs/CICD.md) — checks and deploys: staging and main
 - [docs/ROADMAP.md](docs/ROADMAP.md) — what's built and what's next

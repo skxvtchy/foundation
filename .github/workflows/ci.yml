@@ -1,0 +1,40 @@
+# Runs on every pull request, and before every deploy (deploy.yml calls it).
+name: Checks
+
+on:
+  pull_request:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  code:
+    name: ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: Types, run: npx tsc --noEmit }
+          - { name: Lint, run: npx expo lint }
+          - { name: iOS bundle, run: npx expo export --platform ios --output-dir /tmp/out }
+          - { name: Website bundle, run: npx expo export --platform web --output-dir /tmp/out }
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: ${{ matrix.run }}
+
+  database:
+    name: Migrations on an empty database
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      # Starting applies every migration in order. Storage is needed for the photo buckets.
+      - run: npx --yes supabase@3.7.0 start -x realtime,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor
