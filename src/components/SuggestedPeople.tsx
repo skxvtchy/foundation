@@ -53,7 +53,7 @@ export function SuggestedList({
     return vertical ? (
       <View style={{ paddingHorizontal: inset }}>
         <Text style={styles.title}>Suggested people</Text>
-        <Text style={styles.none}>No one new to suggest right now. Pull down to check again.</Text>
+        <Text style={styles.none}>No one new to suggest right now.</Text>
       </View>
     ) : null;
   }

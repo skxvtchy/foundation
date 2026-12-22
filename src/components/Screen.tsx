@@ -13,12 +13,12 @@ const SCROLLS: Edge[] = Platform.OS === 'ios' ? ['left', 'right'] : TAB;
 
 /**
  * Safe-area wrapper for a route. Pass `tab` for screens inside the native tabs, `bg` to override the background,
- * `scrolls` for a full-page scroll view that should run under the home indicator instead of stopping above it.
+ * `scrolls` for a full-page scroll view that should run under the home indicator instead of stopping above it, `bar` for the same with a fixed bar above the scroll view.
  */
-export function Screen({ children, tab, bg, scrolls }: { children: ReactNode; tab?: boolean; bg?: string; scrolls?: boolean }) {
+export function Screen({ children, tab, bg, scrolls, bar }: { children: ReactNode; tab?: boolean; bg?: string; scrolls?: boolean; bar?: boolean }) {
   const styles = useStyles();
   return (
-    <SafeAreaView style={[styles.root, bg ? { backgroundColor: bg } : null, tab && webTabBar]} edges={scrolls ? SCROLLS : tab ? TAB : ALL}>
+    <SafeAreaView style={[styles.root, bg ? { backgroundColor: bg } : null, tab && webTabBar]} edges={scrolls ? SCROLLS : tab || bar ? TAB : ALL}>
       {children}
     </SafeAreaView>
   );

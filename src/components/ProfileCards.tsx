@@ -1,6 +1,6 @@
 import { SymbolView } from 'expo-symbols';
 import { ReactNode } from 'react';
-import { ScrollView, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { fromKey, today } from '../dates';
 import { Trophy } from '../stats';
 import { createStyles, useTheme } from '../theme';
@@ -147,28 +147,30 @@ function Legend({ swatch, label }: { swatch: object | null; label: string }) {
   );
 }
 
-/** Horizontally scrolling trophy tiles; sits directly on the grouped background. */
+/** Every trophy, earned ones first; the rest are greyed out with a lock and what it takes to earn them. */
 export function Trophies({ items }: { items: Trophy[] }) {
   const { colors } = useTheme();
   const styles = useStyles();
+  const sorted = [...items.filter((t) => t.earned), ...items.filter((t) => !t.earned)];
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.trophyRow}>
-      {items.map((t, i) => (
-        <FadeIn key={t.id} delay={Math.min(i * 50, 400)} style={styles.trophy}>
-          <View style={[styles.trophyBadge, t.earned ? styles.badgeOn : styles.badgeOff]}>
-            <View style={!t.earned && styles.trophyIconLocked}>
-              <SymbolView name={t.icon} size={24} tintColor={t.earned ? colors.warn : colors.muted} fallback={null} />
+    <View style={styles.trophyGrid}>
+      {sorted.map((t, i) => (
+        <FadeIn key={t.id} delay={Math.min(i * 50, 400)} style={styles.trophyCell}>
+          <View style={styles.trophy} accessible accessibilityLabel={`${t.title}, ${t.earned ? 'earned' : `not earned yet: ${t.detail}`}`}>
+            <View style={[styles.trophyBadge, t.earned ? styles.badgeOn : styles.badgeOff]}>
+              <SymbolView name={t.icon} size={24} tintColor={t.earned ? colors.warn : colors.tertiary} fallback={null} />
+              {!t.earned && (
+                <View style={styles.trophyLock}>
+                  <SymbolView name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }} size={10} tintColor={colors.muted} fallback={null} />
+                </View>
+              )}
             </View>
+            <Text style={[styles.trophyTitle, !t.earned && styles.locked]} numberOfLines={2}>{t.title}</Text>
+            <Text style={styles.trophyDetail} numberOfLines={3}>{t.earned ? 'Earned' : t.detail}</Text>
           </View>
-          <Text style={[styles.trophyTitle, !t.earned && styles.locked]} numberOfLines={2}>
-            {t.title}
-          </Text>
-          <Text style={styles.trophyDetail} numberOfLines={2}>
-            {t.earned ? 'Earned' : t.detail}
-          </Text>
         </FadeIn>
       ))}
-    </ScrollView>
+    </View>
   );
 }
 
@@ -223,15 +225,19 @@ const useStyles = createStyles((colors) => ({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   legendSwatch: { width: 10, height: 10, borderRadius: 3, backgroundColor: colors.grouped },
 
-  trophyRow: { paddingHorizontal: 16, gap: 10 },
+  trophyGrid: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: 11 },
+  trophyCell: { width: '33.333%', padding: 5 },
   trophy: {
-    width: 116, alignItems: 'center', padding: 14, borderRadius: cardRadius, borderCurve: 'continuous',
+    flex: 1, alignItems: 'center', paddingVertical: 14, paddingHorizontal: 8, borderRadius: cardRadius, borderCurve: 'continuous',
     backgroundColor: colors.card,
+  },
+  trophyLock: {
+    position: 'absolute', right: -3, bottom: -3, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center',
+    backgroundColor: colors.card, borderWidth: 1, borderColor: colors.line,
   },
   trophyBadge: { width: 52, height: 52, borderRadius: 26, alignItems: 'center', justifyContent: 'center', marginBottom: 10 },
   badgeOn: { backgroundColor: colors.gold },
-  badgeOff: { backgroundColor: colors.grouped },
-  trophyIconLocked: { opacity: 0.45 },
+  badgeOff: { backgroundColor: colors.fill },
   trophyTitle: { fontSize: 13, fontWeight: '600', color: colors.ink, textAlign: 'center' },
   locked: { color: colors.muted },
   trophyDetail: { fontSize: 11, color: colors.muted, textAlign: 'center', marginTop: 2 },

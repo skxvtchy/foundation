@@ -1,8 +1,7 @@
 import { router } from 'expo-router';
-import { Image } from '../components/CachedImage';
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, Text, View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { GlassIconButton } from '../components/GlassIconButton';
 import { FollowCounts, ProfileCounts } from '../components/FollowCounts';
 import { FadeIn } from '../components/Motion';
@@ -13,11 +12,15 @@ import { LikedPosts } from '../components/LikedPosts';
 import { ProfileButtons } from '../components/ProfileButtons';
 import { ProfileScores } from '../components/ProfileScores';
 import { ProfileProducts } from '../components/ProfileProducts';
+import { GridPhoto } from '../components/PhotoGrid';
+import { ScanGallery } from '../components/ScanGallery';
+import { ProfileLayout, ProfileTab } from '../components/ProfileLayout';
+import { StreakCard } from '../components/StreakCard';
 import { WeekLog } from '../components/WeekLog';
 import { useShelf, yourProducts } from '../shelf';
-import { openUser } from '../openUser';
 import { Profile } from '../data/products';
 import { formatDate, today } from '../dates';
+import { kindOf } from '../entryKind';
 import { skinScoreOn } from '../skinScore';
 import { loggedDays, loggedStreak, photoDays, trophies } from '../stats';
 import { useApp } from '../AppDataContext';
@@ -43,6 +46,7 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
   const { colors } = useTheme();
   const styles = useStyles();
   const social = useSocial();
+  const [tab, setTab] = useState<ProfileTab>('progress');
   const { opened, customProducts } = useApp();
   const { place } = useShelf();
   const using = yourProducts({ entries, opened, ratings, place, customProducts }).filter((x) => x.using);
@@ -61,73 +65,83 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- reload when you follow/unfollow (version)
   }, [me, version]);
-  const photos = entries.filter((e) => e.photoUri && !e.lookId);
   const loggedSet = loggedDays(entries);
   const photoSet = photoDays(entries);
   const score = skinScoreOn(today(), loggedSet, photoSet);
   const streak = loggedStreak(entries);
   const awards = trophies(entries, ratings);
   const earned = awards.filter((t) => t.earned).length;
+  const name = displayName || profile.firstName || handle;
+  const photos: GridPhoto[] = entries.map((e) => ({
+    id: e.id,
+    when: formatDate(e.date),
+    title: kindOf(e, customProducts) === 'skincare' ? 'Skincare routine' : 'Makeup look',
+    image: e.photoUri ? { uri: e.photoUri } : undefined,
+    open: () => onOpenEntry(e),
+  }));
 
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
-      <View style={styles.topBar}>
-        {onBack && (
-          <GlassIconButton icon={{ ios: 'chevron.left', android: 'arrow_back', web: 'arrow_back' }} size={40} onPress={onBack} accessibilityLabel="Back" />
-        )}
-        <View style={{ flex: 1 }} />
-        <GlassIconButton icon={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }} size={40} onPress={onEdit} accessibilityLabel="Settings" />
-      </View>
-
-      {/* Laid out like Strava: who you are, photos, trophies, your invite code and scores, your weekly log, products, likes */}
-      <FadeIn style={styles.header}>
-        <Pressable onPress={onEditProfile} accessibilityRole="button" accessibilityLabel="Edit profile picture">
-          <Avatar uri={avatarUri} name={displayName || handle} color={me?.avatar_color} size={92} />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <View style={styles.nameRow}>
-            <Text style={styles.handle} numberOfLines={1}>{displayName || profile.firstName || handle}</Text>
-            <View style={[styles.streak, streak === 0 && styles.streakOff]} accessible accessibilityLabel={`${streak}-day streak`}>
-              <SymbolView name={{ ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }} size={13} tintColor={streak ? colors.rose : colors.muted} fallback={null} />
-              <Text style={[styles.streakText, streak === 0 && { color: colors.muted }]}>{streak}-day streak</Text>
-            </View>
-          </View>
-          <Text style={styles.username} numberOfLines={1}>@{handle}</Text>
-          <FollowCounts
-            counts={me ? counts : { posts: 0, followers: 0, following: 0 }}
-            onOpen={(which) => (which === 'posts' ? openUser(handle) : onOpenPeople(which))}
-          />
-        </View>
-      </FadeIn>
-      {!!bio && <Text style={styles.bio}>{bio}</Text>}
-      <ProfileButtons username={handle} />
-
-      {/* Your photos, newest first */}
-      {photos.length > 0 && (
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.scans} style={styles.scanStrip}>
-          {photos.slice(0, 10).map((e) => (
-            <Pressable key={e.id} onPress={() => onOpenEntry(e)} accessibilityRole="imagebutton" accessibilityLabel={formatDate(e.date)}>
-              <Image source={{ uri: e.photoUri }} style={styles.scan} />
+    <ProfileLayout
+      title={name}
+      onBack={onBack}
+      actions={
+        <>
+          <GlassIconButton icon={{ ios: 'magnifyingglass', android: 'search', web: 'search' }} size={40} raised onPress={() => router.push('/search')} accessibilityLabel="Search" />
+          <GlassIconButton icon={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }} size={40} raised onPress={onEdit} accessibilityLabel="Settings" />
+        </>
+      }
+      header={
+        <>
+          <FadeIn style={styles.header}>
+            <Pressable onPress={onEditProfile} accessibilityRole="button" accessibilityLabel="Edit profile picture">
+              <Avatar uri={avatarUri} name={name} color={me?.avatar_color} size={92} />
             </Pressable>
-          ))}
-        </ScrollView>
+            <View style={{ flex: 1 }}>
+              <View style={styles.nameRow}>
+                <Text style={styles.handle} numberOfLines={1}>{name}</Text>
+                <View style={[styles.streak, streak === 0 && styles.streakOff]} accessible accessibilityLabel={`${streak}-day streak`}>
+                  <SymbolView name={{ ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }} size={13} tintColor={streak ? colors.rose : colors.muted} fallback={null} />
+                  <Text style={[styles.streakText, streak === 0 && { color: colors.muted }]}>{streak}-day streak</Text>
+                </View>
+              </View>
+              <Text style={styles.username} numberOfLines={1}>@{handle}</Text>
+              <FollowCounts
+                counts={me ? counts : { posts: 0, followers: 0, following: 0 }}
+                onOpen={(which) => (which === 'posts' ? setTab('gallery') : onOpenPeople(which))}
+              />
+            </View>
+          </FadeIn>
+          {!!bio && <Text style={styles.bio}>{bio}</Text>}
+          <ProfileButtons username={handle} />
+        </>
+      }
+      tabs={['progress', 'products', 'gallery', 'likes']}
+      tab={tab}
+      onTab={setTab}
+    >
+      {tab === 'progress' && (
+        <>
+          <SectionHeader title="Trophy case" right={`${earned} of ${awards.length}`} />
+          <Trophies items={awards} />
+          <InviteCard email={profile.email} />
+          <ProfileScores entries={entries} routine={score} />
+          <WeekLog entries={entries} />
+          <StreakCard dates={entries.map((e) => e.date)} />
+        </>
       )}
 
-      <SectionHeader title="Trophy case" right={`${earned} of ${awards.length}`} />
-      <Trophies items={awards} />
-      <InviteCard email={profile.email} />
-      <ProfileScores entries={entries} routine={score} />
+      {tab === 'products' && (
+        <ProfileProducts
+          title="Products you’re using"
+          items={using.map(({ id, p }) => ({ id, name: p.name, brand: p.brand, category: p.category, image: p.imageUrl, link: p.link }))}
+          empty="Products you’re using now show up here."
+          onAdd={() => router.push({ pathname: '/products', params: { view: 'yours' } })}
+        />
+      )}
 
-      <WeekLog entries={entries} />
+      {tab === 'gallery' && <ScanGallery photos={photos} />}
 
-      <ProfileProducts
-        title="Products you’re using"
-        items={using.map(({ id, p }) => ({ id, name: p.name, brand: p.brand, category: p.category, image: p.imageUrl, link: p.link }))}
-        empty="Products you’re using now show up here."
-        onAdd={() => router.push({ pathname: '/products', params: { view: 'yours' } })}
-      />
-
-      <LikedPosts />
+      {tab === 'likes' && <LikedPosts />}
 
       {onManageSubscription && (
         <View style={[styles.list, styles.listGap]}>
@@ -154,7 +168,7 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
           <Text style={styles.deleteText}>Delete Account</Text>
         </Pressable>
       )}
-    </ScrollView>
+    </ProfileLayout>
   );
 }
 
@@ -166,13 +180,6 @@ function Chevron() {
 }
 
 const useStyles = createStyles((colors) => ({
-  scanStrip: { marginTop: 20 },
-  scans: { gap: 6, paddingHorizontal: 20 },
-  scan: { width: 116, height: 148, borderRadius: 10, borderCurve: 'continuous', backgroundColor: colors.fill },
-  body: { paddingBottom: 48 },
-
-  topBar: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingHorizontal: 16, paddingTop: 4 },
-
   header: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, marginTop: 14 },
   nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   streak: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, backgroundColor: colors.roseSoft, paddingHorizontal: 9, paddingVertical: 5 },
@@ -181,8 +188,6 @@ const useStyles = createStyles((colors) => ({
   handle: { flexShrink: 1, fontSize: 24, fontWeight: '700', color: colors.ink, letterSpacing: -0.5 },
   username: { fontSize: 14, color: colors.muted, marginTop: 2 },
   bio: { fontSize: 15, lineHeight: 21, color: colors.ink, paddingHorizontal: 20, marginTop: 12 },
-
-
 
   list: {
     marginHorizontal: 16, backgroundColor: colors.card, borderRadius: cardRadius, borderCurve: 'continuous', borderWidth: 1, borderColor: colors.line,

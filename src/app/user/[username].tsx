@@ -6,7 +6,7 @@ import { UserProfileScreen } from '../../screens/UserProfileScreen';
 export default function UserRoute() {
   const { username } = useLocalSearchParams<{ username: string }>();
   return (
-    <Screen scrolls>
+    <Screen bar>
       <UserProfileScreen username={cleanUsername(username ?? '')} onBack={() => router.back()} />
     </Screen>
   );

@@ -3,7 +3,7 @@ import { addDays, fromKey, toKey, today } from './dates';
 import { JournalEntry, Rating, productUsage } from './useAppData';
 
 /** Days (YYYY-MM-DD) that have any journal entry. */
-export function loggedDays(entries: JournalEntry[]) {
+export function loggedDays(entries: Pick<JournalEntry, 'date'>[]) {
   return new Set(entries.map((e) => e.date));
 }
 
@@ -52,8 +52,21 @@ export function loggedStreak(entries: JournalEntry[]) {
   return n;
 }
 
+/** Weeks in a row with something logged, ending this week (or last week if this one is still empty). */
+export function weekStreak(dates: string[]) {
+  const weeks = new Set(dates.map(weekStart));
+  let key = weekStart(today());
+  if (!weeks.has(key)) key = addDays(key, -7);
+  let n = 0;
+  while (weeks.has(key)) {
+    n++;
+    key = addDays(key, -7);
+  }
+  return n;
+}
+
 /** Logged days per week for the last `n` weeks, oldest first. */
-export function weeklyLogged(entries: JournalEntry[], n = 12) {
+export function weeklyLogged(entries: Pick<JournalEntry, 'date'>[], n = 12) {
   const days = loggedDays(entries);
   const thisWeek = weekStart(today());
   return Array.from({ length: n }, (_, i) => {
