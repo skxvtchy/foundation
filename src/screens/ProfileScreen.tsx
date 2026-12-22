@@ -4,10 +4,12 @@ import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { GlassIconButton } from '../components/GlassIconButton';
+import { FollowCounts } from '../components/FollowCounts';
 import { FadeIn, PressableScale } from '../components/Motion';
 import { Avatar } from '../components/Avatar';
 import { InviteCard } from '../components/InviteCard';
 import { SectionHeader, Trophies, cardRadius } from '../components/ProfileCards';
+import { ProfileScores } from '../components/ProfileScores';
 import { Post, toPost } from '../data/feed';
 import { rememberPosts } from '../postCache';
 import { Profile, TIER_LABEL } from '../data/products';
@@ -110,17 +112,12 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
         <View style={{ flex: 1 }}>
           <Text style={styles.handle} numberOfLines={1}>{displayName || profile.firstName || handle}</Text>
           <Text style={styles.username} numberOfLines={1}>@{handle}</Text>
-          <View style={styles.followRow}>
-            <Pressable onPress={() => onOpenPeople('following')} accessibilityRole="button" hitSlop={6}>
-              <Text style={styles.followLabel}><Text style={styles.followNum}>{me ? (counts?.following ?? '–') : 0}</Text> following</Text>
-            </Pressable>
-            <Pressable onPress={() => onOpenPeople('followers')} accessibilityRole="button" hitSlop={6}>
-              <Text style={styles.followLabel}><Text style={styles.followNum}>{me ? (counts?.followers ?? '–') : 0}</Text> followers</Text>
-            </Pressable>
-          </View>
         </View>
       </FadeIn>
       {!!bio && <Text style={styles.bio}>{bio}</Text>}
+      <FadeIn delay={30} style={styles.follows}>
+        <FollowCounts counts={me ? counts : { followers: 0, following: 0 }} onOpen={onOpenPeople} />
+      </FadeIn>
 
       {/* Plan card: your plan (premium) with your numbers */}
       <FadeIn delay={60}>
@@ -138,10 +135,12 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
           <View style={styles.planStats}>
             <PlanStat value={photos.length} label="scans" />
             <PlanStat value={streak} label="day streak" />
-            <PlanStat value={score} label="routine score" />
+            <PlanStat value={now.days} label={now.days === 1 ? 'day this week' : 'days this week'} />
           </View>
         </PressableScale>
       </FadeIn>
+
+      <ProfileScores entries={entries} routine={score} />
 
       {/* Scan history */}
       <SectionHeader title="Scan history" right={photos.length > 0 ? <LinkText label="See all" onPress={onOpenDiary} /> : undefined} />
@@ -353,9 +352,7 @@ const useStyles = createStyles((colors) => ({
   rowLabel: { flex: 1, fontSize: 15, color: colors.muted },
   rowValue: { flexShrink: 1, maxWidth: '60%', fontSize: 15, color: colors.ink, textAlign: 'right' },
   signOut: { flex: 1, fontSize: 17, color: colors.bad, textAlign: 'center' },
-  followRow: { flexDirection: 'row', gap: 16, marginTop: 8 },
-  followNum: { fontWeight: '600', color: colors.ink },
-  followLabel: { fontSize: 12, color: colors.muted },
+  follows: { marginBottom: -4 },
   deleteBtn: { alignSelf: 'center', marginTop: 18, padding: 6 },
   deleteText: { fontSize: 14, color: colors.muted, textDecorationLine: 'underline' },
 }));

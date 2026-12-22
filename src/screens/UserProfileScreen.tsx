@@ -6,6 +6,7 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Avatar } from '../components/Avatar';
 import { FollowButton } from '../components/FollowButton';
 import { GlassIconButton } from '../components/GlassIconButton';
+import { FollowCounts } from '../components/FollowCounts';
 import { FadeIn, PressableScale } from '../components/Motion';
 import { NoPosts } from '../components/NoPosts';
 import { Skeleton } from '../components/Skeleton';
@@ -78,10 +79,10 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
             <View style={{ flex: 1, gap: 9 }}>
               <Skeleton width="62%" height={22} radius={8} />
               <Skeleton width="40%" height={13} />
-              <Skeleton width="74%" height={30} radius={8} />
             </View>
           </View>
-          <Skeleton height={46} radius={23} style={{ marginTop: 18 }} />
+          <Skeleton height={76} radius={20} style={{ marginTop: 18 }} />
+          <Skeleton height={46} radius={23} style={{ marginTop: 14 }} />
           <Skeleton width={110} height={18} style={{ marginTop: 28 }} />
           <ActivitySkeleton />
         </View>
@@ -102,13 +103,10 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
                 )}
               </View>
               <Text style={styles.summary} numberOfLines={1}>@{username}</Text>
-              <View style={styles.followRow}>
-                <Count label="Following" value={stats?.following} />
-                <Count label="Followers" value={stats?.followers} />
-              </View>
             </View>
           </FadeIn>
           {!!person?.bio && <Text style={styles.bio}>{person.bio}</Text>}
+          <FollowCounts counts={stats} />
 
           <FadeIn delay={60} style={styles.actions}>
             {isMe ? (
@@ -207,16 +205,6 @@ function ActivitySkeleton() {
   );
 }
 
-function Count({ label, value }: { label: string; value: number | undefined }) {
-  const styles = useStyles();
-  return (
-    <View>
-      <Text style={styles.countLabel}>{label}</Text>
-      <Text style={styles.countNum}>{value ?? '–'}</Text>
-    </View>
-  );
-}
-
 function ActivityStat({ label, value }: { label: string; value: string }) {
   const styles = useStyles();
   return (
@@ -235,9 +223,6 @@ const useStyles = createStyles((colors) => ({
   name: { flexShrink: 1, fontSize: 24, fontWeight: '600', color: colors.ink, letterSpacing: -0.4 },
   summary: { fontSize: 14, color: colors.muted, marginTop: 2 },
   bio: { fontSize: 15, lineHeight: 21, color: colors.ink, marginTop: 14, paddingHorizontal: 20 },
-  followRow: { flexDirection: 'row', gap: 24, marginTop: 10 },
-  countNum: { fontSize: 18, fontWeight: '600', color: colors.ink },
-  countLabel: { fontSize: 12, color: colors.muted },
   actions: { flexDirection: 'row', gap: 10, paddingHorizontal: 20, marginTop: 18 },
   actionBtn: { alignItems: 'center', paddingVertical: 11, borderRadius: 12, borderCurve: 'continuous', backgroundColor: colors.card },
   actionText: { fontSize: 15, fontWeight: '700', color: colors.ink },
