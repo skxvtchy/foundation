@@ -44,7 +44,11 @@ type Social = {
   isFollowing: (profileId: string) => boolean;
   /** Follows or unfollows; updates the UI immediately and rolls back if the server refuses. */
   toggleFollow: (profileId: string) => Promise<void>;
-  counts: (profileId: string) => Promise<{ followers: number; following: number }>;
+  /** Ids of the posts you've liked, newest like first. */
+  likedIds: string[];
+  /** Likes or unlikes a post. Kept on your account when signed in, and rolled back if that fails. */
+  toggleLike: (postId: string) => Promise<void>;
+  counts: (profileId: string) => Promise<{ posts: number; followers: number; following: number }>;
   /** One page of someone's followers or following, newest first. */
   list: (profileId: string, which: FollowList, offset?: number, limit?: number) => Promise<Page<PublicProfile>>;
   /** One page of public profiles matching a username, A–Z. */
@@ -89,10 +93,13 @@ const FIELDS = 'id, username, avatar_color, is_public, display_name, avatar_url,
 
 // Read-only queries. Module-level so their identity never changes (safe in effect dependencies).
 async function counts(profileId: string) {
-  const { data, error } = await supabase.rpc('follow_counts', { p_profile: profileId });
-  if (error) throw new Error(error.message);
-  const row = (Array.isArray(data) ? data[0] : data) ?? { followers: 0, following: 0 };
-  return { followers: Number(row.followers), following: Number(row.following) };
+  const [follows, posts] = await Promise.all([
+    supabase.rpc('follow_counts', { p_profile: profileId }),
+    supabase.from('posts').select('id', { count: 'exact', head: true }).eq('profile_id', profileId),
+  ]);
+  if (follows.error) throw new Error(follows.error.message);
+  const row = (Array.isArray(follows.data) ? follows.data[0] : follows.data) ?? { followers: 0, following: 0 };
+  return { posts: posts.count ?? 0, followers: Number(row.followers), following: Number(row.following) };
 }
 
 async function list(profileId: string, which: FollowList, offset = 0, limit = PAGE_SIZE): Promise<Page<PublicProfile>> {
@@ -227,6 +234,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
   const userId = session?.user.id;
   const [me, setMe] = useState<PublicProfile | null>(null);
   const [followingIds, setFollowingIds] = useState<Set<string>>(new Set());
+  const [likedIds, setLikedIds] = useState<string[]>([]);
   const [version, setVersion] = useState(0);
   const [blockedIds, setBlockedIds] = useState<Set<string>>(new Set());
 
@@ -239,6 +247,8 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       const mine = profile as PublicProfile;
       // Signing back in turns a deactivated account back on.
       supabase.from('profiles').update({ deactivated: false }).eq('id', mine.id).eq('deactivated', true).then(() => {});
+      supabase.from('post_likes').select('post_id').eq('profile_id', mine.id).order('created_at', { ascending: false }).limit(1000)
+        .then(({ data }) => live && data && setLikedIds((now) => [...new Set([...now, ...data.map((r) => r.post_id as string)])]));
       // Everyone you follow, in pages (one request stops at the server's row cap).
       const rows = await fetchAll<{ following_id: string }>((from, to) =>
         supabase.from('follows').select('following_id').eq('follower_id', mine.id).order('following_id').range(from, to),
@@ -251,6 +261,7 @@ export function SocialProvider({ children }: { children: ReactNode }) {
       live = false;
       setMe(null);
       setFollowingIds(new Set());
+      setLikedIds([]);
     };
   }, [userId]);
 
@@ -279,11 +290,27 @@ export function SocialProvider({ children }: { children: ReactNode }) {
     [me, followingIds],
   );
 
+  const toggleLike = useCallback(
+    async (postId: string) => {
+      const like = !likedIds.includes(postId);
+      const flip = (on: boolean) => setLikedIds((ids) => [...(on ? [postId] : []), ...ids.filter((id) => id !== postId)]);
+      flip(like);
+      if (!me) return;
+      const { error } = like
+        ? await supabase.from('post_likes').upsert({ post_id: postId, profile_id: me.id }, { ignoreDuplicates: true })
+        : await supabase.from('post_likes').delete().eq('post_id', postId).eq('profile_id', me.id);
+      if (error) flip(!like);
+    },
+    [me, likedIds],
+  );
+
   const value: Social = {
     me,
     followingIds,
     isFollowing: (id) => followingIds.has(id),
     toggleFollow,
+    likedIds,
+    toggleLike,
     version,
     counts,
     list,

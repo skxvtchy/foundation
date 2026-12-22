@@ -18,14 +18,22 @@ const SLICES = 6;
 
 const short = (key: string) => fromKey(key).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
+type Props = {
+  entries: JournalEntry[];
+  /** Someone else's profile: the entries are their public posts, with what each one is; `kind` is the picked tab. */
+  posts?: { kinds: Record<string, EntryKind>; kind: EntryKind; onKind: (k: EntryKind) => void };
+};
+
 /** Like a training log: Skincare or Makeup, one week's numbers, and the days logged over 12 weeks. Tap a week to see it. */
-export function WeekLog({ entries }: { entries: JournalEntry[] }) {
+export function WeekLog({ entries, posts }: Props) {
   const styles = useStyles();
   const { customProducts } = useApp();
-  const [kind, setKind] = useState<EntryKind>('skincare');
+  const [ownKind, setOwnKind] = useState<EntryKind>('skincare');
+  const kind = posts?.kind ?? ownKind;
+  const setKind = posts?.onKind ?? setOwnKind;
   const [picked, setPicked] = useState(WEEKS - 1);
 
-  const mine = entries.filter((e) => kindOf(e, customProducts) === kind);
+  const mine = entries.filter((e) => (posts ? posts.kinds[e.id] : kindOf(e, customProducts)) === kind);
   const weeks = weeklyLogged(mine, WEEKS);
   const { start, count } = weeks[picked];
   const end = addDays(start, 6);
@@ -34,17 +42,19 @@ export function WeekLog({ entries }: { entries: JournalEntry[] }) {
   const stats: [label: string, value: string][] = [
     ['Days', String(count)],
     ['Photos', String(inWeek.filter((e) => e.photoUri).length)],
-    kind === 'skincare'
+    posts
+      ? ['Products', String(new Set(inWeek.flatMap((e) => e.productIds)).size)]
+      : kind === 'skincare'
       ? ['Routine score', entries.length ? String(skinScoreOn(end < today() ? end : today(), loggedDays(entries), photoDays(entries))) : '–']
       : ['Average stars', stars.length ? (stars.reduce((a, b) => a + b, 0) / stars.length).toFixed(1) : '–'],
   ];
 
   return (
     <View style={styles.wrap}>
-      <View style={styles.chips}>
+      <View style={styles.tabs}>
         {(['skincare', 'makeup'] as const).map((k) => (
-          <Pressable key={k} onPress={() => setKind(k)} style={[styles.chip, kind === k && styles.chipOn]} accessibilityRole="tab" accessibilityState={{ selected: kind === k }}>
-            <Text style={[styles.chipText, kind === k && styles.chipTextOn]}>{k === 'skincare' ? 'Skincare' : 'Makeup'}</Text>
+          <Pressable key={k} onPress={() => setKind(k)} style={[styles.tab, kind === k && styles.tabOn]} accessibilityRole="tab" accessibilityState={{ selected: kind === k }}>
+            <Text style={[styles.tabText, kind === k && styles.tabTextOn]}>{k === 'skincare' ? 'Skincare' : 'Makeup'}</Text>
           </Pressable>
         ))}
       </View>
@@ -57,7 +67,7 @@ export function WeekLog({ entries }: { entries: JournalEntry[] }) {
           </View>
         ))}
       </View>
-      <Text style={styles.caption}>Days logged, past 12 weeks</Text>
+      <Text style={styles.caption}>{posts ? 'Days posted' : 'Days logged'}, past 12 weeks</Text>
       <Chart weeks={weeks} picked={picked} onPick={setPicked} />
     </View>
   );
@@ -114,7 +124,7 @@ function Chart({ weeks, picked, onPick }: { weeks: { start: string; count: numbe
                 onPress={() => onPick(i)}
                 accessibilityRole="button"
                 accessibilityState={{ selected: i === picked }}
-                accessibilityLabel={`Week of ${short(w.start)}, ${w.count} day${w.count === 1 ? '' : 's'} logged`}
+                accessibilityLabel={`Week of ${short(w.start)}, ${w.count} day${w.count === 1 ? '' : 's'}`}
               />
             ))}
           </View>
@@ -136,12 +146,13 @@ function Chart({ weeks, picked, onPick }: { weeks: { start: string; count: numbe
 }
 
 const useStyles = createStyles((colors) => ({
-  wrap: { paddingHorizontal: 20, paddingVertical: 20 },
-  chips: { flexDirection: 'row', gap: 8, marginBottom: 20 },
-  chip: { borderRadius: 999, borderWidth: 1, borderColor: colors.control, paddingHorizontal: 16, paddingVertical: 8 },
-  chipOn: { borderColor: colors.rose, backgroundColor: colors.roseSoft },
-  chipText: { fontSize: 14, fontWeight: '500', color: colors.ink },
-  chipTextOn: { color: colors.rose, fontWeight: '600' },
+  wrap: { paddingHorizontal: 20, paddingTop: 32, paddingBottom: 20 },
+  // Same pill switcher as Home's.
+  tabs: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 999, padding: 3, marginBottom: 20 },
+  tab: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: 'center' },
+  tabOn: { backgroundColor: colors.card, shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
+  tabText: { fontSize: 14, color: colors.muted },
+  tabTextOn: { color: colors.ink, fontWeight: '500' },
   title: { fontSize: 20, fontWeight: '700', letterSpacing: -0.3, color: colors.ink },
   stats: { flexDirection: 'row', marginTop: 14 },
   stat: { flex: 1 },

@@ -9,14 +9,12 @@ import { PostComments, PostCommentsHandle } from '../../components/PostComments'
 import { PostOptions } from '../../components/FeedPost';
 import { FollowButton } from '../../components/FollowButton';
 import { GlassCircle, GlassIconButton } from '../../components/GlassIconButton';
-import { PressableScale } from '../../components/Motion';
 import { AddButton, ProductGrid } from '../../components/ProductGrid';
 import { CATEGORY_LABEL, findProduct } from '../../data/products';
 import { today } from '../../dates';
 import { openUser } from '../../openUser';
 import { cachedPost } from '../../postCache';
 import { PostProduct, usePostProducts } from '../../postProducts';
-import { setPostLike } from '../../socialScan';
 import { useSocial } from '../../SocialContext';
 import { createStyles, useTheme } from '../../theme';
 
@@ -28,10 +26,10 @@ export default function PostScreen() {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
   const social = useSocial();
-  const { customProducts, opened, setOpened, saveCustomProduct, saved: savedIds, toggleSaved } = useApp();
+  const { customProducts, opened, setOpened, saveCustomProduct } = useApp();
   const entry = cachedPost(id ?? '');
   const products = usePostProducts(entry?.post.productIds ?? [], customProducts);
-  const [liked, setLiked] = useState(false);
+  const liked = social.likedIds.includes(id ?? '');
   const commentsRef = useRef<PostCommentsHandle>(null);
   const [count, setCount] = useState<number | undefined>(undefined);
   const close = () => (router.canGoBack() ? router.back() : router.replace('/'));
@@ -45,7 +43,6 @@ export default function PostScreen() {
     );
   }
   const { post, profileId } = entry;
-  const saved = savedIds.includes(post.id);
   const toggleUse = (p: PostProduct) => {
     const using = !!opened[p.id];
     if (!using && !findProduct(p.id, customProducts)) saveCustomProduct({ id: p.id, name: p.name, brand: p.brand, category: p.category, imageUrl: p.image });
@@ -80,14 +77,10 @@ export default function PostScreen() {
           </Link.AppleZoomTarget>
         </View>
 
-        {/* Actions, Pinterest-style: icons on the left, Save on the right */}
+        {/* Actions, Pinterest-style: like, comment, share */}
         <View style={styles.actions}>
           <Pressable
-            onPress={() => {
-              const next = !liked;
-              setLiked(next);
-              void setPostLike(post.id, social.me?.id, next);
-            }}
+            onPress={() => void social.toggleLike(post.id)}
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel={liked ? 'Unlike' : 'Like'}
@@ -106,10 +99,6 @@ export default function PostScreen() {
           >
             <SymbolView name={{ ios: 'paperplane', android: 'send', web: 'send' }} size={23} tintColor={colors.ink} />
           </Pressable>
-          <View style={{ flex: 1 }} />
-          <PressableScale style={[styles.save, saved && styles.saved]} onPress={() => toggleSaved(post.id)} accessibilityRole="button">
-            <Text style={[styles.saveText, saved && { color: colors.ink }]}>{saved ? 'Saved' : 'Save'}</Text>
-          </PressableScale>
         </View>
 
         <View style={styles.body}>
@@ -176,9 +165,6 @@ const useStyles = createStyles((colors) => ({
   actions: { flexDirection: 'row', alignItems: 'center', gap: 22, paddingHorizontal: 20, paddingTop: 14 },
   actionRow: { flexDirection: 'row', alignItems: 'center', gap: 5 },
   actionCount: { fontSize: 15, fontWeight: '600', color: colors.ink },
-  save: { backgroundColor: colors.rose, borderRadius: 999, paddingHorizontal: 20, paddingVertical: 12 },
-  saved: { backgroundColor: colors.fill },
-  saveText: { color: '#fff', fontSize: 15, fontWeight: '700' },
   body: { paddingHorizontal: 20, paddingTop: 14 },
   who: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   avatar: { width: 40, height: 40, borderRadius: 20, alignItems: 'center', justifyContent: 'center' },

@@ -1,7 +1,5 @@
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
-import { setPostLike } from '../socialScan';
 import { Image } from './CachedImage';
-import { useState } from 'react';
 import { Alert, ImageSourcePropType, Pressable, StyleSheet, Text, View } from 'react-native';
 import { Post } from '../data/feed';
 import { Link, router } from 'expo-router';
@@ -32,9 +30,8 @@ export function FeedPost({ post, onTry, profileId, comments, onComments, onOpen 
   const styles = useStyles();
   const { colors } = useTheme();
   const social = useSocial();
-  const { saved: savedIds, toggleSaved, customProducts } = useApp();
-  const [liked, setLiked] = useState(false);
-  const saved = savedIds.includes(post.id);
+  const { customProducts } = useApp();
+  const liked = social.likedIds.includes(post.id);
   const products = usePostProducts(post.productIds, customProducts);
   const canReport = !!profileId && !!social.me && profileId !== social.me.id;
 
@@ -50,10 +47,8 @@ export function FeedPost({ post, onTry, profileId, comments, onComments, onOpen 
         </Pressable>
         <PostMenu
           username={post.user}
-          saved={saved}
           onView={() => openUser(post.user)}
           onTry={onTry}
-          onToggleSave={() => toggleSaved(post.id)}
           onReport={canReport ? (reason) => social.report(profileId!, reason, post.id) : undefined}
           onBlock={
             canReport
@@ -107,11 +102,7 @@ export function FeedPost({ post, onTry, profileId, comments, onComments, onOpen 
           icon={{ ios: liked ? 'heart.fill' : 'heart', android: 'favorite', web: 'favorite' }}
           fallback={liked ? '♥' : '♡'}
           active={liked}
-          onPress={() => {
-            const next = !liked;
-            setLiked(next);
-            void setPostLike(post.id, social.me?.id, next);
-          }}
+          onPress={() => void social.toggleLike(post.id)}
           a11y={liked ? 'Unlike' : 'Like'}
         />
         {onComments && (
@@ -124,14 +115,6 @@ export function FeedPost({ post, onTry, profileId, comments, onComments, onOpen 
           />
         )}
         <Action icon={{ ios: 'wand.and.stars', android: 'auto_awesome', web: 'auto_awesome' }} fallback="Try" onPress={onTry} a11y="Try this look" />
-        <View style={{ flex: 1 }} />
-        <Action
-          icon={{ ios: saved ? 'bookmark.fill' : 'bookmark', android: saved ? 'bookmark' : 'bookmark_border', web: saved ? 'bookmark' : 'bookmark_border' }}
-          fallback={saved ? '★' : '☆'}
-          active={saved}
-          onPress={() => toggleSaved(post.id)}
-          a11y={saved ? 'Remove from saved' : 'Save'}
-        />
       </View>
       {!!post.caption && (
         <Pressable onPress={onOpen} disabled={!onOpen}>
@@ -149,9 +132,8 @@ export function FeedPost({ post, onTry, profileId, comments, onComments, onOpen 
 export function PostDetail({ post, comments, onLeave }: { post: Post; comments?: number; onLeave?: () => void }) {
   const social = useSocial();
   const styles = useStyles();
-  const { saved: savedIds, toggleSaved, customProducts, opened, setOpened, saveCustomProduct } = useApp();
-  const [liked, setLiked] = useState(false);
-  const saved = savedIds.includes(post.id);
+  const { customProducts, opened, setOpened, saveCustomProduct } = useApp();
+  const liked = social.likedIds.includes(post.id);
   const products = usePostProducts(post.productIds, customProducts);
   const toggleUse = (p: PostProduct) => {
     const using = !!opened[p.id];
@@ -208,22 +190,10 @@ export function PostDetail({ post, comments, onLeave }: { post: Post; comments?:
           icon={{ ios: liked ? 'heart.fill' : 'heart', android: 'favorite', web: 'favorite' }}
           fallback={liked ? '♥' : '♡'}
           active={liked}
-          onPress={() => {
-            const next = !liked;
-            setLiked(next);
-            void setPostLike(post.id, social.me?.id, next);
-          }}
+          onPress={() => void social.toggleLike(post.id)}
           a11y={liked ? 'Unlike' : 'Like'}
         />
         <Action icon={{ ios: 'bubble.right', android: 'chat_bubble', web: 'chat_bubble' }} fallback="Comments" label={String(comments ?? 0)} onPress={() => {}} a11y={`${comments ?? 0} comments`} />
-        <View style={{ flex: 1 }} />
-        <Action
-          icon={{ ios: saved ? 'bookmark.fill' : 'bookmark', android: saved ? 'bookmark' : 'bookmark_border', web: saved ? 'bookmark' : 'bookmark_border' }}
-          fallback={saved ? '★' : '☆'}
-          active={saved}
-          onPress={() => toggleSaved(post.id)}
-          a11y={saved ? 'Remove from saved' : 'Save'}
-        />
       </View>
       {!!post.caption && (
         <Text style={styles.caption}>
@@ -258,19 +228,16 @@ export function PostDetail({ post, comments, onLeave }: { post: Post; comments?:
   );
 }
 
-/** The "…" menu on a post: view profile, try the look, save, and report or block. */
+/** The "…" menu on a post: view profile, try the look, and report or block. */
 export function PostOptions({ post, profileId, onTry, tint }: { post: Post; profileId?: string; onTry?: () => void; tint?: string }) {
   const social = useSocial();
-  const { saved: savedIds, toggleSaved } = useApp();
   const canReport = !!profileId && !!social.me && profileId !== social.me.id;
   return (
     <PostMenu
       tint={tint}
       username={post.user}
-      saved={savedIds.includes(post.id)}
       onView={() => openUser(post.user)}
       onTry={onTry ?? (() => router.push('/tryon'))}
-      onToggleSave={() => toggleSaved(post.id)}
       onReport={canReport ? (reason) => social.report(profileId!, reason, post.id) : undefined}
       onBlock={
         canReport

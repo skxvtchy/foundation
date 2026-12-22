@@ -9,6 +9,7 @@ import { FeedSkeleton } from '../components/Skeleton';
 import { SuggestedList, useSuggested } from '../components/SuggestedPeople';
 import { SharedPost, useSocial } from '../SocialContext';
 import { PostDetail, PostTile } from '../components/FeedPost';
+import { masonry } from '../masonry';
 import { rememberPosts } from '../postCache';
 import { Post, postKind, toPost } from '../data/feed';
 import { CustomProduct, findProduct } from '../data/products';
@@ -153,7 +154,7 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
           <View style={styles.masonry}>
             {masonry(group).map((col, c) => (
               <View key={c} style={styles.masonryCol}>
-                {col.map(({ post: p, aspect, i }) => (
+                {col.map(({ item: p, aspect, i }) => (
                   <FadeIn key={p.id} delay={Math.min(i * 40, 400)}>
                     <PostTile post={p} aspect={aspect} profileId={idOf(p)} />
                   </FadeIn>
@@ -217,9 +218,6 @@ const useStyles = createStyles((colors) => ({
 
 }));
 
-// Photo shapes, cycled, so tiles have different heights (width / height).
-const ASPECTS = [4 / 5, 1, 3 / 4, 5 / 6, 2 / 3];
-
 /** Posts between two rows of suggested people. */
 const GROUP = 6;
 
@@ -227,17 +225,4 @@ function groups(posts: Post[]) {
   const out: Post[][] = [];
   for (let i = 0; i < posts.length; i += GROUP) out.push(posts.slice(i, i + GROUP));
   return out;
-}
-
-/** Splits posts into two columns, adding each to whichever is shorter so far. */
-function masonry(posts: Post[]) {
-  const cols: { post: Post; aspect: number; i: number }[][] = [[], []];
-  const used = [0, 0];
-  posts.forEach((post, i) => {
-    const aspect = ASPECTS[i % ASPECTS.length];
-    const c = used[0] <= used[1] ? 0 : 1;
-    cols[c].push({ post, aspect, i });
-    used[c] += 1 / aspect + 0.45; // photo height (per unit width) plus the text below it
-  });
-  return cols;
 }

@@ -22,13 +22,6 @@ export async function spendSocialScan(): Promise<boolean> {
   return !error && data === true;
 }
 
-/** Saves a like (or removes it) so it counts toward the free scan. Quietly does nothing signed out. */
-export async function setPostLike(postId: string, myProfileId: string | undefined, liked: boolean) {
-  if (!isSupabaseConfigured || !myProfileId) return;
-  if (liked) await supabase.from('post_likes').upsert({ post_id: postId, profile_id: myProfileId });
-  else await supabase.from('post_likes').delete().eq('post_id', postId).eq('profile_id', myProfileId);
-}
-
 const SENT_KEY = 'baddies.social-scan-offer';
 
 /**

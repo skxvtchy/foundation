@@ -6,10 +6,18 @@ import { Pressable, ScrollView, Text, View } from 'react-native';
 import { Avatar } from '../components/Avatar';
 import { FollowButton } from '../components/FollowButton';
 import { GlassIconButton } from '../components/GlassIconButton';
-import { FollowCounts } from '../components/FollowCounts';
-import { FadeIn, PressableScale } from '../components/Motion';
+import { FollowCounts, ProfileCounts } from '../components/FollowCounts';
+import { FadeIn } from '../components/Motion';
 import { NoPosts } from '../components/NoPosts';
 import { Skeleton } from '../components/Skeleton';
+import { SectionHeader, Trophies } from '../components/ProfileCards';
+import { ProfileButtons } from '../components/ProfileButtons';
+import { TriedProducts } from '../components/TriedProducts';
+import { WeekLog } from '../components/WeekLog';
+import { trophies } from '../stats';
+import { JournalEntry } from '../useAppData';
+import { CATEGORY_LABEL } from '../data/products';
+import { usePostProducts } from '../postProducts';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { Post, postKind, toPost } from '../data/feed';
 import { rememberPosts } from '../postCache';
@@ -24,7 +32,7 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
   const styles = useStyles();
   const { me, byUsernames, counts, isFollowing, postsBy, version } = useSocial();
   const [person, setPerson] = useState<PublicProfile | null | undefined>(undefined);
-  const [stats, setStats] = useState<{ followers: number; following: number } | null>(null);
+  const [stats, setStats] = useState<ProfileCounts | null>(null);
   const [loadedPosts, setPosts] = useState<Post[] | null>(null);
   const posts = loadedPosts ?? [];
   const [picked, setKind] = useState<'skincare' | 'makeup' | null>(null);
@@ -65,6 +73,11 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
   // Private accounts only show their activity to followers.
   const locked = !!person && !person.is_public && !isMe && !following;
   const name = person?.display_name || username;
+  const log: JournalEntry[] = posts.map((p) => ({ id: p.id, date: p.date, photoUri: p.image ? p.id : undefined, note: '', productIds: p.productIds }));
+  const kinds = Object.fromEntries(posts.map((p) => [p.id, postKind(p)]));
+  // Only the ones their posts show they've earned: the rest of their history is private.
+  const earned = trophies(log, {}).filter((t) => t.earned);
+  const tried = usePostProducts([...new Set(posts.flatMap((p) => p.productIds))].slice(0, 30), []);
   const open = (p: Post) => {
     rememberPosts(posts.map((x) => ({ post: x, profileId: x.profileId })));
     router.push({ pathname: '/post/[id]', params: { id: p.id } });
@@ -79,15 +92,15 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
       {loading ? (
         <View accessibilityLabel="Loading profile" accessible>
           <View style={styles.header}>
-            <Skeleton width={84} height={84} radius={42} />
+            <Skeleton width={92} height={92} radius={46} />
             <View style={{ flex: 1, gap: 9 }}>
               <Skeleton width="62%" height={22} radius={8} />
               <Skeleton width="40%" height={13} />
+              <Skeleton width="80%" height={34} radius={8} />
             </View>
           </View>
-          <View style={{ flexDirection: 'row', gap: 28, paddingHorizontal: 20, marginTop: 20 }}>
-            <Skeleton width={62} height={40} radius={8} />
-            <Skeleton width={62} height={40} radius={8} />
+          <View style={{ paddingHorizontal: 20, marginTop: 18 }}>
+            <Skeleton height={42} radius={21} />
           </View>
           <Skeleton width={110} height={18} style={{ marginTop: 28 }} />
           <ActivitySkeleton />
@@ -98,7 +111,7 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
         <>
           {/* Header: avatar left, name and counts beside it (same as the You page) */}
           <FadeIn style={styles.header}>
-            <Avatar uri={person?.avatar_url} name={name} color={person?.avatar_color} size={84} />
+            <Avatar uri={person?.avatar_url} name={name} color={person?.avatar_color} size={92} />
             <View style={{ flex: 1 }}>
               <View style={styles.nameRow}>
                 <Text style={styles.name} numberOfLines={1}>
@@ -109,18 +122,17 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
                 )}
               </View>
               <Text style={styles.summary} numberOfLines={1}>@{username}</Text>
+              <FollowCounts counts={stats} />
             </View>
           </FadeIn>
           {!!person?.bio && <Text style={styles.bio}>{person.bio}</Text>}
-          <FollowCounts counts={stats}>
-            {isMe ? (
-              <PressableScale style={styles.actionBtn} onPress={() => router.push('/edit-profile')} accessibilityRole="button">
-                <Text style={styles.actionText}>Edit profile</Text>
-              </PressableScale>
-            ) : (
-              <FollowButton profileId={person?.id} always />
-            )}
-          </FollowCounts>
+          {isMe ? (
+            <ProfileButtons username={username} />
+          ) : (
+            <View style={styles.follow}>
+              <FollowButton profileId={person?.id} always wide tall />
+            </View>
+          )}
 
           {/* Their latest photos in a strip */}
           {!locked && posts.some((p) => p.image) && (
@@ -132,30 +144,34 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
               ))}
             </ScrollView>
           )}
-          <View style={[styles.band, { marginTop: 20 }]} />
+
+          {/* The same sections as your own profile, worked out from their public posts */}
+          {!locked && loadedPosts && (
+            <>
+              {earned.length > 0 && (
+                <>
+                  <SectionHeader title="Trophy case" right={`${earned.length} earned`} />
+                  <Trophies items={earned} />
+                </>
+              )}
+              <WeekLog entries={log} posts={{ kinds, kind, onKind: setKind }} />
+              <TriedProducts
+                title="Products tried"
+                items={tried.map((p) => {
+                  const n = posts.filter((x) => x.productIds.includes(p.id)).length;
+                  return { ...p, note: p.brand || CATEGORY_LABEL[p.category], used: `In ${n} post${n === 1 ? '' : 's'}` };
+                })}
+              />
+            </>
+          )}
 
           {!isMe && (
             <View style={styles.suggested}>
               <SuggestedPeople onSeeAll={() => router.push('/search')} inset={20} exclude={username} />
-              <View style={[styles.band, { marginTop: 20 }]} />
             </View>
           )}
 
           <Text style={styles.section}>Activities</Text>
-          {/* Skincare / Makeup, the same switcher as Home */}
-          <View style={styles.segment}>
-            {(['skincare', 'makeup'] as const).map((k) => (
-              <Pressable
-                key={k}
-                onPress={() => setKind(k)}
-                style={[styles.segBtn, kind === k && styles.segOn]}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: kind === k }}
-              >
-                <Text style={[styles.segText, kind === k && styles.segTextOn]}>{k === 'skincare' ? 'Skincare' : 'Makeup'}</Text>
-              </Pressable>
-            ))}
-          </View>
           {locked ? (
             <View style={styles.emptyCard}>
               <View style={styles.privateIcon}>
@@ -191,7 +207,6 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
                   </View>
                   {p.image && <Image source={p.image} style={styles.activityImg} />}
                 </Pressable>
-                <View style={styles.band} />
               </FadeIn>
             ))
           )}
@@ -228,19 +243,12 @@ const useStyles = createStyles((colors) => ({
   name: { flexShrink: 1, fontSize: 24, fontWeight: '700', color: colors.ink, letterSpacing: -0.4 },
   summary: { fontSize: 14, color: colors.muted, marginTop: 2 },
   bio: { fontSize: 15, lineHeight: 21, color: colors.ink, marginTop: 14, paddingHorizontal: 20 },
-  actionBtn: { borderRadius: 999, borderWidth: 1.5, borderColor: colors.rose, paddingHorizontal: 16, paddingVertical: 7 },
-  actionText: { fontSize: 14, fontWeight: '600', color: colors.rose },
+  follow: { marginHorizontal: 20, marginTop: 18 },
   suggested: { marginTop: 20 },
-  segment: { flexDirection: 'row', backgroundColor: colors.fill, borderRadius: 999, padding: 3, marginHorizontal: 20, marginBottom: 14 },
-  segBtn: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: 'center' },
-  segOn: { backgroundColor: colors.card, shadowColor: colors.shadow, shadowOpacity: 0.08, shadowRadius: 6, shadowOffset: { width: 0, height: 2 } },
-  segText: { fontSize: 14, color: colors.muted },
-  segTextOn: { color: colors.ink, fontWeight: '500' },
   section: { fontSize: 20, fontWeight: '700', color: colors.ink, marginHorizontal: 20, marginTop: 20, marginBottom: 12 },
-  band: { height: 8, backgroundColor: colors.fill },
   strip: { gap: 6, paddingHorizontal: 20 },
   stripImg: { width: 116, height: 148, borderRadius: 10, borderCurve: 'continuous', backgroundColor: colors.fill },
-  activity: { paddingTop: 16 },
+  activity: { paddingTop: 8, paddingBottom: 28 },
   activityWho: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingHorizontal: 20 },
   activityName: { fontSize: 14, fontWeight: '600', color: colors.ink },
   activityDate: { fontSize: 12, color: colors.muted, marginTop: 1 },

@@ -5,14 +5,13 @@ import { createStyles, useTheme } from '../theme';
 import { PostMenuProps } from './PostMenu.types';
 
 /** Android and web: the same options in a system alert. iOS uses the native menu (PostMenu.ios.tsx). */
-export function PostMenu({ username, saved, onView, onTry, onToggleSave, onReport, onBlock, tint }: PostMenuProps) {
+export function PostMenu({ username, onView, onTry, onReport, onBlock, tint }: PostMenuProps) {
   const { colors } = useTheme();
   const styles = useStyles();
   const open = () =>
     Alert.alert(`@${username}`, undefined, [
       { text: 'View profile', onPress: onView },
       { text: 'Try this look', onPress: onTry },
-      { text: saved ? 'Remove from saved' : 'Save', onPress: onToggleSave },
       ...(onReport ? [{ text: 'Report', style: 'destructive' as const, onPress: () => reportFlow(username, onReport, 'post') }] : []),
       ...(onBlock ? [{ text: `Block @${username}`, style: 'destructive' as const, onPress: onBlock }] : []),
       { text: 'Cancel', style: 'cancel' as const },

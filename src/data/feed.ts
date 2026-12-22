@@ -1,4 +1,5 @@
 import { ImageSourcePropType } from 'react-native';
+import { toKey } from '../dates';
 import type { SharedPost } from '../SocialContext';
 
 /** A post in the shape the feed cards use. */
@@ -10,6 +11,8 @@ export type Post = {
   caption: string;
   productIds: string[]; // catalog or shop product ids
   ago: string;
+  /** The day it was posted, YYYY-MM-DD. */
+  date: string;
   /** What kind of post it is. */
   kind?: 'skincare' | 'makeup' | 'progress';
   /** Progress posts: the before photo; image is the after. */
@@ -34,6 +37,7 @@ export function toPost(r: SharedPost): Post {
     caption: r.caption,
     productIds: r.product_ids,
     ago,
+    date: toKey(new Date(r.created_at)),
     kind: r.kind,
     profileId: r.author!.id,
   };

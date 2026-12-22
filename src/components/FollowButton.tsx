@@ -6,7 +6,7 @@ import { createStyles } from '../theme';
  * Follow / Following toggle. Hidden for yourself, and (unless `always`) when you're not signed in
  * or the account can't be found yet. With `always` it still shows and explains why it can't follow.
  */
-export function FollowButton({ profileId, compact, always, wide }: { profileId?: string; compact?: boolean; always?: boolean; wide?: boolean }) {
+export function FollowButton({ profileId, compact, always, wide, tall }: { profileId?: string; compact?: boolean; always?: boolean; wide?: boolean; tall?: boolean }) {
   const styles = useStyles();
   const { me, isFollowing, toggleFollow } = useSocial();
   if (me && profileId === me.id) return null;
@@ -21,7 +21,7 @@ export function FollowButton({ profileId, compact, always, wide }: { profileId?:
   return (
     <Pressable
       onPress={press}
-      style={({ pressed }) => [styles.btn, compact && styles.compact, wide && styles.wide, on ? styles.on : styles.off, pressed && styles.pressed]}
+      style={({ pressed }) => [styles.btn, compact && styles.compact, wide && styles.wide, tall && styles.tall, on ? styles.on : styles.off, pressed && styles.pressed]}
       accessibilityRole="button"
       accessibilityState={{ selected: on }}
       hitSlop={6}
@@ -37,6 +37,7 @@ const useStyles = createStyles((colors) => ({
   btn: { borderRadius: 999, paddingHorizontal: 18, paddingVertical: 8, minWidth: 96, alignItems: 'center' },
   compact: { paddingHorizontal: 12, paddingVertical: 5, minWidth: 0 },
   wide: { alignSelf: 'stretch', paddingVertical: 7 },
+  tall: { paddingVertical: 12 },
   off: { backgroundColor: colors.rose },
   on: { backgroundColor: colors.fill },
   pressed: { opacity: 0.8 },

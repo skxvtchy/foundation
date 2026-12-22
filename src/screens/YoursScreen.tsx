@@ -1,16 +1,16 @@
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { useShelf } from '../shelf';
-import { BeautyProduct, beautyProductsPage, isBeautyId } from '../beautyProducts';
+import { useShelf, yourProducts } from '../shelf';
+import { BeautyProduct, beautyProductsPage } from '../beautyProducts';
 import { PressableScale } from '../components/Motion';
 import { AddButton, GridBadge, GridItem, GridSection, ProductGrid, RateStar, SearchField } from '../components/ProductGrid';
 import { ProductGridSkeleton } from '../components/Skeleton';
 import { CATEGORY_LABEL, CustomProduct, findProduct } from '../data/products';
-import { addDays, today } from '../dates';
+import { today } from '../dates';
 import { expiryInfo, expiryLabel } from '../expiry';
 import { createStyles, useTheme } from '../theme';
-import { JournalEntry, Rating, productUsage } from '../useAppData';
+import { JournalEntry, Rating } from '../useAppData';
 
 type Props = {
   entries: JournalEntry[];
@@ -27,8 +27,6 @@ type Props = {
   onSave: (p: CustomProduct) => void;
 };
 
-const RECENT_DAYS = 14;
-
 /**
  * Everything you use or have used, in one grid: "Using now" (opened, or logged in the last two weeks)
  * and "Products you’ve tried". Search the catalog at the top to add a product you use or have used.
@@ -38,22 +36,11 @@ export function YoursScreen({ entries, customProducts, ratings, opened, onSetOpe
   const [query, setQuery] = useState('');
   // Each section shows four products (2 by 2) until you tap See all.
   const [open, setOpen] = useState<{ using: boolean; tried: boolean }>({ using: false, tried: false });
-  const usage = productUsage(entries);
-  const since = addDays(today(), -(RECENT_DAYS - 1));
-
-  // Your own sorting wins: products you moved or added by hand, minus ones you removed.
   const { place, setPlace } = useShelf();
   const [editing, setEditing] = useState(false);
-  const ids = [...new Set([...Object.keys(opened), ...Object.keys(usage), ...Object.keys(ratings), ...Object.keys(place)])].filter(
-    (id) => place[id] !== 'removed',
-  );
-  const all = ids
-    .map((id) => ({ id, p: findProduct(id, customProducts) }))
-    // Real products only: a Shop listing, or one added from a link. Hand-typed ones have neither.
-    .filter((x) => !!x.p && (isBeautyId(x.id) || !!x.p.link))
-    .sort((a, b) => (usage[b.id]?.last ?? opened[b.id] ?? '').localeCompare(usage[a.id]?.last ?? opened[a.id] ?? ''));
-  const isUsing = (id: string) =>
-    place[id] === 'using' || (place[id] !== 'tried' && (!!opened[id] || (usage[id]?.last ?? '') >= since));
+  const all = yourProducts({ entries, opened, ratings, place, customProducts });
+  const using = all.filter((x) => x.using);
+  const tried = all.filter((x) => !x.using);
 
   const moveTo = (id: string, to: 'using' | 'tried') => {
     setPlace(id, to);
@@ -61,9 +48,9 @@ export function YoursScreen({ entries, customProducts, ratings, opened, onSetOpe
     if (to === 'using' && !opened[id]) onSetOpened(id, today());
     if (to === 'tried' && opened[id]) onSetOpened(id, null);
   };
-  const menu = (id: string, name: string) =>
+  const menu = (id: string, name: string, isUsing: boolean) =>
     Alert.alert(name, undefined, [
-      isUsing(id) ? { text: 'Move to Tried', onPress: () => moveTo(id, 'tried') } : { text: 'Move to Using now', onPress: () => moveTo(id, 'using') },
+      isUsing ? { text: 'Move to Tried', onPress: () => moveTo(id, 'tried') } : { text: 'Move to Using now', onPress: () => moveTo(id, 'using') },
       { text: 'Remove from Yours', style: 'destructive', onPress: () => (setPlace(id, 'removed'), opened[id] && onSetOpened(id, null)) },
       { text: 'Cancel', style: 'cancel' },
     ]);
@@ -78,23 +65,19 @@ export function YoursScreen({ entries, customProducts, ratings, opened, onSetOpe
       { text: 'Cancel', style: 'cancel' },
     ]);
   };
-  const using = all.filter((x) => isUsing(x.id));
-  const tried = all.filter((x) => !isUsing(x.id));
-
-  const cell = ({ id, p }: (typeof all)[number]) => {
-    const exp = premium && opened[id] ? expiryInfo(opened[id], p!.category) : undefined;
-    const u = usage[id];
+  const cell = ({ id, p, using: isUsing, count }: (typeof all)[number]) => {
+    const exp = premium && opened[id] ? expiryInfo(opened[id], p.category) : undefined;
     return {
       id,
-      name: p!.name,
-      category: p!.category,
-      image: p!.imageUrl ?? undefined,
-      meta: `${p!.brand || CATEGORY_LABEL[p!.category]}${u ? ` · used ${u.count}×` : ''}`,
+      name: p.name,
+      category: p.category,
+      image: p.imageUrl ?? undefined,
+      meta: `${p.brand || CATEGORY_LABEL[p.category]}${count ? ` · used ${count}×` : ''}`,
       badge: exp && exp.status !== 'fresh' ? <GridBadge text={expiryLabel(exp)} tone="warn" /> : undefined,
       accessory: editing ? (
-        <MenuButton onPress={() => menu(id, p!.name)} label={`Options for ${p!.name}`} />
+        <MenuButton onPress={() => menu(id, p.name, isUsing)} label={`Options for ${p.name}`} />
       ) : ratings[id] ? undefined : (
-        <RateStar onPress={() => onRate(id)} label={`Rate ${p!.name}`} />
+        <RateStar onPress={() => onRate(id)} label={`Rate ${p.name}`} />
       ),
     };
   };
@@ -132,7 +115,7 @@ export function YoursScreen({ entries, customProducts, ratings, opened, onSetOpe
           <ProductGrid
             onPress={onOpen}
             items={results.map((p) => {
-              const have = ids.includes(p.id);
+              const have = all.some((x) => x.id === p.id);
               return {
                 id: p.id,
                 name: p.name,
