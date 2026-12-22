@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Image } from '../components/CachedImage';
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, Text, View } from 'react-native';
 import { GlassIconButton } from '../components/GlassIconButton';
 import { FollowCounts, ProfileCounts } from '../components/FollowCounts';
 import { FadeIn } from '../components/Motion';
@@ -12,21 +12,18 @@ import { SectionHeader, Trophies, cardRadius } from '../components/ProfileCards'
 import { LikedPosts } from '../components/LikedPosts';
 import { ProfileButtons } from '../components/ProfileButtons';
 import { ProfileScores } from '../components/ProfileScores';
-import { TriedProducts } from '../components/TriedProducts';
+import { ProfileProducts } from '../components/ProfileProducts';
 import { WeekLog } from '../components/WeekLog';
 import { useShelf, yourProducts } from '../shelf';
 import { openUser } from '../openUser';
-import { CATEGORY_LABEL, Profile, TIER_LABEL } from '../data/products';
+import { Profile } from '../data/products';
 import { formatDate, today } from '../dates';
-import { planFor } from '../plan';
 import { skinScoreOn } from '../skinScore';
 import { loggedDays, photoDays, trophies } from '../stats';
 import { useApp } from '../AppDataContext';
 import { useSocial } from '../SocialContext';
-import { useSubscription } from '../SubscriptionContext';
 import { createStyles, useTheme } from '../theme';
 import { JournalEntry, Rating } from '../useAppData';
-import { CONCERN_LABEL, SKIN_LABEL } from './ProductsScreen';
 
 type Props = {
   profile: Profile;
@@ -35,25 +32,19 @@ type Props = {
   onEdit: () => void;
   onEditProfile: () => void;
   onBack?: () => void;
-  onUndertone: () => void;
   onOpenEntry: (entry: JournalEntry) => void;
-  onOpenDiary: () => void;
   onSignOut?: () => void;
   onManageSubscription?: () => void;
   onDeleteAccount?: () => void;
   onOpenPeople: (tab: 'followers' | 'following' | 'find') => void;
 };
 
-const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
-
-export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile, onBack, onUndertone, onOpenEntry, onOpenDiary, onSignOut, onManageSubscription, onDeleteAccount, onOpenPeople }: Props) {
+export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile, onBack, onOpenEntry, onSignOut, onManageSubscription, onDeleteAccount, onOpenPeople }: Props) {
   const styles = useStyles();
   const social = useSocial();
   const { opened, customProducts } = useApp();
   const { place } = useShelf();
-  // What you're using now first, then the rest you've tried.
-  const mine = yourProducts({ entries, opened, ratings, place, customProducts });
-  const tried = [...mine.filter((x) => x.using), ...mine.filter((x) => !x.using)];
+  const using = yourProducts({ entries, opened, ratings, place, customProducts }).filter((x) => x.using);
   const handle = social.me?.username ?? profile.username ?? profile.email.split('@')[0];
   const displayName = social.me?.display_name ?? profile.displayName;
   const bio = social.me?.bio ?? profile.bio;
@@ -76,8 +67,6 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
   const awards = trophies(entries, ratings);
   const earned = awards.filter((t) => t.earned).length;
 
-  const skin = [SKIN_LABEL[profile.skinType].replace(' skin', ''), profile.concerns[0] ? CONCERN_LABEL[profile.concerns[0]] : 'Healthy skin', TIER_LABEL[profile.budget]].join(' · ');
-
   return (
     <ScrollView contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
       <View style={styles.topBar}>
@@ -88,7 +77,7 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
         <GlassIconButton icon={{ ios: 'gearshape.fill', android: 'settings', web: 'settings' }} size={40} onPress={onEdit} accessibilityLabel="Settings" />
       </View>
 
-      {/* Laid out like Strava: who you are, photos, trophies, your invite code and scores, your weekly log, products, then rows for the rest */}
+      {/* Laid out like Strava: who you are, photos, trophies, your invite code and scores, your weekly log, products, likes */}
       <FadeIn style={styles.header}>
         <Pressable onPress={onEditProfile} accessibilityRole="button" accessibilityLabel="Edit profile picture">
           <Avatar uri={avatarUri} name={displayName || handle} color={me?.avatar_color} size={92} />
@@ -123,23 +112,12 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
 
       <WeekLog entries={entries} />
 
-      <TriedProducts
-        title="Products you’ve tried"
-        items={tried.map(({ id, p, using, count }) => ({
-          id, name: p.name, category: p.category, image: p.imageUrl, stars: ratings[id],
-          note: p.brand || CATEGORY_LABEL[p.category], using, used: using ? 'Using now' : count ? `Used ${count}×` : 'Tried',
-        }))}
-        empty="Products you use, log or rate show up here."
+      <ProfileProducts
+        title="Products you’re using"
+        items={using.map(({ id, p }) => ({ id, name: p.name, brand: p.brand, category: p.category, image: p.imageUrl, link: p.link }))}
+        empty="Products you’re using now show up here."
         onAdd={() => router.push({ pathname: '/products', params: { view: 'yours' } })}
       />
-
-      <View style={styles.rowsGap} />
-      <LinkRow icon={{ ios: 'list.bullet.rectangle', android: 'list_alt', web: 'list_alt' }} label="Activities" note={entries[0] ? formatDate(entries[0].date) : 'Nothing logged yet'} onPress={onOpenDiary} />
-      <LinkRow icon={{ ios: 'calendar', android: 'calendar_month', web: 'calendar_month' }} label="Your plan" note={planFor(profile).title} premium onPress={() => router.push('/plan')} />
-      <LinkRow icon={{ ios: 'square.split.2x1', android: 'compare', web: 'compare' }} label="Progress" note="Your first and latest photos" premium onPress={() => router.push('/progress')} />
-      <LinkRow icon={{ ios: 'drop', android: 'water_drop', web: 'water_drop' }} label="Skin profile" note={skin} onPress={() => router.push('/skin-profile')} />
-      <LinkRow icon={{ ios: 'paintpalette', android: 'palette', web: 'palette' }} label="Undertone" note={cap(profile.undertone)} premium onPress={onUndertone} />
-      <LinkRow icon={{ ios: 'bell', android: 'notifications', web: 'notifications' }} label="Reminders" note="Routine and weekly photo" premium onPress={() => router.push('/reminders')} />
 
       <LikedPosts />
 
@@ -172,26 +150,6 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
   );
 }
 
-/** A full-width row: icon, name, a short note and an arrow. `premium` ones show a lock until you subscribe. */
-function LinkRow({ icon, label, note, premium, onPress }: { icon: SymbolViewProps['name']; label: string; note: string; premium?: boolean; onPress: () => void }) {
-  const { colors } = useTheme();
-  const styles = useStyles();
-  const { active } = useSubscription();
-  return (
-    <Pressable style={({ pressed }) => [styles.link, pressed && styles.rowPressed]} onPress={onPress} accessibilityRole="button">
-      <SymbolView name={icon} size={22} tintColor={colors.ink} />
-      <View style={styles.linkBody}>
-        <View style={{ flex: 1 }}>
-          <Text style={styles.linkLabel}>{label}</Text>
-          <Text style={styles.linkNote} numberOfLines={1}>{note}</Text>
-        </View>
-        {premium && !active && <SymbolView name={{ ios: 'lock.fill', android: 'lock', web: 'lock' }} size={13} tintColor={colors.rose} />}
-        <Chevron />
-      </View>
-    </Pressable>
-  );
-}
-
 const CHEVRON: SymbolViewProps['name'] = { ios: 'chevron.right', android: 'chevron_right', web: 'chevron_right' };
 
 function Chevron() {
@@ -200,17 +158,9 @@ function Chevron() {
 }
 
 const useStyles = createStyles((colors) => ({
-  rowsGap: { height: 12 },
   scanStrip: { marginTop: 20 },
   scans: { gap: 6, paddingHorizontal: 20 },
   scan: { width: 116, height: 148, borderRadius: 10, borderCurve: 'continuous', backgroundColor: colors.fill },
-  link: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingLeft: 20 },
-  linkBody: {
-    flex: 1, flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 13, paddingRight: 20,
-    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.separator,
-  },
-  linkLabel: { fontSize: 16, fontWeight: '500', color: colors.ink },
-  linkNote: { fontSize: 13, color: colors.muted, marginTop: 2 },
   body: { paddingBottom: 48 },
 
   topBar: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingHorizontal: 16, paddingTop: 4 },

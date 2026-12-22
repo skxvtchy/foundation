@@ -11,8 +11,8 @@ const STAR = { ios: 'star.fill', android: 'star', web: 'star' } as const;
 const STAR_OUTLINE = { ios: 'star', android: 'star_outline', web: 'star_outline' } as const;
 const openEntry = (id: string) => router.push({ pathname: '/entry', params: { id } });
 
-/** Today's photo with 1–5 stars to rate the day (how the makeup or the skin turned out). */
-export function RateTodayCard({ entry, question, words }: { entry: JournalEntry; question: string; words: string[] }) {
+/** One question about today and 1–5 stars to answer it. Tap the same star again to clear it. */
+export function RateTodayCard({ entry, question }: { entry: JournalEntry; question: string }) {
   const { colors } = useTheme();
   const styles = useStyles();
   const { saveEntry } = useApp();
@@ -20,21 +20,13 @@ export function RateTodayCard({ entry, question, words }: { entry: JournalEntry;
   const rate = (n: number) => saveEntry({ ...entry, rating: rating === n ? undefined : n });
   return (
     <View style={styles.card}>
-      {entry.photoUri ? (
-        <Pressable onPress={() => openEntry(entry.id)} accessibilityRole="imagebutton" accessibilityLabel="Today's photo">
-          <Image source={{ uri: entry.photoUri }} style={styles.img} />
-        </Pressable>
-      ) : null}
-      <View style={{ flex: 1 }}>
-        <Text style={styles.title}>{question}</Text>
-        <View style={styles.stars}>
-          {[1, 2, 3, 4, 5].map((n) => (
-            <Pressable key={n} onPress={() => rate(n)} hitSlop={4} accessibilityRole="button" accessibilityLabel={`${n} star${n === 1 ? '' : 's'}`} accessibilityState={{ selected: rating >= n }}>
-              <SymbolView name={rating >= n ? STAR : STAR_OUTLINE} size={28} tintColor={rating >= n ? colors.rose : colors.line} />
-            </Pressable>
-          ))}
-        </View>
-        <Text style={styles.sub}>{rating ? words[rating - 1] : 'Tap a star to rate it'}</Text>
+      <Text style={styles.title}>{question}</Text>
+      <View style={styles.stars}>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <Pressable key={n} onPress={() => rate(n)} hitSlop={6} accessibilityRole="button" accessibilityLabel={`${n} star${n === 1 ? '' : 's'}`} accessibilityState={{ selected: rating >= n }}>
+            <SymbolView name={rating >= n ? STAR : STAR_OUTLINE} size={34} tintColor={rating >= n ? colors.rose : colors.control} />
+          </Pressable>
+        ))}
       </View>
     </View>
   );
@@ -87,13 +79,11 @@ export function StarBadge({ n }: { n: number }) {
 
 const useStyles = createStyles((colors) => ({
   card: {
-    flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, marginBottom: 16, borderRadius: radius + 6,
+    alignItems: 'center', gap: 14, paddingVertical: 20, paddingHorizontal: 16, marginBottom: 16, borderRadius: radius + 6,
     borderCurve: 'continuous', borderWidth: 1, borderColor: colors.line, backgroundColor: colors.card,
   },
-  img: { width: 76, height: 96, borderRadius: radius, backgroundColor: colors.fill },
   title: { fontSize: 16, fontWeight: '500', color: colors.ink },
-  stars: { flexDirection: 'row', gap: 6, marginTop: 10 },
-  sub: { fontSize: 13, color: colors.muted, marginTop: 8 },
+  stars: { flexDirection: 'row', gap: 12 },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: 26, marginBottom: 12 },
   section: { fontSize: 17, fontWeight: '500', color: colors.ink },
   link: { fontSize: 14, fontWeight: '600', color: colors.rose },

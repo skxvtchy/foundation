@@ -9,12 +9,7 @@ import { createStyles } from '../theme';
 import { JournalEntry } from '../useAppData';
 
 const WEEKS = 12;
-const H = 96;
-/** Room above and below the line so its dots aren't cut off. */
-const PAD = 8;
-const LINE = 2;
-/** Slices of shading drawn under each piece of the line. */
-const SLICES = 6;
+const DAYS = [0, 1, 2, 3, 4, 5, 6];
 
 const short = (key: string) => fromKey(key).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 
@@ -35,6 +30,10 @@ export function WeekLog({ entries, posts }: Props) {
 
   const mine = entries.filter((e) => (posts ? posts.kinds[e.id] : kindOf(e, customProducts)) === kind);
   const weeks = weeklyLogged(mine, WEEKS);
+  const logged = loggedDays(mine);
+  // Days in a row up to today; today only counts once it's logged, but doesn't break it before then.
+  let streak = 0;
+  for (let d = logged.has(today()) ? today() : addDays(today(), -1); logged.has(d); d = addDays(d, -1)) streak++;
   const { start, count } = weeks[picked];
   const end = addDays(start, 6);
   const inWeek = mine.filter((e) => e.date >= start && e.date <= end);
@@ -67,80 +66,49 @@ export function WeekLog({ entries, posts }: Props) {
           </View>
         ))}
       </View>
-      <Text style={styles.caption}>{posts ? 'Days posted' : 'Days logged'}, past 12 weeks</Text>
-      <Chart weeks={weeks} picked={picked} onPick={setPicked} />
+      <View style={styles.captionRow}>
+        <Text style={styles.caption}>{posts ? 'Days posted' : 'Days logged'}, past 12 weeks</Text>
+        {streak > 0 && <Text style={styles.streak}>{streak}-day streak</Text>}
+      </View>
+      <DayGrid weeks={weeks} logged={logged} picked={picked} onPick={setPicked} />
     </View>
   );
 }
 
-function Chart({ weeks, picked, onPick }: { weeks: { start: string; count: number }[]; picked: number; onPick: (i: number) => void }) {
+/** A square for every day, a column per week, filled when that day was logged. Tap a week to pick it. */
+function DayGrid({ weeks, logged, picked, onPick }: { weeks: { start: string; count: number }[]; logged: Set<string>; picked: number; onPick: (i: number) => void }) {
   const styles = useStyles();
-  const [width, setWidth] = useState(0);
-  const step = width / weeks.length;
-  const pts = weeks.map((w, i) => ({ x: step * (i + 0.5), y: PAD + (1 - w.count / 7) * (H - PAD * 2) }));
+  const now = today();
   const month = (key: string) => fromKey(key).toLocaleDateString(undefined, { month: 'short' });
   return (
-    <View style={styles.chartRow}>
-      <View style={{ flex: 1 }} onLayout={(e) => setWidth(e.nativeEvent.layout.width)}>
-        <View style={styles.chart}>
-          {width > 0 && (
-            <>
-              {pts.slice(1).map((p, i) => {
-                const a = pts[i];
-                const w = (p.x - a.x) / SLICES;
-                return Array.from({ length: SLICES }, (_, s) => {
-                  const y = a.y + ((p.y - a.y) * (s + 0.5)) / SLICES;
-                  return <View key={`${i}-${s}`} style={[styles.shade, { left: a.x + w * s, width: w + 0.5, top: y, height: H - PAD - y }]} />;
-                });
-              })}
-              {[0, 0.5, 1].map((f) => <View key={f} style={[styles.grid, { top: PAD + f * (H - PAD * 2) }]} />)}
-              <View style={[styles.marker, { left: pts[picked].x - 0.5 }]} />
-              {pts.slice(1).map((p, i) => {
-                // A thin bar from the previous point, turned to meet this one.
-                const a = pts[i];
-                const len = Math.hypot(p.x - a.x, p.y - a.y);
-                return (
-                  <View
-                    key={i}
-                    style={[styles.line, {
-                      width: len + 1, left: (a.x + p.x) / 2 - len / 2, top: (a.y + p.y) / 2 - LINE / 2,
-                      transform: [{ rotate: `${Math.atan2(p.y - a.y, p.x - a.x)}rad` }],
-                    }]}
-                  />
-                );
-              })}
-              {pts.map((p, i) => {
-                const r = i === picked ? 6 : 4;
-                return <View key={i} style={[styles.dot, i === picked && styles.dotOn, { width: r * 2, height: r * 2, borderRadius: r, left: p.x - r, top: p.y - r }]} />;
-              })}
-            </>
-          )}
-          {/* Each week's column is the tap area */}
-          <View style={styles.columns}>
-            {weeks.map((w, i) => (
-              <Pressable
-                key={w.start}
-                style={{ flex: 1 }}
-                onPress={() => onPick(i)}
-                accessibilityRole="button"
-                accessibilityState={{ selected: i === picked }}
-                accessibilityLabel={`Week of ${short(w.start)}, ${w.count} day${w.count === 1 ? '' : 's'}`}
-              />
-            ))}
+    <View style={styles.gridRow}>
+      <View style={styles.names}>
+        {DAYS.map((d) => (
+          <View key={d} style={styles.name}>
+            <Text style={styles.axis}>{fromKey(addDays(weeks[0].start, d)).toLocaleDateString(undefined, { weekday: 'narrow' })}</Text>
           </View>
-        </View>
-        <View style={styles.months}>
-          {weeks.map((w, i) => (
-            <View key={w.start} style={{ flex: 1 }}>
-              {i > 0 && month(w.start) !== month(weeks[i - 1].start) && <Text style={styles.axis} numberOfLines={1}>{month(w.start)}</Text>}
-            </View>
-          ))}
-        </View>
+        ))}
       </View>
-      <View style={styles.scale}>
-        <Text style={styles.axis}>7</Text>
-        <Text style={styles.axis}>0</Text>
-      </View>
+      {weeks.map((w, i) => (
+        <Pressable
+          key={w.start}
+          style={styles.week}
+          onPress={() => onPick(i)}
+          accessibilityRole="button"
+          accessibilityState={{ selected: i === picked }}
+          accessibilityLabel={`Week of ${short(w.start)}, ${w.count} day${w.count === 1 ? '' : 's'}`}
+        >
+          <View style={[styles.days, i === picked && styles.daysOn]}>
+            {DAYS.map((d) => {
+              const day = addDays(w.start, d);
+              return <View key={d} style={[styles.day, day > now && styles.later, logged.has(day) ? styles.done : day === now && styles.now]} />;
+            })}
+          </View>
+          <View style={styles.month}>
+            {i > 0 && month(w.start) !== month(weeks[i - 1].start) && <Text style={[styles.axis, styles.monthText]} numberOfLines={1}>{month(w.start)}</Text>}
+          </View>
+        </Pressable>
+      ))}
     </View>
   );
 }
@@ -158,17 +126,21 @@ const useStyles = createStyles((colors) => ({
   stat: { flex: 1 },
   statLabel: { fontSize: 12, color: colors.muted },
   statValue: { fontSize: 22, fontWeight: '600', letterSpacing: -0.4, color: colors.ink, fontVariant: ['tabular-nums'], marginTop: 2 },
-  caption: { fontSize: 12, color: colors.muted, marginTop: 22, marginBottom: 8 },
-  chartRow: { flexDirection: 'row', gap: 8 },
-  chart: { height: H },
-  shade: { position: 'absolute', backgroundColor: colors.roseSoft },
-  grid: { position: 'absolute', left: 0, right: 0, height: 1, backgroundColor: colors.separator },
-  marker: { position: 'absolute', top: 0, bottom: PAD, width: 1, backgroundColor: colors.rose },
-  line: { position: 'absolute', height: LINE, borderRadius: 1, backgroundColor: colors.rose },
-  dot: { position: 'absolute', borderWidth: 2, borderColor: colors.rose, backgroundColor: colors.bg },
-  dotOn: { backgroundColor: colors.rose },
-  columns: { position: 'absolute', top: 0, bottom: 0, left: 0, right: 0, flexDirection: 'row' },
-  months: { flexDirection: 'row', height: 18, marginTop: 4 },
-  axis: { fontSize: 11, color: colors.muted, width: 40 },
-  scale: { width: 10, height: H, justifyContent: 'space-between' },
+  captionRow: { flexDirection: 'row', justifyContent: 'space-between', marginTop: 22, marginBottom: 8 },
+  caption: { fontSize: 12, color: colors.muted },
+  streak: { fontSize: 12, fontWeight: '600', color: colors.rose },
+  gridRow: { flexDirection: 'row' },
+  names: { width: 16, paddingTop: 2, paddingBottom: 24, gap: 4 },
+  name: { flex: 1, justifyContent: 'center' },
+  week: { flex: 1 },
+  days: { padding: 2, borderRadius: 9, borderCurve: 'continuous', gap: 4 },
+  daysOn: { backgroundColor: colors.roseSoft },
+  day: { width: '100%', aspectRatio: 1, borderRadius: 6, borderCurve: 'continuous', backgroundColor: colors.fill },
+  done: { backgroundColor: colors.rose },
+  // Today, not logged yet
+  now: { backgroundColor: colors.bg, borderWidth: 1.5, borderColor: colors.rose },
+  later: { opacity: 0.35 },
+  axis: { fontSize: 11, color: colors.muted },
+  month: { height: 18, marginTop: 4 },
+  monthText: { position: 'absolute', left: 2, width: 40 },
 }));

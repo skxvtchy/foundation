@@ -12,11 +12,10 @@ import { NoPosts } from '../components/NoPosts';
 import { Skeleton } from '../components/Skeleton';
 import { SectionHeader, Trophies } from '../components/ProfileCards';
 import { ProfileButtons } from '../components/ProfileButtons';
-import { TriedProducts } from '../components/TriedProducts';
+import { ProfileProducts } from '../components/ProfileProducts';
 import { WeekLog } from '../components/WeekLog';
 import { trophies } from '../stats';
 import { JournalEntry } from '../useAppData';
-import { CATEGORY_LABEL } from '../data/products';
 import { usePostProducts } from '../postProducts';
 import { SuggestedPeople } from '../components/SuggestedPeople';
 import { Post, postKind, toPost } from '../data/feed';
@@ -155,11 +154,11 @@ export function UserProfileScreen({ username, onBack }: { username: string; onBa
                 </>
               )}
               <WeekLog entries={log} posts={{ kinds, kind, onKind: setKind }} />
-              <TriedProducts
-                title="Products tried"
+              <ProfileProducts
+                title="Products used"
                 items={tried.map((p) => {
                   const n = posts.filter((x) => x.productIds.includes(p.id)).length;
-                  return { ...p, note: p.brand || CATEGORY_LABEL[p.category], used: `In ${n} post${n === 1 ? '' : 's'}` };
+                  return { ...p, label: `In ${n} post${n === 1 ? '' : 's'}` };
                 })}
               />
             </>

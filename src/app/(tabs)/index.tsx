@@ -122,7 +122,7 @@ export default function HomeRoute() {
         <View style={{ height: 10 }} />
         <SkinCharts entries={entries} customProducts={customProducts} />
         {/* Rate today's skin, then your best-rated skin days */}
-        {skinToday && <RateTodayCard entry={skinToday} question="How’s your skin today?" words={SKIN_WORDS} />}
+        {skinToday && <RateTodayCard entry={skinToday} question="How’s your skin today?" />}
         <TopDays entries={shown} title="Your best skin days" />
         </>
         )}
@@ -134,9 +134,6 @@ export default function HomeRoute() {
 }
 
 /** Makeup side of Home: your looks this month, recent looks and the makeup you reach for most. */
-const MAKEUP_WORDS = ['Not your best', 'It was okay', 'Pretty good', 'Loved it', 'Flawless'];
-const SKIN_WORDS = ['Rough day', 'A bit off', 'Okay', 'Feeling good', 'Glowing'];
-
 function MakeupHome({ entries, customProducts, onCapture }: { entries: JournalEntry[]; customProducts: Parameters<typeof findProduct>[1]; onCapture: () => void }) {
   const styles = useStyles();
   // Today's makeup: rate how it turned out (instead of a big photo).
@@ -151,7 +148,7 @@ function MakeupHome({ entries, customProducts, onCapture }: { entries: JournalEn
     .slice(0, 6);
   return (
     <FadeIn>
-      {todayLook && <RateTodayCard entry={todayLook} question="How was today’s makeup?" words={MAKEUP_WORDS} />}
+      {todayLook && <RateTodayCard entry={todayLook} question="How was today’s makeup?" />}
       <View style={styles.mHero}>
         <Text style={styles.mHeroTitle}>Your makeup</Text>
         <Text style={styles.mHeroSub}>{thisMonth} look{thisMonth === 1 ? '' : 's'} logged this month</Text>

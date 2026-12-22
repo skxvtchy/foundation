@@ -11,11 +11,11 @@ import { useApp } from '../../AppDataContext';
 import { isBeautyId, useBeautyProduct } from '../../beautyProducts';
 import { CatalogProduct, ratingSummary, useCatalog } from '../../catalog';
 import { PressableScale } from '../../components/Motion';
+import { ProductUse } from '../../components/ProductUse';
 import { ProductThumb } from '../../components/ProductThumb';
 import { Screen } from '../../components/Screen';
 import { Skeleton } from '../../components/Skeleton';
 import { CATEGORY_LABEL, TIER_LABEL, findProduct } from '../../data/products';
-import { today } from '../../dates';
 import { CONCERN_LABEL, SKIN_LABEL } from '../../screens/ProductsScreen';
 import { createStyles, radius, useTheme } from '../../theme';
 
@@ -51,7 +51,7 @@ export default function ProductRoute() {
   const insets = useSafeAreaInsets();
   const { id } = useLocalSearchParams<{ id: string }>();
   const catalog = useCatalog();
-  const { customProducts, opened, setOpened, ratings, saveCustomProduct } = useApp();
+  const { customProducts, ratings, notes } = useApp();
   // A product from the full catalog ("obf:<barcode>"), loaded from the server.
   const { product: full, loading: fullLoading } = useBeautyProduct(id);
   const [summary, setSummary] = useState<Awaited<ReturnType<typeof ratingSummary>>>(null);
@@ -93,13 +93,7 @@ export default function ProductRoute() {
   const name = fromCatalog?.name ?? full?.name ?? custom!.name;
   const brand = fromCatalog?.brand ?? full?.brand ?? custom!.brand;
   const category = fromCatalog?.category ?? full?.category ?? custom!.category;
-  const using = !!opened[id!];
   const mine = ratings[id!];
-  // Full-catalog products are saved on your account before you use or rate them, so the rest of the
-  // app knows what they are.
-  const remember = () => {
-    if (full && !findProduct(full.id, customProducts)) saveCustomProduct({ id: full.id, name, brand, category, imageUrl: full.imageUrl });
-  };
   const ingredients = fromCatalog?.ingredients?.length ? fromCatalog.ingredients.join(', ') : full?.ingredientsText;
 
   return (
@@ -133,34 +127,23 @@ export default function ProductRoute() {
         </Text>
         {fromCatalog?.blurb ? <Text style={styles.blurb}>{fromCatalog.blurb}</Text> : null}
 
-        <View style={styles.actions}>
-          <PressableScale
-            style={[styles.btn, styles.btnDark]}
-            onPress={() => {
-              remember();
-              router.navigate({ pathname: '/products', params: { view: 'ranked', rate: id } });
-            }}
+        {/* Your stars, and whether you use it or have tried it */}
+        <ProductUse product={{ id: id!, name, brand, category, imageUrl: full?.imageUrl ?? custom?.imageUrl, link: custom?.link }} />
+        {buyLink ? (
+          <PressableScale style={[styles.btn, { marginTop: 10, flex: 0 }]} onPress={() => openProductLink(buyLink)} accessibilityRole="link">
+            <SymbolView name={{ ios: 'bag', android: 'shopping_bag', web: 'shopping_bag' }} size={15} tintColor={colors.ink} />
+            <Text style={styles.btnText}>{/amazon\./i.test(buyLink) ? 'Buy on Amazon' : 'Where to buy'}</Text>
+          </PressableScale>
+        ) : null}
+        {mine ? (
+          <Text
+            style={styles.noteLink}
+            onPress={() => router.navigate({ pathname: '/products', params: { view: 'ranked', rate: id } })}
             accessibilityRole="button"
           >
-            <SymbolView name={{ ios: 'star', android: 'star', web: 'star' }} size={15} tintColor="#fff" />
-            <Text style={[styles.btnText, { color: '#fff' }]}>{mine ? 'Re-rate' : 'Rate it'}</Text>
-          </PressableScale>
-          <PressableScale
-            style={styles.btn}
-            onPress={() => {
-              if (!using) remember();
-              setOpened(id!, using ? null : today());
-            }}
-            accessibilityRole="button"
-          >
-            <SymbolView
-              name={using ? { ios: 'checkmark', android: 'check', web: 'check' } : { ios: 'plus', android: 'add', web: 'add' }}
-              size={15}
-              tintColor={colors.ink}
-            />
-            <Text style={styles.btnText}>{using ? 'Using' : 'I use this'}</Text>
-          </PressableScale>
-        </View>
+            {notes[id!] ? 'Edit your note or rating' : 'Add a note to your rating'}
+          </Text>
+        ) : null}
 
         {fromCatalog && (
           <>
@@ -177,13 +160,6 @@ export default function ProductRoute() {
             </View>
           </>
         )}
-
-        {buyLink ? (
-          <PressableScale style={[styles.btn, { marginTop: 10, flex: 0 }]} onPress={() => openProductLink(buyLink)} accessibilityRole="link">
-            <SymbolView name={{ ios: 'bag', android: 'shopping_bag', web: 'shopping_bag' }} size={15} tintColor={colors.ink} />
-            <Text style={styles.btnText}>{/amazon\./i.test(buyLink) ? 'Buy on Amazon' : 'Where to buy'}</Text>
-          </PressableScale>
-        ) : null}
 
         <Text style={styles.section}>Ingredients</Text>
         {ingredients ? (
@@ -252,7 +228,7 @@ const useStyles = createStyles((colors) => ({
     flex: 1, flexDirection: 'row', gap: 8, alignItems: 'center', justifyContent: 'center', paddingVertical: 14,
     borderRadius: 999, borderWidth: 1, borderColor: colors.line,
   },
-  btnDark: { backgroundColor: colors.inverse, borderColor: colors.inverse },
+  noteLink: { fontSize: 14, fontWeight: '500', color: colors.rose, textAlign: 'center', marginTop: 14 },
   btnText: { fontSize: 15, fontWeight: '500', color: colors.ink },
   section: { fontSize: 17, color: colors.ink, marginTop: 28, marginBottom: 12 },
   keys: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },

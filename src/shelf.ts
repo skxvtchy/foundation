@@ -1,5 +1,5 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useCallback, useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { isBeautyId } from './beautyProducts';
 import { CustomProduct, findProduct } from './data/products';
 import { addDays, today } from './dates';
@@ -9,50 +9,64 @@ import { JournalEntry, Rating, productUsage } from './useAppData';
 export type Place = 'using' | 'tried' | 'removed';
 const KEY = 'baddies.shelf';
 
+// One copy for the whole app, so a change on a product shows on your profile and Yours right away.
+let places: Record<string, Place> = {};
+const listeners = new Set<() => void>();
+const change = (next: Record<string, Place>) => {
+  places = next;
+  listeners.forEach((l) => l());
+};
+const loaded = AsyncStorage.getItem(KEY)
+  .then((raw) => raw && change({ ...(JSON.parse(raw) as Record<string, Place>), ...places }))
+  .catch(() => {});
+
+const setPlace = (id: string, p: Place | null) => {
+  const next = { ...places };
+  if (p) next[id] = p;
+  else delete next[id];
+  change(next);
+  // Written only once the saved ones are in, so an early tap can't wipe them.
+  void loaded.then(() => AsyncStorage.setItem(KEY, JSON.stringify(places))).catch(() => {});
+};
+const subscribe = (l: () => void) => {
+  listeners.add(l);
+  return () => void listeners.delete(l);
+};
+const current = () => places;
+
 /** Your own sorting of products into Using now / Tried (or hidden), kept on this phone. */
 export function useShelf() {
-  const [place, setPlaceState] = useState<Record<string, Place>>({});
-  useEffect(() => {
-    AsyncStorage.getItem(KEY)
-      .then((raw) => raw && setPlaceState(JSON.parse(raw) as Record<string, Place>))
-      .catch(() => {});
-  }, []);
-  const setPlace = useCallback((id: string, p: Place | null) => {
-    setPlaceState((cur) => {
-      const next = { ...cur };
-      if (p) next[id] = p;
-      else delete next[id];
-      AsyncStorage.setItem(KEY, JSON.stringify(next)).catch(() => {});
-      return next;
-    });
-  }, []);
-  return { place, setPlace };
+  return { place: useSyncExternalStore(subscribe, current, current), setPlace };
 }
 
 const RECENT_DAYS = 14;
 
-/**
- * Every product you use or have used, latest first. `using` ones are opened, or logged in the last two
- * weeks. Your own sorting wins: products you moved or added by hand, minus ones you removed.
- */
-export function yourProducts({ entries, opened, ratings, place, customProducts }: {
+type Yours = {
   entries: JournalEntry[];
   opened: Record<string, string>;
   ratings: Record<string, Rating>;
   place: Record<string, Place>;
-  customProducts: CustomProduct[];
-}) {
+};
+
+/** Whether you use a product now, have tried it, or neither. Your own sorting wins over what your logs say. */
+export function statusOf(id: string, { entries, opened, ratings, place }: Yours, usage = productUsage(entries)): 'using' | 'tried' | null {
+  if (place[id]) return place[id] === 'removed' ? null : place[id];
+  if (opened[id] || (usage[id]?.last ?? '') >= addDays(today(), -(RECENT_DAYS - 1))) return 'using';
+  return usage[id] || ratings[id] ? 'tried' : null;
+}
+
+/** Every product you use or have used, latest first. `using` ones are opened, or logged in the last two weeks. */
+export function yourProducts({ customProducts, ...yours }: Yours & { customProducts: CustomProduct[] }) {
+  const { entries, opened, ratings, place } = yours;
   const usage = productUsage(entries);
-  const since = addDays(today(), -(RECENT_DAYS - 1));
   const last = (id: string) => usage[id]?.last ?? opened[id] ?? '';
   return [...new Set([...Object.keys(opened), ...Object.keys(usage), ...Object.keys(ratings), ...Object.keys(place)])]
-    .filter((id) => place[id] !== 'removed')
     .flatMap((id) => {
+      const status = statusOf(id, yours, usage);
       const p = findProduct(id, customProducts);
       // Real products only: a Shop listing, or one added from a link. Hand-typed ones have neither.
-      if (!p || !(isBeautyId(id) || p.link)) return [];
-      const using = place[id] === 'using' || (place[id] !== 'tried' && (!!opened[id] || (usage[id]?.last ?? '') >= since));
-      return [{ id, p, using, count: usage[id]?.count ?? 0 }];
+      if (!status || !p || !(isBeautyId(id) || p.link)) return [];
+      return [{ id, p, using: status === 'using', count: usage[id]?.count ?? 0 }];
     })
     .sort((a, b) => last(b.id).localeCompare(last(a.id)));
 }

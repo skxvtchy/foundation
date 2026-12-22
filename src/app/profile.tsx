@@ -18,9 +18,7 @@ export default function ProfileRoute() {
         onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))}
         onEdit={() => router.push('/settings')}
         onEditProfile={() => router.push('/edit-profile')}
-        onUndertone={() => router.push('/undertone')}
         onOpenEntry={(e) => router.push({ pathname: '/entry', params: { id: e.id } })}
-        onOpenDiary={() => router.push('/history')}
         onOpenPeople={(tab) => router.push({ pathname: '/people', params: { tab } })}
       />
     </Screen>
