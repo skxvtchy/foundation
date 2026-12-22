@@ -6,7 +6,7 @@ import { GlassIconButton } from '../components/GlassIconButton';
 import { FadeIn, PressableScale } from '../components/Motion';
 import { NoPosts } from '../components/NoPosts';
 import { FeedSkeleton } from '../components/Skeleton';
-import { SuggestedPeople } from '../components/SuggestedPeople';
+import { SuggestedList, useSuggested } from '../components/SuggestedPeople';
 import { SharedPost, useSocial } from '../SocialContext';
 import { PostDetail, PostTile } from '../components/FeedPost';
 import { rememberPosts } from '../postCache';
@@ -60,6 +60,7 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
   const posts = usePaged<SharedPost>(me ? fetchPage : null, (r) => r.id);
   // Pull down on any tab: the newest posts, and new people to follow.
   const [reloads, setReloads] = useState(0);
+  const people = useSuggested(reloads);
   const reload = () => {
     posts.refresh();
     setReloads((n) => n + 1);
@@ -133,10 +134,10 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
           </Pressable>
         ))}
       </View>
-      {/* Following: people to follow, signed in or not: a grid until there are posts, then a row above them */}
-      {tab === 'following' && (
+      {/* Following without posts: a grid of people to follow, signed in or not */}
+      {tab === 'following' && feed.posts.length === 0 && (
         <View style={styles.suggested}>
-          <SuggestedPeople key={reloads} onSeeAll={onFindPeople} vertical={feed.posts.length === 0} />
+          <SuggestedList found={people} onSeeAll={onFindPeople} vertical />
         </View>
       )}
       {/* Loading: grey tiles where the posts will be */}
@@ -146,18 +147,27 @@ export function HomeScreen({ entries, customProducts, opened, onOpen, onNewEntry
           <NoPosts />
         </View>
       )}
-      {/* Posts as a staggered two-column masonry; each goes in the shorter column */}
-      {feed.posts.length > 0 && <View style={styles.masonry}>
-        {masonry(feed.posts).map((col, c) => (
-          <View key={c} style={styles.masonryCol}>
-            {col.map(({ post: p, aspect, i }) => (
-              <FadeIn key={p.id} delay={Math.min(i * 40, 400)}>
-                <PostTile post={p} aspect={aspect} profileId={idOf(p)} />
-              </FadeIn>
+      {/* Posts as a staggered two-column masonry; each goes in the shorter column. After every few, a row of people to follow. */}
+      {groups(feed.posts).map((group, g) => (
+        <View key={g}>
+          <View style={styles.masonry}>
+            {masonry(group).map((col, c) => (
+              <View key={c} style={styles.masonryCol}>
+                {col.map(({ post: p, aspect, i }) => (
+                  <FadeIn key={p.id} delay={Math.min(i * 40, 400)}>
+                    <PostTile post={p} aspect={aspect} profileId={idOf(p)} />
+                  </FadeIn>
+                ))}
+              </View>
             ))}
           </View>
-        ))}
-      </View>}
+          {(g === 0 || group.length === GROUP) && (
+            <View style={styles.between}>
+              <SuggestedList found={people} page={g} onSeeAll={onFindPeople} />
+            </View>
+          )}
+        </View>
+      ))}
       <CommentsSheet
         postId={openPost}
         title="Post"
@@ -192,6 +202,7 @@ const useStyles = createStyles((colors) => ({
 
   topRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 },
   suggested: { marginHorizontal: -20, marginBottom: 20 },
+  between: { marginHorizontal: -20, marginTop: 26, marginBottom: 12 },
 
   expiry: {
     flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: colors.badSoft,
@@ -208,6 +219,15 @@ const useStyles = createStyles((colors) => ({
 
 // Photo shapes, cycled, so tiles have different heights (width / height).
 const ASPECTS = [4 / 5, 1, 3 / 4, 5 / 6, 2 / 3];
+
+/** Posts between two rows of suggested people. */
+const GROUP = 6;
+
+function groups(posts: Post[]) {
+  const out: Post[][] = [];
+  for (let i = 0; i < posts.length; i += GROUP) out.push(posts.slice(i, i + GROUP));
+  return out;
+}
 
 /** Splits posts into two columns, adding each to whichever is shorter so far. */
 function masonry(posts: Post[]) {

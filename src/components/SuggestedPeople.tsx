@@ -1,47 +1,59 @@
-import { SymbolView } from 'expo-symbols';
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { PublicProfile, useSocial } from '../SocialContext';
-import { radius, createStyles, useTheme } from '../theme';
+import { radius, createStyles } from '../theme';
 import { Avatar } from './Avatar';
 import { openUser } from '../openUser';
 import { FollowButton } from './FollowButton';
-import { FadeIn, PressableScale } from './Motion';
+import { FadeIn } from './Motion';
 import { Skeleton } from './Skeleton';
 
-/** People you don't follow yet, each with a Follow button: a horizontal row, or an even two-column grid with `vertical`. */
-export function SuggestedPeople({
-  onSeeAll, inset = 20, exclude, vertical,
-}: { onSeeAll?: () => void; inset?: number; exclude?: string; vertical?: boolean }) {
-  const { colors } = useTheme();
-  const styles = useStyles();
-  const { me, suggested, isFollowing, blockedIds } = useSocial();
+/** People to follow, loaded once for a screen that shows several rows; null while loading. A new `reload` loads them again. */
+export function useSuggested(reload = 0) {
+  const { me, suggested } = useSocial();
   const [found, setFound] = useState<PublicProfile[] | null>(null);
-
   useEffect(() => {
+    void reload;
     let live = true;
     suggested().then(
       (list) => live && setFound(list),
-      () => live && setFound([]),
+      () => live && setFound((prev) => prev ?? []),
     );
     return () => {
       live = false;
     };
-  }, [me, suggested]);
+  }, [me, suggested, reload]);
+  return found;
+}
 
-  const people = (found ?? [])
-    .filter((p) => p.id !== me?.id && p.username !== exclude && p.is_public && !isFollowing(p.id) && !blockedIds.has(p.id))
-    .slice(0, 12);
+type Props = { onSeeAll?: () => void; inset?: number; exclude?: string; vertical?: boolean };
+
+/** People you don't follow yet, each with a Follow button: a horizontal row, or an even two-column grid with `vertical`. */
+export function SuggestedPeople(props: Props) {
+  return <SuggestedList {...props} found={useSuggested()} />;
+}
+
+/** How many people a row between posts shows. */
+const ROW = 6;
+
+/** The same, from a list loaded by the screen. `page` picks different people for each row, starting over after the last. */
+export function SuggestedList({
+  found, page, onSeeAll, inset = 20, exclude, vertical,
+}: Props & { found: PublicProfile[] | null; page?: number }) {
+  const styles = useStyles();
+  const { me, isFollowing, blockedIds } = useSocial();
+
+  const all = (found ?? []).filter(
+    (p) => p.id !== me?.id && p.username !== exclude && p.is_public && !isFollowing(p.id) && !blockedIds.has(p.id),
+  );
+  const start = page === undefined ? 0 : (page % Math.max(1, Math.ceil(all.length / ROW))) * ROW;
+  const people = all.slice(start, start + (page === undefined ? 12 : ROW));
   const loading = !found;
   if (people.length === 0 && !loading) {
-    // The Following tab is never left blank: it offers the people search instead.
-    return vertical && onSeeAll ? (
-      <View style={styles.find}>
-        <SymbolView name={{ ios: 'person.2.fill', android: 'group', web: 'group' }} size={40} tintColor={colors.rose} fallback={null} />
-        <Text style={styles.title}>Find people to follow</Text>
-        <PressableScale style={styles.findBtn} onPress={onSeeAll} accessibilityRole="button">
-          <Text style={styles.findText}>Find people</Text>
-        </PressableScale>
+    return vertical ? (
+      <View style={{ paddingHorizontal: inset }}>
+        <Text style={styles.title}>Suggested people</Text>
+        <Text style={styles.none}>No one new to suggest right now. Pull down to check again.</Text>
       </View>
     ) : null;
   }
@@ -81,7 +93,7 @@ export function SuggestedPeople({
   return (
     <View>
       <View style={[styles.head, { paddingHorizontal: inset }]}>
-        <Text style={styles.title}>Suggested for you</Text>
+        <Text style={styles.title}>Suggested people</Text>
         {onSeeAll && (
           <Pressable onPress={onSeeAll} hitSlop={8} accessibilityRole="button">
             <Text style={styles.seeAll}>See all</Text>
@@ -108,9 +120,7 @@ export function SuggestedPeople({
 }
 
 const useStyles = createStyles((colors) => ({
-  find: { alignItems: 'center', gap: 14, paddingVertical: 96 },
-  findBtn: { backgroundColor: colors.rose, borderRadius: 999, paddingHorizontal: 28, paddingVertical: 14 },
-  findText: { color: '#fff', fontSize: 16, fontWeight: '600' },
+  none: { fontSize: 14, lineHeight: 20, color: colors.muted, marginTop: 6 },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 },
   title: { fontSize: 18, fontWeight: '600', color: colors.ink },
   seeAll: { color: colors.rose, fontSize: 14, fontWeight: '700' },

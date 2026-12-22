@@ -114,7 +114,8 @@ async function list(profileId: string, which: FollowList, offset = 0, limit = PA
 /** People to follow, recent posters first. Works signed out too. */
 async function suggested(): Promise<PublicProfile[]> {
   const { data, error } = await supabase.rpc('suggested_people');
-  if (error) throw new Error(error.message);
+  // Before the database has that function: everyone public (signed in only).
+  if (error) return search('', 0, 24);
   return (data ?? []) as PublicProfile[];
 }
 
