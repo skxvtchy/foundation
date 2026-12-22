@@ -85,7 +85,7 @@ export default function HomeRoute() {
             <Pressable onPress={() => router.push('/reminders')} hitSlop={8} style={styles.bell} accessibilityRole="button" accessibilityLabel="Reminders">
               <SymbolView name={{ ios: 'bell', android: 'notifications', web: 'notifications' }} size={19} tintColor={colors.ink} />
             </Pressable>
-            <Pressable onPress={() => router.push('/profile')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Your profile">
+            <Pressable onPress={() => router.navigate('/profile')} hitSlop={8} accessibilityRole="button" accessibilityLabel="Your profile">
               <Avatar uri={avatarUri} name={name || profile.email} color={me?.avatar_color} size={40} />
             </Pressable>
           </View>

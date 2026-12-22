@@ -44,6 +44,14 @@ export function weekStart(key: string) {
   return toKey(d);
 }
 
+/** Days logged in a row up to today. Today only counts once it's logged, but doesn't break the streak before then. */
+export function loggedStreak(entries: JournalEntry[]) {
+  const days = loggedDays(entries);
+  let n = 0;
+  for (let d = days.has(today()) ? today() : addDays(today(), -1); days.has(d); d = addDays(d, -1)) n++;
+  return n;
+}
+
 /** Logged days per week for the last `n` weeks, oldest first. */
 export function weeklyLogged(entries: JournalEntry[], n = 12) {
   const days = loggedDays(entries);

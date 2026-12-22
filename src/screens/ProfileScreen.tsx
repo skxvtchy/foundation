@@ -19,7 +19,7 @@ import { openUser } from '../openUser';
 import { Profile } from '../data/products';
 import { formatDate, today } from '../dates';
 import { skinScoreOn } from '../skinScore';
-import { loggedDays, photoDays, trophies } from '../stats';
+import { loggedDays, loggedStreak, photoDays, trophies } from '../stats';
 import { useApp } from '../AppDataContext';
 import { useSocial } from '../SocialContext';
 import { createStyles, useTheme } from '../theme';
@@ -40,6 +40,7 @@ type Props = {
 };
 
 export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile, onBack, onOpenEntry, onSignOut, onManageSubscription, onDeleteAccount, onOpenPeople }: Props) {
+  const { colors } = useTheme();
   const styles = useStyles();
   const social = useSocial();
   const { opened, customProducts } = useApp();
@@ -64,6 +65,7 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
   const loggedSet = loggedDays(entries);
   const photoSet = photoDays(entries);
   const score = skinScoreOn(today(), loggedSet, photoSet);
+  const streak = loggedStreak(entries);
   const awards = trophies(entries, ratings);
   const earned = awards.filter((t) => t.earned).length;
 
@@ -83,7 +85,13 @@ export function ProfileScreen({ profile, entries, ratings, onEdit, onEditProfile
           <Avatar uri={avatarUri} name={displayName || handle} color={me?.avatar_color} size={92} />
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={styles.handle} numberOfLines={1}>{displayName || profile.firstName || handle}</Text>
+          <View style={styles.nameRow}>
+            <Text style={styles.handle} numberOfLines={1}>{displayName || profile.firstName || handle}</Text>
+            <View style={[styles.streak, streak === 0 && styles.streakOff]} accessible accessibilityLabel={`${streak}-day streak`}>
+              <SymbolView name={{ ios: 'flame.fill', android: 'local_fire_department', web: 'local_fire_department' }} size={13} tintColor={streak ? colors.rose : colors.muted} fallback={null} />
+              <Text style={[styles.streakText, streak === 0 && { color: colors.muted }]}>{streak}-day streak</Text>
+            </View>
+          </View>
           <Text style={styles.username} numberOfLines={1}>@{handle}</Text>
           <FollowCounts
             counts={me ? counts : { posts: 0, followers: 0, following: 0 }}
@@ -166,7 +174,11 @@ const useStyles = createStyles((colors) => ({
   topBar: { flexDirection: 'row', justifyContent: 'flex-end', gap: 10, paddingHorizontal: 16, paddingTop: 4 },
 
   header: { flexDirection: 'row', alignItems: 'center', gap: 16, paddingHorizontal: 20, marginTop: 14 },
-  handle: { fontSize: 24, fontWeight: '700', color: colors.ink, letterSpacing: -0.5 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  streak: { flexDirection: 'row', alignItems: 'center', gap: 4, borderRadius: 999, backgroundColor: colors.roseSoft, paddingHorizontal: 9, paddingVertical: 5 },
+  streakOff: { backgroundColor: colors.fill },
+  streakText: { fontSize: 12, fontWeight: '700', color: colors.rose, fontVariant: ['tabular-nums'] },
+  handle: { flexShrink: 1, fontSize: 24, fontWeight: '700', color: colors.ink, letterSpacing: -0.5 },
   username: { fontSize: 14, color: colors.muted, marginTop: 2 },
   bio: { fontSize: 15, lineHeight: 21, color: colors.ink, paddingHorizontal: 20, marginTop: 12 },
 

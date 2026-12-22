@@ -19,13 +19,6 @@ const PAGES: { icon: SymbolViewProps['name']; tint: string; bg: string; where: s
     body: 'Tick off your skincare routine, log your makeup, and watch your streak and routine score grow.',
   },
   {
-    icon: { ios: 'safari.fill', android: 'explore', web: 'explore' },
-    tint: '#8B5CF6', bg: '#F1EBFE',
-    where: 'Explore',
-    title: 'Looks from real people',
-    body: 'Browse skincare and makeup posts, see the products used, follow people and comment.',
-  },
-  {
     icon: { ios: 'faceid', android: 'face', web: 'face' },
     tint: '#D97706', bg: '#FDF1E2',
     where: 'Glam',
@@ -40,11 +33,18 @@ const PAGES: { icon: SymbolViewProps['name']; tint: string; bg: string; where: s
     body: 'Rate and rank your products, find shades for your undertone, and get a nudge before they expire.',
   },
   {
+    icon: { ios: 'person.crop.circle.fill', android: 'account_circle', web: 'account_circle' },
+    tint: '#8B5CF6', bg: '#F1EBFE',
+    where: 'Profile',
+    title: 'You, at a glance',
+    body: 'Your scores, trophies, daily log and the products you use, plus your invite code to share.',
+  },
+  {
     icon: { ios: 'plus', android: 'add', web: 'add' },
     tint: '#0D0D0D', bg: '#F2F2F2',
     where: 'The + button',
     title: 'Log or share in a tap',
-    body: 'Snap a photo to log today’s skin or makeup, then share it to Explore if you like.',
+    body: 'Snap a photo to log today’s skin or makeup, then share it if you like.',
   },
 ];
 

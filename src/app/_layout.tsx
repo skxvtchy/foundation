@@ -80,7 +80,6 @@ function RootStack() {
         <Stack.Screen name="search" options={{ animation: 'fade' }} />
         <Stack.Screen name="share" />
         <Stack.Screen name="history" />
-        <Stack.Screen name="profile" />
         <Stack.Screen name="routine" />
         <Stack.Screen name="reminders" />
         {/* A native bottom sheet you can drag down to close */}

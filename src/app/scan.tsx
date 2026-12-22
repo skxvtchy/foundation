@@ -403,8 +403,8 @@ function ScanLocked({ email, onCancel }: { email?: string; onCancel: () => void 
             <Text style={styles.cardSub}>
               {Math.min(social.follows, FOLLOWS_NEEDED)} of {FOLLOWS_NEEDED} followed · {Math.min(social.engaged, ENGAGE_NEEDED)} of {ENGAGE_NEEDED} posts
             </Text>
-            <Pressable style={styles.shareBtn} onPress={() => router.push('/explore')} accessibilityRole="button">
-              <Text style={styles.shareText}>Go to Explore</Text>
+            <Pressable style={styles.shareBtn} onPress={() => router.push('/search')} accessibilityRole="button">
+              <Text style={styles.shareText}>Find people</Text>
             </Pressable>
           </View>
         )}

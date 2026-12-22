@@ -1,12 +1,15 @@
+import { SymbolView } from 'expo-symbols';
 import { useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { useApp } from '../AppDataContext';
 import { addDays, fromKey, today } from '../dates';
 import { EntryKind, kindOf } from '../entryKind';
 import { skinScoreOn } from '../skinScore';
-import { loggedDays, photoDays, weeklyLogged } from '../stats';
-import { createStyles } from '../theme';
+import { loggedDays, loggedStreak, photoDays, weekStart, weeklyLogged } from '../stats';
+import { startRecord } from '../recordFlow';
+import { createStyles, useTheme } from '../theme';
 import { JournalEntry } from '../useAppData';
+import { PressableScale } from './Motion';
 
 const WEEKS = 12;
 const DAYS = [0, 1, 2, 3, 4, 5, 6];
@@ -31,9 +34,7 @@ export function WeekLog({ entries, posts }: Props) {
   const mine = entries.filter((e) => (posts ? posts.kinds[e.id] : kindOf(e, customProducts)) === kind);
   const weeks = weeklyLogged(mine, WEEKS);
   const logged = loggedDays(mine);
-  // Days in a row up to today; today only counts once it's logged, but doesn't break it before then.
-  let streak = 0;
-  for (let d = logged.has(today()) ? today() : addDays(today(), -1); logged.has(d); d = addDays(d, -1)) streak++;
+  const streak = loggedStreak(mine);
   const { start, count } = weeks[picked];
   const end = addDays(start, 6);
   const inWeek = mine.filter((e) => e.date >= start && e.date <= end);
@@ -57,6 +58,8 @@ export function WeekLog({ entries, posts }: Props) {
           </Pressable>
         ))}
       </View>
+      {mine.length === 0 ? <EmptyLog kind={kind} theirs={!!posts} /> : (
+      <>
       <Text style={styles.title}>{picked === WEEKS - 1 ? 'This week' : `${short(start)} – ${short(end)}`}</Text>
       <View style={styles.stats}>
         {stats.map(([label, value]) => (
@@ -71,6 +74,45 @@ export function WeekLog({ entries, posts }: Props) {
         {streak > 0 && <Text style={styles.streak}>{streak}-day streak</Text>}
       </View>
       <DayGrid weeks={weeks} logged={logged} picked={picked} onPick={setPicked} />
+      </>
+      )}
+    </View>
+  );
+}
+
+/** Nothing logged (or posted) of this kind yet: this week as seven circles, and a way to fill in today's. */
+function EmptyLog({ kind, theirs }: { kind: EntryKind; theirs: boolean }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const name = kind === 'skincare' ? 'skincare' : 'makeup';
+  const start = weekStart(today());
+  return (
+    <View style={styles.empty}>
+      {!theirs && (
+        <View style={styles.emptyWeek}>
+          {DAYS.map((d) => {
+            const now = addDays(start, d) === today();
+            return (
+              <View key={d} style={styles.emptyDay}>
+                <View style={[styles.emptyDot, now && styles.emptyNow]}>
+                  {now && <SymbolView name={kind === 'skincare' ? { ios: 'drop.fill', android: 'water_drop', web: 'water_drop' } : { ios: 'paintbrush.pointed.fill', android: 'brush', web: 'brush' }} size={15} tintColor="#fff" fallback={null} />}
+                </View>
+                <Text style={[styles.axis, now && styles.emptyToday]}>{fromKey(addDays(start, d)).toLocaleDateString(undefined, { weekday: 'narrow' })}</Text>
+              </View>
+            );
+          })}
+        </View>
+      )}
+      <Text style={styles.emptyTitle}>{theirs ? `No ${name} posts yet` : kind === 'skincare' ? 'Start your skincare streak' : 'Log your first look'}</Text>
+      <Text style={styles.emptyText}>
+        {theirs ? 'Their days show up here once they post.' : kind === 'skincare' ? 'One photo a day fills in your week.' : 'Snap your makeup and see how often you wear it.'}
+      </Text>
+      {!theirs && (
+        <PressableScale style={styles.emptyBtn} onPress={startRecord} accessibilityRole="button">
+          <SymbolView name={{ ios: 'camera.fill', android: 'photo_camera', web: 'photo_camera' }} size={14} tintColor={colors.bg} fallback={null} />
+          <Text style={styles.emptyBtnText}>Log today</Text>
+        </PressableScale>
+      )}
     </View>
   );
 }
@@ -140,6 +182,21 @@ const useStyles = createStyles((colors) => ({
   // Today, not logged yet
   now: { backgroundColor: colors.bg, borderWidth: 1.5, borderColor: colors.rose },
   later: { opacity: 0.35 },
+  empty: {
+    alignItems: 'center', paddingVertical: 24, paddingHorizontal: 18, borderRadius: 24, borderCurve: 'continuous', backgroundColor: colors.roseSoft,
+  },
+  emptyWeek: { flexDirection: 'row', alignSelf: 'stretch', marginBottom: 20 },
+  emptyDay: { flex: 1, alignItems: 'center', gap: 6 },
+  emptyDot: { width: 34, height: 34, borderRadius: 17, backgroundColor: colors.bg, alignItems: 'center', justifyContent: 'center' },
+  emptyNow: { backgroundColor: colors.rose },
+  emptyToday: { color: colors.rose, fontWeight: '700' },
+  emptyTitle: { fontSize: 18, fontWeight: '700', letterSpacing: -0.3, color: colors.ink, textAlign: 'center' },
+  emptyText: { fontSize: 14, lineHeight: 20, color: colors.muted, textAlign: 'center', marginTop: 4 },
+  emptyBtn: {
+    flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 16, borderRadius: 999, backgroundColor: colors.inverse,
+    paddingVertical: 12, paddingHorizontal: 22,
+  },
+  emptyBtnText: { fontSize: 15, fontWeight: '600', color: colors.bg },
   axis: { fontSize: 11, color: colors.muted },
   month: { height: 18, marginTop: 4 },
   monthText: { position: 'absolute', left: 2, width: 40 },

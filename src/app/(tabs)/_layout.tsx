@@ -5,13 +5,21 @@ import { Platform } from 'react-native';
 import { useApp } from '../../AppDataContext';
 import { useAuth } from '../../AuthContext';
 import { fetchOnboardedProfile, saveOnboarding } from '../../onboardingSync';
+import { useAvatarTabIcon } from '../../components/useAvatarTabIcon';
 import { startRecord } from '../../recordFlow';
+import { useSocial } from '../../SocialContext';
 import { useTheme } from '../../theme';
 
 export default function TabLayout() {
   const { colors } = useTheme();
   const { profile, setProfile, pendingOnboarding } = useApp();
   const { session } = useAuth();
+  const { me } = useSocial();
+  const avatar = useAvatarTabIcon({
+    uri: profile?.avatarUri ?? me?.avatar_url ?? undefined,
+    name: me?.display_name || profile?.displayName || me?.username || profile?.username || profile?.email || '?',
+    color: me?.avatar_color,
+  });
   // On iOS/Android the ➕ is drawn as a separate bubble on the right and acts as a button.
   const nativeBubble = Platform.OS !== 'web';
   // The web tab bar can't draw SF Symbols / Material icons, so it keeps its text labels.
@@ -58,16 +66,19 @@ export default function TabLayout() {
   // Icon-only tabs: hidden labels are still read out by VoiceOver / TalkBack.
   return (
     <>
+      {avatar.stage}
       <NativeTabs tintColor={colors.rose} iconColor={colors.muted} minimizeBehavior="never" labelVisibilityMode="unlabeled">
-        {/* Home: your skincare history and charts. Your profile opens from the avatar there. */}
+        {/* Home: your skincare history and charts. */}
         <NativeTabs.Trigger name="index">
           <NativeTabs.Trigger.Label hidden={iconsOnly}>Home</NativeTabs.Trigger.Label>
           <NativeTabs.Trigger.Icon sf={{ default: 'square.grid.2x2', selected: 'square.grid.2x2.fill' }} md="grid_view" />
         </NativeTabs.Trigger>
+        {/* Explore is hidden for now. To bring it back, uncomment this (iPhone shows five tabs at most, ➕ included).
         <NativeTabs.Trigger name="explore">
           <NativeTabs.Trigger.Label hidden={iconsOnly}>Explore</NativeTabs.Trigger.Label>
           <NativeTabs.Trigger.Icon sf={{ default: 'safari', selected: 'safari.fill' }} md="explore" />
         </NativeTabs.Trigger>
+        */}
         <NativeTabs.Trigger name="tryon">
           <NativeTabs.Trigger.Label hidden={iconsOnly}>Glam</NativeTabs.Trigger.Label>
           <NativeTabs.Trigger.Icon sf="faceid" md="face" />
@@ -75,6 +86,15 @@ export default function TabLayout() {
         <NativeTabs.Trigger name="products">
           <NativeTabs.Trigger.Label hidden={iconsOnly}>Products</NativeTabs.Trigger.Label>
           <NativeTabs.Trigger.Icon sf={{ default: 'bag', selected: 'bag.fill' }} md="shopping_bag" />
+        </NativeTabs.Trigger>
+        {/* Your profile, with your own picture as its icon */}
+        <NativeTabs.Trigger name="profile">
+          <NativeTabs.Trigger.Label hidden={iconsOnly}>Profile</NativeTabs.Trigger.Label>
+          {avatar.icon ? (
+            <NativeTabs.Trigger.Icon src={avatar.icon} renderingMode="original" />
+          ) : (
+            <NativeTabs.Trigger.Icon sf={{ default: 'person.crop.circle', selected: 'person.crop.circle.fill' }} md="account_circle" />
+          )}
         </NativeTabs.Trigger>
         {/*
           The ➕ bubble on the right: opens the camera / photo library, then the log screen, then posting.

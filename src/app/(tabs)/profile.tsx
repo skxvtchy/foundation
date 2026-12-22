@@ -1,21 +1,20 @@
 import { router } from 'expo-router';
-import { useApp } from '../AppDataContext';
-import { Screen } from '../components/Screen';
-import { ProfileScreen } from '../screens/ProfileScreen';
-import { useTheme } from '../theme';
+import { useApp } from '../../AppDataContext';
+import { Screen } from '../../components/Screen';
+import { ProfileScreen } from '../../screens/ProfileScreen';
+import { useTheme } from '../../theme';
 
-/** Your profile, opened from your avatar on Home. */
+/** Your profile: the last tab, also opened from your avatar on Home. */
 export default function ProfileRoute() {
   const { colors } = useTheme();
   const { profile, entries, ratings } = useApp();
   if (!profile) return null;
   return (
-    <Screen bg={colors.grouped} scrolls>
+    <Screen tab bg={colors.grouped} scrolls>
       <ProfileScreen
         profile={profile}
         entries={entries}
         ratings={ratings}
-        onBack={() => (router.canGoBack() ? router.back() : router.replace('/'))}
         onEdit={() => router.push('/settings')}
         onEditProfile={() => router.push('/edit-profile')}
         onOpenEntry={(e) => router.push({ pathname: '/entry', params: { id: e.id } })}
