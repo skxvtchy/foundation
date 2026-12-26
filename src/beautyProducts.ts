@@ -127,13 +127,21 @@ export async function lookUpOnAmazon(
 }
 
 const full = new Map<string, BeautyProduct>();
+/** Waits between tries when a lookup fails, so one dropped request doesn't leave a product without its photo. */
+const RETRY_MS = [1000, 3000];
 
 /** One product with its ingredients, by app id ("obf:<barcode>"). */
 export async function beautyProduct(id: string): Promise<BeautyProduct | null> {
   if (!isSupabaseConfigured || !isBeautyId(id)) return null;
   const hit = full.get(id);
   if (hit) return hit;
-  const { data, error } = await supabase.from('beauty_products').select(FULL_FIELDS).eq('code', codeOf(id)).maybeSingle<Row>();
+  const load = () => supabase.from('beauty_products').select(FULL_FIELDS).eq('code', codeOf(id)).maybeSingle<Row>();
+  let { data, error } = await load();
+  for (const ms of RETRY_MS) {
+    if (!error) break;
+    await new Promise((r) => setTimeout(r, ms));
+    ({ data, error } = await load());
+  }
   if (error || !data) return null;
   const p = toProduct(data);
   full.set(id, p);
@@ -162,11 +170,18 @@ const PHOTO_FROM: Record<string, string> = {
   [beautyId('amazon-B01MYEZPC8')]: 'B01MYEZPC8',
 };
 
-/** A product's photo: the one given, or the one found by its id (saved copies may have none). */
-export function useProductImage(id: string | undefined, image?: string | null): string | null {
-  const { product, loading } = useBeautyProduct(image ? undefined : id);
-  const own = image || product?.imageUrl || null;
+/**
+ * A product's photo: the one given, or the one found by its id (saved copies may have none, or an old
+ * link that's gone). Pass `onError` to the Image: a photo that won't load moves on to the next one.
+ */
+export function useProductImage(id: string | undefined, image?: string | null): { uri: string | null; onError: () => void } {
+  const [failed, setFailed] = useState<string[]>([]);
+  const works = (uri?: string | null) => (uri && !failed.includes(uri) ? uri : null);
+  const given = works(image);
+  const { product, loading } = useBeautyProduct(given ? undefined : id);
+  const own = given || works(product?.imageUrl);
   const from = !own && !loading && id ? PHOTO_FROM[id] : undefined;
   const { product: twin } = useBeautyProduct(from ? beautyId(from) : undefined);
-  return own || twin?.imageUrl || null;
+  const uri = own || works(twin?.imageUrl);
+  return { uri, onError: () => uri && setFailed((f) => (f.includes(uri) ? f : [...f, uri])) };
 }

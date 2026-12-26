@@ -1,5 +1,5 @@
 import { SymbolView } from 'expo-symbols';
-import { ReactNode, useState } from 'react';
+import { ReactNode } from 'react';
 import { useProductImage } from '../beautyProducts';
 import { Image } from './CachedImage';
 import { Pressable, Text, TextInput, View } from 'react-native';
@@ -71,10 +71,9 @@ export function ProductGrid({ items, onPress, columns = 2 }: { items: GridItem[]
 /** The photo filling the cell (looked up by id if the item came without one), or the category icon. */
 function GridPhoto({ item, size }: { item: GridItem; size: number }) {
   const styles = useStyles();
-  const uri = useProductImage(item.id, item.image);
-  const [failed, setFailed] = useState<string | null>(null);
-  if (!uri || failed === uri) return <ProductThumb category={item.category} size={size} />;
-  return <Image source={{ uri }} style={styles.photo} resizeMode="contain" onError={() => setFailed(uri)} accessibilityIgnoresInvertColors />;
+  const { uri, onError } = useProductImage(item.id, item.image);
+  if (!uri) return <ProductThumb category={item.category} size={size} />;
+  return <Image source={{ uri }} style={styles.photo} resizeMode="contain" onError={onError} accessibilityIgnoresInvertColors />;
 }
 
 /** A section title above a grid, matching the grid's edges. */
