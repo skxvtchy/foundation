@@ -37,7 +37,7 @@ type GlamRow = { id: string; look_id: string; look_name: string; kind: 'look' | 
 type Rows = {
   journal_entries: Record<string, EntryRow>;
   opened_products: Record<string, OpenedRow>;
-  custom_products: Record<string, CustomRow>;
+  user_products: Record<string, CustomRow>;
   glam_history: Record<string, GlamRow>;
 };
 type TableName = keyof Rows;
@@ -46,7 +46,7 @@ type AnyRow = Rows[TableName][string];
 const TABLES: Record<TableName, { key: string; columns: string }> = {
   journal_entries: { key: 'id', columns: 'id,date,note,product_ids,look_id,rating,photo,scan' },
   opened_products: { key: 'product_id', columns: 'product_id,opened_on' },
-  custom_products: { key: 'id', columns: 'id,name,brand,category,image_url,link' },
+  user_products: { key: 'id', columns: 'id,name,brand,category,image_url,link' },
   glam_history: { key: 'id', columns: 'id,look_id,look_name,kind,photos,created_at' },
 };
 const NAMES = Object.keys(TABLES) as TableName[];
@@ -133,7 +133,7 @@ function toRows(local: LocalData): Rows {
   return {
     journal_entries: Object.fromEntries(local.entries.map((e) => [e.id, entryRow(e)])),
     opened_products: Object.fromEntries(Object.entries(local.opened).map(([product_id, opened_on]) => [product_id, { product_id, opened_on }])),
-    custom_products: Object.fromEntries(
+    user_products: Object.fromEntries(
       local.customProducts.map((p) => [
         p.id,
         { id: p.id, name: p.name, brand: p.brand ?? '', category: p.category, image_url: p.imageUrl ?? null, link: p.link ?? null },
@@ -171,7 +171,11 @@ const snapshotKey = (userId: string) => `baddies.sync.v1.${userId}`;
 async function loadSnapshot(userId: string): Promise<Snapshot | null> {
   try {
     const raw = await AsyncStorage.getItem(snapshotKey(userId));
-    return raw ? (JSON.parse(raw) as Snapshot) : null;
+    if (!raw) return null;
+    const snap = JSON.parse(raw) as Snapshot;
+    // Saved before the table was renamed: keep what was synced, or deleted products would come back.
+    const { custom_products: old, ...rows } = snap.rows as Snapshot['rows'] & { custom_products?: Record<string, string> };
+    return old ? { ...snap, rows: { ...rows, user_products: rows.user_products ?? old } } : snap;
   } catch {
     return null;
   }
@@ -230,13 +234,13 @@ export async function pull(userId: string, local: LocalData): Promise<PullResult
         del: take.opened_products.del,
       },
       customProducts: {
-        put: (take.custom_products.put as CustomRow[]).map(({ image_url, link, ...r }) => ({
+        put: (take.user_products.put as CustomRow[]).map(({ image_url, link, ...r }) => ({
           ...r,
           category: r.category as CustomProduct['category'],
           imageUrl: image_url ?? undefined,
           link: link ?? undefined,
         })),
-        del: take.custom_products.del,
+        del: take.user_products.del,
       },
     },
     glam: { put: (take.glam_history.put as GlamRow[]).map(glamFromRow), del: take.glam_history.del },
