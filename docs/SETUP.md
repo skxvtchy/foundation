@@ -26,9 +26,18 @@ Every variable is listed in `.env.example`: copy it to `.env.local` and fill it 
 3. Supabase → Providers → **Apple**: turn on, put the bundle ID in **Client IDs** (add `host.exp.Exponent` to test sign-in in Expo Go).
 4. App Store Connect → create the app with that bundle ID.
 5. **Agreements, Tax, and Banking**: accept the **Paid Apps** agreement and add bank + tax info (purchases fail without it).
-6. Your app → **Subscriptions**: create one subscription group with these product IDs (or change `SUBSCRIPTION_SKUS` in `src/iap.ts`):
-   - `baddies.premium.yearly` (shown first, "Best value"). Add an introductory offer → Free trial (e.g. 3 days) if you want a trial.
-   - `baddies.premium.monthly`
+6. Your app → **Subscriptions**: create **one** subscription group with exactly these product IDs, ranking Pro above Plus:
+
+   | Product ID | Length | Price | Level |
+   |---|---|---|---|
+   | `baddies.pro.yearly` | 1 year | $167.99 | 1 |
+   | `baddies.pro.monthly` | 1 month | $19.99 | 1 |
+   | `baddies.pro.yearly.gift` (optional, the one-time offer shown when someone closes the paywall) | 1 year | $67.99 | 1 |
+   | `baddies.plus.yearly` | 1 year | $83.99 | 2 |
+   | `baddies.plus.monthly` | 1 month | $9.99 | 2 |
+
+   Give each one an introductory offer → **Free**, 1 week. The IDs must match `LEVELS` and `GIFT_SKU` in `src/iap.ts`, or the paywall says "Couldn't load plans from the App Store". If you change them there, also update `supabase/functions/tryon/index.ts`, which sets the weekly scans from the ID.
+
    Fill in display name, price, and a review screenshot for each.
 7. **Users and Access → Integrations → In-App Purchase**: generate a key. Note the **Issuer ID** and **Key ID**, download the `.p8` file (you only get one download).
 8. **Users and Access → Sandbox → Testers**: create a sandbox Apple ID for test purchases.
