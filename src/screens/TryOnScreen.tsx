@@ -11,6 +11,7 @@ import { radius, createStyles, useTheme } from '../theme';
 import { ensureAiConsent } from '../aiConsent';
 import { MAX_REFERENCES, makeSteps, scanUsage, uploadSelfie } from '../tryOn';
 import { JournalEntry } from '../useAppData';
+import { CARD_SCRIM } from '../scrim';
 import { GeneratingOverlay } from '../components/GeneratingOverlay';
 import { GlassIconButton } from '../components/GlassIconButton';
 import { GlamHistory } from '../components/GlamHistory';
@@ -791,7 +792,7 @@ const useStyles = createStyles((colors) => ({
   },
   lookCardOn: { borderWidth: 3, borderColor: colors.rose },
   lookImg: { ...StyleSheet.absoluteFill, width: '100%', height: '100%' },
-  lookShade: { ...StyleSheet.absoluteFill, backgroundColor: 'rgba(0,0,0,0.12)' },
+  lookShade: { ...StyleSheet.absoluteFill, backgroundImage: CARD_SCRIM },
   lookCardName: {
     color: '#fff', fontWeight: '700', fontSize: 14, padding: 12,
     textShadowColor: 'rgba(0,0,0,0.6)', textShadowRadius: 4,

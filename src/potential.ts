@@ -25,11 +25,39 @@ export const FEATURE_LABEL = {
   lips: 'Lips',
 } as const;
 export type FeatureKey = keyof typeof FEATURE_LABEL;
-/** Shown under their own heading, after the skin scores. */
-export const FACE_FEATURES: FeatureKey[] = ['eyebrows', 'eyelashes', 'lips'];
+/** The scores sorted into areas, each with its own widget. Every key is in exactly one. */
+export const AREAS: { title: string; keys: FeatureKey[] }[] = [
+  { title: 'Tone and glow', keys: ['radiance', 'clarity', 'redness', 'pigmentation', 'sun_damage'] },
+  { title: 'Pores and texture', keys: ['pores', 'texture', 'blackheads', 'acne'] },
+  { title: 'Hydration', keys: ['hydration', 'barrier', 'sensitivity'] },
+  { title: 'Firmness and eyes', keys: ['firmness', 'fine_lines', 'under_eyes'] },
+  { title: 'Brows, lashes, lips', keys: ['eyebrows', 'eyelashes', 'lips'] },
+];
+
+/** A score in words. The cut-offs are the bands the scan itself scores by. */
+export const gradeWord = (score: number) =>
+  score >= 95 ? 'Flawless' : score >= 85 ? 'Very good' : score >= 70 ? 'Good' : score >= 50 ? 'Fair' : 'Needs care';
+
+export const average = (features: { score: number }[]) =>
+  features.length ? Math.round(features.reduce((sum, f) => sum + f.score, 0) / features.length) : 0;
 
 /** score is 0 to 100; 100 means nothing to improve. */
-export type FeatureScore = { key: FeatureKey; score: number; status: string; comment: string };
+export type FeatureScore = {
+  key: FeatureKey;
+  score: number;
+  status: string;
+  /** What to do about it. */
+  comment: string;
+  // Missing on scans made before these were added.
+  /** What's visible in the photo, and where. */
+  seen?: string;
+  /** Ingredients or product types that help. */
+  helps?: string[];
+  /** What to go easy on. */
+  avoid?: string;
+  /** How soon a steady routine shows. */
+  timeframe?: string;
+};
 export type PotentialResult = {
   /** How close you are to your natural potential: the average of every score. */
   overall: number;

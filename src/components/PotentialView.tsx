@@ -1,14 +1,15 @@
 import { File } from 'expo-file-system';
 import { SymbolView } from 'expo-symbols';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
+import { Alert, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { deletePhoto, PickedPhoto, pickPhoto, savePhoto } from '../photos';
 import { guessMime } from '../mime';
 import { GlamHistory } from './GlamHistory';
 import { GlowUpCard } from './GlowUpCard';
 import {
-  FACE_FEATURES, FEATURE_LABEL, FeatureScore, PotentialScan, ensurePotentialConsent, loadScans, ratePotential, saveScans,
+  AREAS, FEATURE_LABEL, FeatureScore, PotentialScan, average, ensurePotentialConsent, gradeWord, loadScans, ratePotential, saveScans,
 } from '../potential';
+import { PHOTO_SCRIM } from '../scrim';
 import { createStyles, useTheme } from '../theme';
 import { LOOK_IMAGES } from '../data/looks';
 import { Image } from './CachedImage';
@@ -17,20 +18,21 @@ import { FadeIn, PressableScale } from './Motion';
 import { ScanSource, ScanStart } from './ScanStart';
 import { ScanSkeleton } from './Skeleton';
 
-/** The example scores floating over the sample photo. */
-const SAMPLE = [
-  { label: 'Hydration', score: 82, pos: { top: 70, right: 14 } },
-  { label: 'Clarity', score: 91, pos: { top: 150, left: 14 } },
-  { label: 'Pores', score: 76, pos: { top: 220, right: 22 } },
-  { label: 'Under-eyes', score: 68, pos: { bottom: 22, left: 22 } },
-];
+/** The example scores on the sample photo. */
+const SAMPLE: Pick<PotentialScan, 'overall' | 'features'> = {
+  overall: 82,
+  features: [
+    { key: 'radiance', score: 91, status: 'Radiant', comment: '' },
+    { key: 'hydration', score: 82, status: 'Hydrated', comment: '' },
+    { key: 'under_eyes', score: 68, status: 'A little dark', comment: '' },
+  ],
+};
 
 /**
  * Glam's Natural tab: upload a bare-faced selfie, get a percentage for each part of your skin and
  * features (100% means nothing to improve) and a comment on what would help.
  */
 export function PotentialView({ latestPhotoUri }: { latestPhotoUri?: string }) {
-  const { colors } = useTheme();
   const styles = useStyles();
   /** Every scan, newest first, and which one is open. */
   const [scans, setScans] = useState<PotentialScan[]>([]);
@@ -108,23 +110,16 @@ export function PotentialView({ latestPhotoUri }: { latestPhotoUri?: string }) {
   const photo = pending ?? scan?.photoUri;
   /** The scan before the open one, and the lowest scores worth working on first. */
   const before = scan ? scans[scans.indexOf(scan) + 1] : undefined;
-  const focus = scan ? scan.features.filter((f) => f.score < 85).sort((a, b) => a.score - b.score).slice(0, 3) : [];
+  const focus = scan ? scan.features.filter((f) => f.score < 85 && couldTell(f)).sort((a, b) => a.score - b.score).slice(0, 3) : [];
   return (
     <ScrollView ref={scroller} contentInsetAdjustmentBehavior="automatic" contentContainerStyle={styles.body}>
       {!photo ? (
         // No scan yet: what you'll get
         <FadeIn>
-          {/* A sample scan: a bare-skin photo with scores floating over it, so it's clear what you'll get */}
-          <View style={styles.sample}>
+          {/* A sample scan: a bare-skin photo with its grade widgets, so it's clear what you'll get */}
+          <View style={styles.photoWrap}>
             <Image source={LOOK_IMAGES['glass-skin']} style={styles.photo} resizeMode="cover" />
-            <View style={styles.sampleShade} />
-            {SAMPLE.map((c) => (
-              <View key={c.label} style={[styles.chip, c.pos]}>
-                <View style={[styles.chipDot, { backgroundColor: c.score >= 85 ? colors.good : colors.rose }]} />
-                <Text style={styles.chipText}>{c.label}</Text>
-                <Text style={styles.chipScore}>{c.score}%</Text>
-              </View>
-            ))}
+            <PhotoGrade scan={SAMPLE} />
             <View style={styles.sampleBadge}>
               <Text style={styles.sampleBadgeText}>Example</Text>
             </View>
@@ -139,7 +134,7 @@ export function PotentialView({ latestPhotoUri }: { latestPhotoUri?: string }) {
         <>
           <View style={styles.photoWrap}>
             <Image source={{ uri: photo }} style={styles.photo} resizeMode="cover" />
-            {pending ? <GeneratingOverlay title="Reading your features" /> : scan && <Dial score={scan.overall} />}
+            {pending ? <GeneratingOverlay title="Reading your features" /> : scan && <PhotoGrade scan={scan} />}
           </View>
 
           {error && <Text style={styles.error}>{error}</Text>}
@@ -169,17 +164,7 @@ export function PotentialView({ latestPhotoUri }: { latestPhotoUri?: string }) {
                   </View>
                 </>
               )}
-              {[
-                { title: 'Skin', rows: scan.features.filter((f) => !FACE_FEATURES.includes(f.key)) },
-                { title: 'Brows, lashes and lips', rows: scan.features.filter((f) => FACE_FEATURES.includes(f.key)) },
-              ].map((g) => (
-                <View key={g.title}>
-                  <Text style={styles.group}>{g.title}</Text>
-                  <View style={styles.list}>
-                    {g.rows.map((f, i) => <Row key={f.key} f={f} first={i === 0} />)}
-                  </View>
-                </View>
-              ))}
+              <Areas scan={scan} before={before} />
             </FadeIn>
           )}
 
@@ -232,29 +217,138 @@ const shortDate = (iso: string) => new Date(iso).toLocaleDateString(undefined, {
 
 const change = (d: number) => (d === 0 ? 'no change' : `${d > 0 ? 'up' : 'down'} ${Math.abs(d)}`);
 
-const TICKS = 48;
-/** Your overall score over the photo, in a ring of ticks lit up to the percentage. */
-function Dial({ score }: { score: number }) {
+/** The scan gives a neutral score, with this status, to anything the photo doesn't show. Those are never highlighted. */
+const couldTell = (f: FeatureScore) => !/hard to tell/i.test(f.status);
+
+/** How a score is colored everywhere below the photo. */
+const useTone = () => {
+  const { colors } = useTheme();
+  return (score: number) => (score >= 85 ? colors.good : score >= 65 ? colors.rose : colors.bad);
+};
+
+/** The grade over the photo: a soft fade with the overall score, your best feature and the one to work on. */
+function PhotoGrade({ scan }: { scan: Pick<PotentialScan, 'overall' | 'features'> }) {
+  const styles = useStyles();
+  const ranked = scan.features.filter(couldTell).sort((a, b) => b.score - a.score);
+  const best = ranked[0];
+  const last = ranked[ranked.length - 1];
+  return (
+    <View style={styles.grade} pointerEvents="none">
+      <View style={styles.gradeRow}>
+        <View style={[styles.glass, styles.gradeMain]} accessible accessibilityLabel={`Overall ${scan.overall} percent, ${gradeWord(scan.overall)}`}>
+          <Ring score={scan.overall} />
+          <Text style={styles.gradeWord}>{gradeWord(scan.overall)}</Text>
+        </View>
+        {best && last && (
+          <View style={styles.gradeSide}>
+            <MiniGrade title="Best" f={best} />
+            {last !== best && <MiniGrade title={last.score >= 85 ? 'Lowest' : 'Work on'} f={last} />}
+          </View>
+        )}
+      </View>
+    </View>
+  );
+}
+
+function MiniGrade({ title, f }: { title: string; f: FeatureScore }) {
+  const styles = useStyles();
+  const name = FEATURE_LABEL[f.key] ?? f.key;
+  return (
+    <View style={[styles.glass, styles.mini]} accessible accessibilityLabel={`${title}: ${name}, ${f.score} percent`}>
+      <View style={styles.miniHead}>
+        <Text style={styles.miniTitle}>{title}</Text>
+        <Text style={styles.miniScore}>{f.score}%</Text>
+      </View>
+      <Text style={styles.miniName} numberOfLines={1}>{name}</Text>
+      <View style={styles.miniTrack}>
+        <View style={[styles.miniFill, { width: `${f.score}%` }]} />
+      </View>
+    </View>
+  );
+}
+
+const TICKS = 40;
+/** The overall score in a ring of ticks lit up to the percentage. */
+function Ring({ score }: { score: number }) {
   const styles = useStyles();
   return (
-    <View style={styles.dial} accessible accessibilityLabel={`${score} percent`}>
+    <View style={styles.ring}>
       {Array.from({ length: TICKS }, (_, i) => (
         <View key={i} style={[styles.tickArm, { transform: [{ rotate: `${(i * 360) / TICKS}deg` }] }]}>
           <View style={[styles.tick, i < Math.round((score / 100) * TICKS) && styles.tickOn]} />
         </View>
       ))}
-      <Text style={styles.dialNum}>{score}</Text>
-      <Text style={styles.dialText}>out of 100</Text>
+      <Text style={styles.ringNum}>{score}</Text>
     </View>
   );
 }
 
-/** One score: name, status and percentage on a bar. Tap for what would help. */
-function Row({ f, first }: { f: FeatureScore; first: boolean }) {
+/** A widget per area of the face with its grade; the picked one lists its scores underneath. */
+function Areas({ scan, before }: { scan: PotentialScan; before?: PotentialScan }) {
+  const styles = useStyles();
+  const tone = useTone();
+  const [picked, setPicked] = useState<string | null>(null);
+  const areas = AREAS.map((a) => {
+    const rows = scan.features.filter((f) => a.keys.includes(f.key));
+    const was = before?.features.filter((f) => a.keys.includes(f.key)) ?? [];
+    const score = average(rows);
+    return { title: a.title, rows, score, diff: was.length ? score - average(was) : null };
+  }).filter((a) => a.rows.length > 0);
+  // The lowest area is open to begin with: it's the one with the most to say.
+  const open = areas.find((a) => a.title === picked) ?? [...areas].sort((a, b) => a.score - b.score)[0];
+  if (!open) return null;
+  return (
+    <>
+      <Text style={styles.group}>Your grades</Text>
+      <View style={styles.widgets}>
+        {areas.map((a) => {
+          const on = a === open;
+          return (
+            <Pressable
+              key={a.title}
+              style={[styles.widget, on && styles.widgetOn]}
+              onPress={() => setPicked(a.title)}
+              accessibilityRole="button"
+              accessibilityState={{ selected: on }}
+              accessibilityLabel={`${a.title}, ${a.score} percent, ${gradeWord(a.score)}${a.diff == null ? '' : `, ${change(a.diff)} since last scan`}`}
+            >
+              <Text style={styles.widgetTitle} numberOfLines={1}>{a.title}</Text>
+              <View style={styles.widgetHead}>
+                <Text style={[styles.widgetScore, { color: tone(a.score) }]}>{a.score}%</Text>
+                {!!a.diff && <Diff d={a.diff} />}
+              </View>
+              <View style={styles.track}>
+                <View style={[styles.fill, { width: `${a.score}%`, backgroundColor: tone(a.score) }]} />
+              </View>
+              <Text style={styles.widgetWord}>{gradeWord(a.score)}</Text>
+            </Pressable>
+          );
+        })}
+      </View>
+      <Text style={styles.group}>{open.title}</Text>
+      <View style={styles.list}>
+        {open.rows.map((f, i) => (
+          <Row key={f.key} f={f} was={before?.features.find((b) => b.key === f.key)?.score} first={i === 0} />
+        ))}
+      </View>
+    </>
+  );
+}
+
+/** Points up or down since the scan before. */
+function Diff({ d }: { d: number }) {
   const { colors } = useTheme();
   const styles = useStyles();
-  const [open, setOpen] = useState(false);
-  const tone = f.score >= 85 ? colors.good : f.score >= 65 ? colors.rose : colors.bad;
+  return <Text style={[styles.diff, { color: d > 0 ? colors.good : colors.bad }]}>{d > 0 ? '↑' : '↓'} {Math.abs(d)}</Text>;
+}
+
+/** One score: name, status and percentage on a bar. Tap for what was seen and what would help. */
+function Row({ f, was, first }: { f: FeatureScore; was?: number; first: boolean }) {
+  const { colors } = useTheme();
+  const styles = useStyles();
+  const [open, setOpen] = useState(first);
+  const tone = useTone()(f.score);
+  const diff = was == null ? 0 : f.score - was;
   return (
     <Pressable
       style={[styles.feature, !first && styles.featureLine]}
@@ -266,6 +360,7 @@ function Row({ f, first }: { f: FeatureScore; first: boolean }) {
       <View style={styles.featureHead}>
         <Text style={styles.featureName}>{FEATURE_LABEL[f.key] ?? f.key}</Text>
         <Text style={styles.status} numberOfLines={1}>{f.status}</Text>
+        {diff !== 0 && <Diff d={diff} />}
         <Text style={[styles.featureScore, { color: tone }]}>{f.score}%</Text>
         <SymbolView
           name={open ? { ios: 'chevron.up', android: 'expand_less', web: 'expand_less' } : { ios: 'chevron.down', android: 'expand_more', web: 'expand_more' }}
@@ -275,23 +370,42 @@ function Row({ f, first }: { f: FeatureScore; first: boolean }) {
       <View style={styles.track}>
         <View style={[styles.fill, { width: `${f.score}%`, backgroundColor: tone }]} />
       </View>
-      {open && <Text style={styles.tip}>{f.comment}</Text>}
+      {open && (
+        <View style={styles.details}>
+          {!!f.seen && <Detail label="What we see" text={f.seen} />}
+          {!!f.comment && (f.seen ? <Detail label={f.score >= 95 ? 'Keep it up' : 'What to do'} text={f.comment} /> : <Text style={styles.tip}>{f.comment}</Text>)}
+          {!!f.helps?.length && (
+            <View style={{ gap: 6 }}>
+              <Text style={styles.detailLabel}>What helps</Text>
+              <View style={styles.helps}>
+                {f.helps.map((h) => (
+                  <View key={h} style={styles.help}>
+                    <Text style={styles.helpText}>{h}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+          {!!f.avoid && <Detail label="Go easy on" text={f.avoid} />}
+          {!!f.timeframe && <Detail label="When it shows" text={f.timeframe} />}
+        </View>
+      )}
     </Pressable>
+  );
+}
+
+function Detail({ label, text }: { label: string; text: string }) {
+  const styles = useStyles();
+  return (
+    <View style={{ gap: 2 }}>
+      <Text style={styles.detailLabel}>{label}</Text>
+      <Text style={styles.tip}>{text}</Text>
+    </View>
   );
 }
 
 const useStyles = createStyles((colors) => ({
   body: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 140 },
-  sample: { borderRadius: 28, borderCurve: 'continuous', overflow: 'hidden', height: 340, backgroundColor: colors.fill },
-  sampleShade: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.08)' },
-  chip: {
-    position: 'absolute', flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 12, paddingVertical: 8,
-    borderRadius: 999, backgroundColor: 'rgba(255,255,255,0.92)',
-    shadowColor: '#000', shadowOpacity: 0.12, shadowRadius: 8, shadowOffset: { width: 0, height: 2 },
-  },
-  chipDot: { width: 8, height: 8, borderRadius: 4 },
-  chipText: { color: '#0D0D0D', fontSize: 13, fontWeight: '600' },
-  chipScore: { color: '#0D0D0D', fontSize: 13, fontWeight: '800' },
   sampleBadge: { position: 'absolute', top: 14, left: 14, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: 'rgba(0,0,0,0.45)' },
   sampleBadgeText: { color: '#fff', fontSize: 12, fontWeight: '700', letterSpacing: 0.3 },
   introTitle: { color: colors.ink, fontSize: 32, fontWeight: '600', letterSpacing: -0.7, lineHeight: 37, marginTop: 24 },
@@ -307,12 +421,44 @@ const useStyles = createStyles((colors) => ({
   group: { color: colors.ink, fontSize: 20, fontWeight: '500', letterSpacing: -0.2, marginTop: 32, marginBottom: 14 },
   kicker: { color: colors.muted, fontSize: 14, marginTop: 24 },
   title: { color: colors.ink, fontSize: 32, fontWeight: '600', letterSpacing: -0.7, marginTop: 2 },
-  dial: { position: 'absolute', bottom: 16, right: 16, width: 132, height: 132, borderRadius: 66, backgroundColor: 'rgba(20,16,18,0.58)', alignItems: 'center', justifyContent: 'center' },
-  tickArm: { position: 'absolute', top: 9, bottom: 9, width: 3, alignItems: 'center' },
-  tick: { width: 2.5, height: 9, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.28)' },
+  grade: { ...StyleSheet.absoluteFill, justifyContent: 'flex-end', padding: 12, backgroundImage: PHOTO_SCRIM },
+  gradeRow: { flexDirection: 'row', gap: 8 },
+  // White on the dark fade in both light and dark mode, since it always sits on a photo.
+  glass: {
+    borderRadius: 20, borderCurve: 'continuous', borderWidth: 1, borderColor: 'rgba(255,255,255,0.26)',
+    backgroundColor: 'rgba(255,255,255,0.16)',
+  },
+  gradeMain: { alignItems: 'center', justifyContent: 'center', paddingHorizontal: 14, paddingVertical: 10, gap: 4 },
+  gradeWord: { color: '#fff', fontSize: 13, fontWeight: '600' },
+  gradeSide: { flex: 1, gap: 8 },
+  mini: { flex: 1, justifyContent: 'center', paddingHorizontal: 12, paddingVertical: 8 },
+  miniHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  miniTitle: { color: 'rgba(255,255,255,0.85)', fontSize: 12 },
+  miniScore: { color: '#fff', fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  miniName: { color: '#fff', fontSize: 15, fontWeight: '600' },
+  miniTrack: { height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.28)', overflow: 'hidden', marginTop: 5 },
+  miniFill: { height: 4, borderRadius: 2, backgroundColor: '#FF8DB8' },
+  ring: { width: 88, height: 88, alignItems: 'center', justifyContent: 'center' },
+  tickArm: { position: 'absolute', top: 0, bottom: 0, width: 3, alignItems: 'center' },
+  tick: { width: 2.5, height: 8, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.3)' },
   tickOn: { backgroundColor: '#FF8DB8' },
-  dialNum: { color: '#fff', fontSize: 40, fontWeight: '600', letterSpacing: -1.2, lineHeight: 44 },
-  dialText: { color: 'rgba(255,255,255,0.8)', fontSize: 12 },
+  ringNum: { color: '#fff', fontSize: 32, fontWeight: '600', letterSpacing: -1, fontVariant: ['tabular-nums'] },
+  widgets: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  widget: {
+    flexGrow: 1, flexBasis: '45%', gap: 8, padding: 14, borderRadius: 22, borderCurve: 'continuous', borderWidth: 1.5,
+    borderColor: colors.line, backgroundColor: colors.card,
+  },
+  widgetOn: { borderColor: colors.rose, backgroundColor: colors.roseTint },
+  widgetTitle: { color: colors.muted, fontSize: 13, fontWeight: '500' },
+  widgetHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  widgetScore: { fontSize: 28, fontWeight: '600', letterSpacing: -0.8, fontVariant: ['tabular-nums'] },
+  widgetWord: { color: colors.ink, fontSize: 13, fontWeight: '500' },
+  diff: { fontSize: 13, fontWeight: '600', fontVariant: ['tabular-nums'] },
+  details: { gap: 12, paddingTop: 2 },
+  detailLabel: { color: colors.muted, fontSize: 13 },
+  helps: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  help: { borderRadius: 999, backgroundColor: colors.roseSoft, paddingHorizontal: 11, paddingVertical: 6 },
+  helpText: { color: colors.ink, fontSize: 13, fontWeight: '500' },
   focus: { borderRadius: 22, borderCurve: 'continuous', backgroundColor: colors.roseTint, borderWidth: 1, borderColor: colors.roseSoft, padding: 16 },
   focusName: { flex: 1, color: colors.ink, fontSize: 17, fontWeight: '600' },
   focusScore: { color: colors.rose, fontSize: 17, fontWeight: '600' },

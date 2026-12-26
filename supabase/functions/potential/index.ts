@@ -51,8 +51,16 @@ const Score = z.object({
   score: z.number(),
   /** One to three words, e.g. "Balanced", "Mild", "Slightly dry". */
   status: z.string(),
+  /** One sentence: what is visible in this photo, and where on the face. */
+  seen: z.string(),
   /** One sentence: what to do to improve it, or why it's already great. */
   comment: z.string(),
+  /** Up to three ingredients or product types that help. */
+  helps: z.array(z.string()),
+  /** A few words: what to go easy on. Empty when nothing is worth saying. */
+  avoid: z.string(),
+  /** How soon a steady routine usually shows, e.g. "4 to 6 weeks". Empty when there's nothing to improve. */
+  timeframe: z.string(),
 });
 const Rating = z.object({
   /** False when the photo has no clear, front-facing face. */
@@ -87,8 +95,13 @@ from photo to photo:
 Use the full range honestly: don't round up to be nice, and don't mark down for things you can't see.
 
 "status" is one to three plain words for where it is now (e.g. "Balanced", "Mild redness", "Slightly
-dry"). "comment" is one sentence: under 95, the most useful thing to do (a habit, ingredient or treatment
-type, never a brand); at 95 or above, a short note of praise. Be kind, specific and honest.
+dry"). "seen" is one short sentence on what you can see in this photo and where (e.g. "A little shine and a few
+open pores beside the nose"); if you can't tell, say what hides it. "comment" is one sentence: under 95, the most useful thing to do (a habit, ingredient or treatment
+type, never a brand); at 95 or above, a short note of praise. "helps" is up to three ingredients or product
+types that suit it, two or three words each, never a brand or a prescription medicine; leave it empty at 95 or
+above. "avoid" is a few words on what tends to make it worse, or empty. "timeframe" is a realistic range for a
+steady routine to show (e.g. "4 to 6 weeks"), or empty when there's nothing to improve. Don't repeat the same
+advice across features, and never diagnose a condition. Be kind, specific and honest.
 Never mention weight, age, race or face shape, and never compare them to anyone.
 If makeup covers the skin, judge what you can see and say so in the summary.
 If there's no clear front-facing face, set face_found to false and use 0 for every score.`;
@@ -200,7 +213,16 @@ async function rate(data: string, mediaType: MediaType) {
   if (KEYS.some((k) => !byKey.has(k))) throw new HttpError(502, 'The scan came back incomplete. Try again.');
   const features = KEYS.map((key) => {
     const f = byKey.get(key)!;
-    return { key, score: Math.round(Math.min(100, Math.max(0, f.score))), status: f.status.trim(), comment: f.comment.trim() };
+    return {
+      key,
+      score: Math.round(Math.min(100, Math.max(0, f.score))),
+      status: f.status.trim(),
+      seen: f.seen.trim(),
+      comment: f.comment.trim(),
+      helps: f.helps.map((h) => h.trim()).filter(Boolean).slice(0, 3),
+      avoid: f.avoid.trim(),
+      timeframe: f.timeframe.trim(),
+    };
   });
   // Overall: how close you are to your potential, the average of every score.
   const overall = Math.round(features.reduce((sum, f) => sum + f.score, 0) / features.length);
