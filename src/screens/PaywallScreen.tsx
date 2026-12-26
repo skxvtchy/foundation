@@ -613,6 +613,9 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
         showsVerticalScrollIndicator={false}
       >
       <View style={styles.gift}>
+        <View style={styles.giftTimer}>
+          <GiftTimer />
+        </View>
         <GiftHero />
         <FadeIn delay={350} duration={600}>
           <Text style={styles.eyebrow}>Wait!</Text>
@@ -621,7 +624,6 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
           </Text>
           <Text style={styles.sub}>Here’s {giftOff}% off a year of Baddies Pro, just for you.</Text>
         </FadeIn>
-        <GiftTimer />
         <FadeIn delay={700} duration={600} style={styles.giftCard}>
           <View style={styles.giftBadge}>
             <Text style={styles.giftBadgeText}>
@@ -827,7 +829,7 @@ const GIFT_DEADLINE_KEY = 'baddies.giftDeadline';
 
 /** "Offer ends in 2:59:59": 3 hours from when the gift first shows, kept across app restarts. */
 function GiftTimer() {
-  return <Countdown storageKey={GIFT_DEADLINE_KEY} hours={GIFT_HOURS} label="Offer ends in" delay={550} />;
+  return <Countdown storageKey={GIFT_DEADLINE_KEY} hours={GIFT_HOURS} label="Offer ends in" delay={150} />;
 }
 
 /** A countdown that keeps its deadline on the phone, so reopening doesn't restart it. */
@@ -855,7 +857,7 @@ function Countdown({ storageKey, hours, label, delay = 140 }: { storageKey: stri
   const sec = String(left % 60).padStart(2, '0');
   return (
     <FadeIn delay={delay} style={styles.timer}>
-      <SymbolView name={{ ios: 'clock.fill', android: 'schedule', web: 'schedule' }} size={14} tintColor="#fff" fallback={null} />
+      <SymbolView name={{ ios: 'clock.fill', android: 'schedule', web: 'schedule' }} size={20} tintColor="#fff" fallback={null} />
       <Text style={styles.timerText} accessibilityLabel={`${label} ${h} hours ${Number(m)} minutes`}>
         {left > 0 ? `${label} ${h}:${m}:${sec}` : 'Last chance'}
       </Text>
@@ -1143,6 +1145,8 @@ const useStyles = createStyles((colors) => ({
   gift: { alignItems: 'stretch', flex: 1 },
   grow: { flexGrow: 1 },
   giftLegal: { marginTop: 'auto' },
+  // First on the page, just below the X. Its height is held while the deadline loads, so nothing jumps.
+  giftTimer: { minHeight: 48, marginTop: 44, marginBottom: 14 },
   giftWord: { color: colors.rose },
   giftClose: { position: 'absolute', top: 56, right: 20, zIndex: 2 },
   giftCard: {
@@ -1161,10 +1165,10 @@ const useStyles = createStyles((colors) => ({
   skip: { alignSelf: 'center', marginTop: 18, padding: 6 },
   skipText: { color: colors.tertiary, fontSize: 12, textAlign: 'center' },
   timer: {
-    alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 6, backgroundColor: colors.rose, borderRadius: 999,
-    paddingHorizontal: 14, paddingVertical: 7, marginTop: 14,
+    alignSelf: 'center', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: colors.rose, borderRadius: 999,
+    paddingHorizontal: 22, paddingVertical: 11,
   },
-  timerText: { color: '#fff', fontSize: 14, fontWeight: '700', fontVariant: ['tabular-nums'] },
+  timerText: { color: '#fff', fontSize: 22, fontWeight: '700', fontVariant: ['tabular-nums'] },
 
   error: {
     color: colors.bad, backgroundColor: colors.badSoft, borderRadius: 12, padding: 12, marginTop: 16, fontSize: 14,
