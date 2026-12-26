@@ -1,4 +1,4 @@
-import { SymbolView, SymbolViewProps } from 'expo-symbols';
+import { SFSymbol, SymbolView, SymbolViewProps } from 'expo-symbols';
 import { ComponentRef, ReactNode, useRef } from 'react';
 import { Pressable, ScrollView, StyleProp, StyleSheet, Text, View, ViewStyle } from 'react-native';
 import { createStyles, useTheme } from '../theme';
@@ -7,12 +7,13 @@ import { PressableScale } from './Motion';
 
 export type ProfileTab = 'progress' | 'products' | 'gallery' | 'likes' | 'more';
 
-const TABS: Record<ProfileTab, { label: string; icon: SymbolViewProps['name'] }> = {
-  progress: { label: 'Progress', icon: { ios: 'chart.bar.fill', android: 'bar_chart', web: 'bar_chart' } },
-  products: { label: 'Products', icon: { ios: 'bag.fill', android: 'shopping_bag', web: 'shopping_bag' } },
-  gallery: { label: 'Gallery', icon: { ios: 'square.grid.3x3', android: 'grid_on', web: 'grid_on' } },
-  likes: { label: 'Likes', icon: { ios: 'heart.fill', android: 'favorite', web: 'favorite' } },
-  more: { label: 'More', icon: { ios: 'line.3.horizontal', android: 'menu', web: 'menu' } },
+/** Outline icons; `filled` is the iPhone one for the open tab (Android's icon font has outlines only, so there it just turns pink). */
+const TABS: Record<ProfileTab, { label: string; icon: Exclude<SymbolViewProps['name'], string>; filled: SFSymbol }> = {
+  progress: { label: 'Progress', icon: { ios: 'chart.bar', android: 'bar_chart', web: 'bar_chart' }, filled: 'chart.bar.fill' },
+  products: { label: 'Products', icon: { ios: 'bag', android: 'shopping_bag', web: 'shopping_bag' }, filled: 'bag.fill' },
+  gallery: { label: 'Gallery', icon: { ios: 'square.grid.3x3', android: 'grid_on', web: 'grid_on' }, filled: 'square.grid.3x3.fill' },
+  likes: { label: 'Likes', icon: { ios: 'heart', android: 'favorite', web: 'favorite' }, filled: 'heart.fill' },
+  more: { label: 'More', icon: { ios: 'ellipsis.circle', android: 'menu', web: 'menu' }, filled: 'ellipsis.circle.fill' },
 };
 
 type Props = {
@@ -65,7 +66,7 @@ export function ProfileLayout({ title, onBack, actions, header, tabs, tab, onTab
               const on = t === tab;
               return (
                 <Pressable key={t} style={styles.tab} onPress={() => pick(t)} accessibilityRole="tab" accessibilityState={{ selected: on }} accessibilityLabel={TABS[t].label}>
-                  <SymbolView name={TABS[t].icon} size={24} tintColor={on ? colors.ink : colors.muted} fallback={null} />
+                  <SymbolView name={on ? { ...TABS[t].icon, ios: TABS[t].filled } : TABS[t].icon} size={24} tintColor={on ? colors.rose : colors.muted} fallback={null} />
                   <Text style={[styles.tabText, on && styles.tabTextOn]}>{TABS[t].label}</Text>
                   {on && <View style={styles.underline} />}
                 </Pressable>
@@ -103,7 +104,7 @@ const useStyles = createStyles((colors) => ({
   },
   tab: { flex: 1, alignItems: 'center', gap: 5, paddingTop: 12, paddingBottom: 9 },
   tabText: { fontSize: 13, fontWeight: '500', color: colors.muted },
-  tabTextOn: { fontWeight: '600', color: colors.ink },
+  tabTextOn: { fontWeight: '600', color: colors.rose },
   underline: { position: 'absolute', left: 0, right: 0, bottom: 0, height: 3, backgroundColor: colors.rose },
   page: { flexGrow: 1, backgroundColor: colors.bg, paddingTop: 12, paddingBottom: 48 },
 }));

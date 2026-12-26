@@ -1,5 +1,4 @@
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
-import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useProductImage } from '../beautyProducts';
 import { Category } from '../data/products';
@@ -36,16 +35,15 @@ type Props = {
 
 /** The product's photo; the category icon when it has none or it won't load. */
 export function ProductThumb({ category, size = 56, id, image }: Props) {
-  const uri = useProductImage(id, image);
-  const [failed, setFailed] = useState<string | null>(null);
-  if (uri && failed !== uri) {
+  const { uri, onError } = useProductImage(id, image);
+  if (uri) {
     return (
       <View style={[styles.tile, styles.photoTile, { width: size, height: size, borderRadius: size * 0.26 }]}>
         <Image
           source={{ uri }}
           style={{ width: size * 0.9, height: size * 0.9 }}
           resizeMode="contain"
-          onError={() => setFailed(uri)}
+          onError={onError}
           accessibilityIgnoresInvertColors
         />
       </View>
