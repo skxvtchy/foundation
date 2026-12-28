@@ -71,17 +71,21 @@ export function journalDir(): Directory {
   return dir;
 }
 
+let made = 0;
+/** A file name no other photo has, even when several are saved in the same millisecond (a look's steps are). */
+const photoName = (ext: string) => `${Date.now()}-${++made}.${ext}`;
+
 /** Copy a picked (temporary) photo into permanent app storage and return its new uri. */
 export async function savePhoto(uri: string): Promise<string> {
   const ext = uri.split('.').pop()?.split('?')[0] || 'jpg';
-  const dest = new File(journalDir(), `${Date.now()}.${ext}`);
+  const dest = new File(journalDir(), photoName(ext));
   await new File(uri).copy(dest);
   return dest.uri;
 }
 
 /** Download a remote image (e.g. an AI try-on result) into permanent app storage. */
 export async function downloadPhoto(url: string): Promise<string> {
-  const dest = new File(journalDir(), `${Date.now()}.png`);
+  const dest = new File(journalDir(), photoName('png'));
   // Drop any #fragment (try-on urls carry a signature there); it isn't part of the file.
   const file = await File.downloadFileAsync(url.split('#')[0], dest);
   return file.uri;

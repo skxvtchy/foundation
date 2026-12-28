@@ -1,7 +1,8 @@
+import { deepLinkToSubscriptions } from 'expo-iap';
 import { SymbolView, SymbolViewProps } from 'expo-symbols';
 import { Image } from '../components/CachedImage';
 import { useEffect, useRef, useState } from 'react';
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { BottomSheet } from '../components/BottomSheet';
 import { CUSTOM_ID, LOOK_IMAGES, LOOKS, Look, customLook } from '../data/looks';
 import { Profile } from '../data/products';
@@ -9,12 +10,15 @@ import { File } from 'expo-file-system';
 import { PickedPhoto, pickPhoto, savePhoto } from '../photos';
 import { radius, createStyles, useTheme } from '../theme';
 import { ensureAiConsent } from '../aiConsent';
+import { ensureCopyConsent, LookGuide, LookMedia, pickLookMedia, readLook, useSharedLook } from '../copyLook';
+import { iapAvailable, LEVELS } from '../iap';
 import { MAX_REFERENCES, makeSteps, scanUsage, uploadSelfie } from '../tryOn';
 import { JournalEntry } from '../useAppData';
 import { CARD_SCRIM } from '../scrim';
 import { GeneratingOverlay } from '../components/GeneratingOverlay';
 import { GlassIconButton } from '../components/GlassIconButton';
 import { GlamHistory } from '../components/GlamHistory';
+import { GuideSteps } from '../components/GuideSteps';
 import { saveGlam } from '../glamHistory';
 import { guessMime } from '../mime';
 import { SavedStyle, useSavedStyles } from '../savedStyles';
@@ -22,6 +26,8 @@ import { rememberUpload, useUploads } from '../uploads';
 import { FadeIn, PressableScale } from '../components/Motion';
 import { ColorView } from '../components/ColorView';
 import { PotentialView } from '../components/PotentialView';
+
+const PRO_SCANS = LEVELS.find((l) => l.key === 'pro')!.scansPerWeek;
 
 type Props = {
   profile: Profile;
@@ -70,6 +76,7 @@ const ICON = {
   checkCircle: { ios: 'checkmark.circle.fill', android: 'check_circle', web: 'check_circle' },
   plus: { ios: 'plus', android: 'add', web: 'add' },
   photo: { ios: 'photo', android: 'image', web: 'image' },
+  video: { ios: 'play.rectangle.on.rectangle', android: 'video_library', web: 'video_library' },
   close: { ios: 'xmark', android: 'close', web: 'close' },
   refresh: { ios: 'arrow.clockwise', android: 'refresh', web: 'refresh' },
   wait: { ios: 'hourglass', android: 'hourglass_empty', web: 'hourglass_empty' },
@@ -122,7 +129,7 @@ function LookCards({ grid, disabled: busy, lookId, styleId, savedStyles, tutoria
             style={[styles.lookCard, size, on && styles.lookCardOn]}
             accessibilityRole="button"
             accessibilityState={{ selected: on }}
-            accessibilityLabel={`Your style: ${st.text || 'reference photo'}`}
+            accessibilityLabel={`Your style: ${st.guide?.name || st.text || 'reference photo'}`}
             accessibilityHint="Press and hold to delete."
           >
             {st.photoUri ? (
@@ -135,7 +142,7 @@ function LookCards({ grid, disabled: busy, lookId, styleId, savedStyles, tutoria
                 <Icon name={ICON.sparkles} size={24} color="#fff" />
               </View>
             )}
-            <Text style={styles.lookCardName} numberOfLines={2}>{st.text || 'My style'}</Text>
+            <Text style={styles.lookCardName} numberOfLines={2}>{st.guide?.name || st.text || 'My style'}</Text>
           </Pressable>
         );
       })}
@@ -189,6 +196,16 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
     );
   };
 
+  const [mode, setMode] = useState<Mode>('steps');
+  const [error, setError] = useState<string | null>(null);
+  const [tutorials, setTutorials] = useState<Tutorials>({});
+  const [busy, setBusy] = useState(false);
+  /** Bumped to abandon whatever is generating: a run only touches state while its id is still current. */
+  const runId = useRef(0);
+  const abandonRuns = () => {
+    runId.current++;
+    setBusy(false);
+  };
   // Start with your most recent face photo (the onboarding selfie until you add a newer one).
   const [selfie, setSelfie] = useState<PickedPhoto | null>(() => {
     const uri = latestPhotoUri ?? profile.selfieUri;
@@ -201,6 +218,8 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
   const [customText, setCustomText] = useState('');
   /** Photos of a makeup look the user wants copied, for "Your own style". */
   const [refs, setRefs] = useState<PickedPhoto[]>([]);
+  /** The steps and products of a look copied from a photo or video. Changing its photo or description drops them. */
+  const [guide, setGuide] = useState<LookGuide | undefined>();
   /** Uploaded url for each reference photo, by its local uri, so each one is uploaded once. */
   const refUrls = useRef(new Map<string, string>());
   const isCustom = look.id === CUSTOM_ID;
@@ -212,6 +231,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
   };
   const changeCustom = (text: string) => {
     setCustomText(text);
+    setGuide(undefined);
     setLook(customLook(text));
     resetCustom();
   };
@@ -221,21 +241,24 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
     // A saved copy, so the style can be used again later. One reference photo: a new pick replaces the old one.
     const uri = await savePhoto(p.uri).catch(() => p.uri);
     setRefs((r) => [...r, { ...p, uri }].slice(-MAX_REFERENCES));
+    setGuide(undefined);
+    setLook(customLook(customText));
     resetCustom();
   };
   /** Your own styles, each kept with its photo and description. */
   const { savedStyles, saveStyle, removeStyle } = useSavedStyles();
   const [styleId, setStyleId] = useState<string | null>(null);
   const [allLooks, setAllLooks] = useState(false);
-  const showStyle = (id: string, text: string, photoUri?: string) => {
+  const showStyle = (id: string, text: string, photoUri?: string, steps?: LookGuide) => {
     setStyleId(id);
     setCustomText(text);
     setRefs(photoUri ? [{ uri: photoUri, mimeType: guessMime(photoUri) }] : []);
-    setLook(customLook(text));
+    setGuide(steps);
+    setLook(customLook(text, steps));
     resetCustom();
   };
   const pickStyle = (st: SavedStyle, selected: boolean) => {
-    if (!selected) showStyle(st.id, st.text, st.photoUri);
+    if (!selected) showStyle(st.id, st.text, st.photoUri, st.guide);
   };
   const closeGrid = (then: () => void) => {
     setAllLooks(false);
@@ -250,8 +273,32 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
   /** Closing the sheet keeps the style in "Pick a look". */
   const closeStyle = () => {
     setStyleSheet(false);
-    if (customOk && styleId) saveStyle({ id: styleId, text: customText.trim(), photoUri: refs[0]?.uri });
+    if (customOk && styleId) saveStyle({ id: styleId, text: customText.trim(), photoUri: refs[0]?.uri, guide });
   };
+  /** "Copy a look": works out the makeup in a photo or video and keeps it as a style of your own, ready to try on. */
+  const [reading, setReading] = useState(false);
+  const copyLook = async (media: LookMedia) => {
+    if (reading || !(await ensureCopyConsent())) return;
+    setMode('steps');
+    setError(null);
+    setReading(true);
+    try {
+      const read = await readLook(media);
+      const photoUri = await savePhoto(read.photoUri);
+      const style = { id: newStyleId(), text: read.guide.description, photoUri, guide: read.guide };
+      saveStyle(style);
+      showStyle(style.id, style.text, photoUri, read.guide);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setReading(false);
+    }
+  };
+  const pickAndCopy = async () => {
+    const media = await pickLookMedia();
+    if (media) await copyLook(media);
+  };
+  useSharedLook(copyLook);
   const confirmRemoveStyle = (id: string) =>
     Alert.alert('Delete this style?', 'Its photo and description are removed from Pick a look.', [
       { text: 'Cancel', style: 'cancel' },
@@ -264,6 +311,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
           setStyleId(null);
           setCustomText('');
           setRefs([]);
+          setGuide(undefined);
           resetCustom();
           if (isCustom) setLook(LOOKS[1]);
         },
@@ -271,6 +319,8 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
     ]);
   const removeRef = (uri: string) => {
     setRefs((r) => r.filter((x) => x.uri !== uri));
+    setGuide(undefined);
+    setLook(customLook(customText));
     resetCustom();
   };
   /** Uploads any reference photos not sent yet; undefined when the look has none. */
@@ -287,7 +337,6 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
     }
     return urls;
   };
-  const [busy, setBusy] = useState(false);
   // Scans left this week, refreshed after each one finishes.
   const [scans, setScans] = useState<{ limit: number; used: number } | null>(null);
   useEffect(() => {
@@ -298,8 +347,6 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
       live = false;
     };
   }, [busy]);
-  const [error, setError] = useState<string | null>(null);
-  const [tutorials, setTutorials] = useState<Tutorials>({});
   if (latestPhotoUri !== startedWith && !busy) {
     setStartedWith(latestPhotoUri);
     if (latestPhotoUri && latestPhotoUri !== selfie?.uri) {
@@ -307,17 +354,10 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
       setTutorials({});
     }
   }
-  const [mode, setMode] = useState<Mode>('steps');
   // Why each step photo failed, by step, from the last run.
   const [stepErrors, setStepErrors] = useState<Record<number, string>>({});
   /** The selfie's uploaded url, and which photo it's of. */
   const selfieUrl = useRef<{ uri: string; url: string } | null>(null);
-  /** Bumped to abandon whatever is generating: a run only touches state while its id is still current. */
-  const runId = useRef(0);
-  const abandonRuns = () => {
-    runId.current++;
-    setBusy(false);
-  };
 
 
   const choose = async (source: 'camera' | 'library') => {
@@ -406,7 +446,7 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
       setStepErrors(errors);
       // A complete set of step photos goes into History.
       const full = target.steps.map((_, i) => have[i] ?? urls[i] ?? null);
-      if (full.every(Boolean)) void saveGlam({ lookId: target.id, lookName: target.name, kind: 'steps', urls: full as string[] });
+      if (full.every(Boolean)) void saveGlam({ lookId: target.id, lookName: target.name, kind: 'steps', urls: full as string[], guide: target.id === CUSTOM_ID ? guide : undefined });
     } catch (e) {
       if (runId.current === id) setError(e instanceof Error ? e.message : String(e));
     } finally {
@@ -518,9 +558,29 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
             <Text style={styles.seeAllText}>See all</Text>
           </Pressable>
         </View>
+        <PressableScale
+          onPress={pickAndCopy}
+          disabled={busy || reading}
+          style={[styles.copyCard, busy && styles.dim]}
+          accessibilityRole="button"
+          accessibilityLabel="Copy a look from a photo or video"
+          accessibilityState={{ busy: reading }}
+        >
+          <View style={styles.copyIcon}>
+            {reading ? <ActivityIndicator color="#fff" /> : <Icon name={ICON.video} size={20} color="#fff" />}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.copyTitle}>{reading ? 'Reading the makeup…' : 'Copy a look'}</Text>
+            <Text style={styles.copySub}>
+              {reading
+                ? 'Finding the style, the steps and the products.'
+                : 'Pick a photo or video, or share one here from Photos. Get the steps, the products and the look on you.'}
+            </Text>
+          </View>
+        </PressableScale>
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.carousel} contentContainerStyle={styles.carouselRow}>
           <LookCards
-            disabled={busy}
+            disabled={busy || reading}
             lookId={look.id}
             styleId={styleId}
             savedStyles={savedStyles}
@@ -543,8 +603,8 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
               )}
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.ownTitle} numberOfLines={1}>{customText.trim() || 'Your own style'}</Text>
-              <Text style={styles.ownSub}>{refs.length ? 'Reference photo · Edit' : 'Add a photo or describe it'}</Text>
+              <Text style={styles.ownTitle} numberOfLines={1}>{guide?.name || customText.trim() || 'Your own style'}</Text>
+              <Text style={styles.ownSub}>{guide ? 'Copied look · Edit' : refs.length ? 'Reference photo · Edit' : 'Add a photo or describe it'}</Text>
             </View>
           </Pressable>
         ) : (
@@ -566,6 +626,16 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
             <Text style={styles.scansText}>
               {Math.max(0, scans.limit - scans.used)} of {scans.limit} scan{scans.limit === 1 ? '' : 's'} left this week
             </Text>
+            {/* Plus members who've run out can switch to Pro in Apple's own subscription sheet. */}
+            {iapAvailable && scans.used >= scans.limit && scans.limit < PRO_SCANS && (
+              <Pressable
+                onPress={() => deepLinkToSubscriptions({}).catch((e: Error) => setError(e.message))}
+                hitSlop={8}
+                accessibilityRole="button"
+              >
+                <Text style={styles.scansUpgrade}>Upgrade to Pro</Text>
+              </Pressable>
+            )}
           </View>
         )}
 
@@ -578,8 +648,8 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
         {mode === 'steps' && (
           <>
             <PressableScale
-              style={[styles.primaryBtn, styles.cta, (!selfie || busy || tutorialDone) && styles.dim]}
-              disabled={!selfie || busy || tutorialDone}
+              style={[styles.primaryBtn, styles.cta, (!selfie || busy || reading || tutorialDone) && styles.dim]}
+              disabled={!selfie || busy || reading || tutorialDone}
               onPress={() => withAiConsent(runSteps)}
               accessibilityRole="button"
             >
@@ -608,12 +678,13 @@ export function TryOnScreen({ profile, onSaveToJournal, onAiConsent, latestPhoto
               </Pressable>
             )}
 
-            {selfie && busy && (
+            {selfie && busy && !(isCustom && guide) && (
               <View style={styles.making}>
                 <Image source={{ uri: selfie.uri }} style={styles.makingImg} resizeMode="cover" />
                 <GeneratingOverlay title={look.name} />
               </View>
             )}
+            {isCustom && guide && !reading && <GuideSteps key={styleId} guide={guide} photos={tutorial} making={busy} />}
             {failedStep && <Text style={styles.stepErrorText}>{failedStep}</Text>}
           </>
         )}
@@ -775,6 +846,13 @@ const useStyles = createStyles((colors) => ({
   photoRowSub: { fontSize: 13, color: colors.muted, marginTop: 2, lineHeight: 18 },
   changePill: { paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.fill },
   changePillText: { fontSize: 14, fontWeight: '700', color: colors.ink },
+  copyCard: {
+    flexDirection: 'row', alignItems: 'center', gap: 14, padding: 14, marginBottom: 14, borderRadius: radius + 4, borderCurve: 'continuous',
+    backgroundColor: colors.roseSoft,
+  },
+  copyIcon: { width: 44, height: 44, borderRadius: 22, backgroundColor: colors.rose, alignItems: 'center', justifyContent: 'center' },
+  copyTitle: { fontSize: 16, fontWeight: '700', color: colors.ink },
+  copySub: { fontSize: 13, lineHeight: 18, color: colors.muted, marginTop: 2 },
   carousel: { marginHorizontal: -20 },
   carouselRow: { paddingHorizontal: 20, gap: 10 },
   lookInfo: { marginTop: 14 },
@@ -854,6 +932,7 @@ const useStyles = createStyles((colors) => ({
   scansDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: colors.line },
   scansDotOn: { backgroundColor: colors.rose },
   scansText: { fontSize: 13, color: colors.muted, fontWeight: '500' },
+  scansUpgrade: { fontSize: 13, color: colors.rose, fontWeight: '600' },
   ownTile: { width: 150, aspectRatio: 3 / 4, borderRadius: 16, borderCurve: 'continuous', overflow: 'visible' },
   ownPhoto: { width: '100%', height: '100%', borderRadius: 16, backgroundColor: colors.fill },
   ownEmpty: { backgroundColor: colors.fill, alignItems: 'center', justifyContent: 'center', gap: 8 },

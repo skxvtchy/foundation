@@ -113,8 +113,10 @@ export async function ensurePotentialConsent(): Promise<boolean> {
 /** Sends one selfie to the `potential` function and returns the scores. */
 export const ratePotential = (imageBase64: string, mimeType: string) => invokeScan<PotentialResult>({ imageBase64, mimeType });
 
-/** Calls the `potential` function, with its errors in plain words. kind 'color' asks for the color season instead of scores. */
-export async function invokeScan<T>(body: { imageBase64: string; mimeType: string; kind?: 'color' }): Promise<T> {
+/** Calls the `potential` function, with its errors in plain words. kind 'color' asks for the color season instead of scores, 'look' for the makeup in the pictures. */
+export async function invokeScan<T>(
+  body: { imageBase64: string; mimeType: string; kind?: 'color' } | { kind: 'look'; images: { imageBase64: string; mimeType: string }[] },
+): Promise<T> {
   const { data: session } = await supabase.auth.getSession();
   if (!session.session) throw new Error('Sign in with a real account to scan. The dev skip buttons have no account.');
   const { data, error } = await supabase.functions.invoke('potential', { body });

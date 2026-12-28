@@ -1,5 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useCallback, useEffect, useState } from 'react';
+import type { LookGuide } from './copyLook';
 import { downloadPhoto } from './photos';
 
 /** One finished Glam generation, kept on the phone: a final look, or a full set of step photos. */
@@ -11,6 +12,8 @@ export type GlamItem = {
   /** Saved copies in the app's documents folder (the AI links expire). Steps are in order. */
   photos: string[];
   createdAt: string;
+  /** For a look copied from a photo or video: its steps and products. Kept on this phone only. */
+  guide?: LookGuide;
 };
 
 /** The look id a saved glow-up has. */
@@ -49,7 +52,10 @@ export async function saveGlam(item: Omit<GlamItem, 'id' | 'createdAt' | 'photos
 export async function applyGlamSync(put: GlamItem[], del: string[]) {
   if (!put.length && !del.length) return;
   const drop = new Set([...del, ...put.map((i) => i.id)]);
-  const items = [...(await read()).filter((i) => !drop.has(i.id)), ...put];
+  const old = await read();
+  // The server doesn't keep the steps and products of a copied look, so hold on to the ones here.
+  const guides = new Map(old.map((i) => [i.id, i.guide]));
+  const items = [...old.filter((i) => !drop.has(i.id)), ...put.map((i) => ({ ...i, guide: guides.get(i.id) }))];
   await write(items.sort((a, b) => b.createdAt.localeCompare(a.createdAt)));
 }
 

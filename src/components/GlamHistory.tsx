@@ -5,6 +5,7 @@ import { formatDate, toKey } from '../dates';
 import { savedStepLabel } from '../data/looks';
 import { GlamItem, GLOW_UP_ID, useGlamHistory } from '../glamHistory';
 import { createStyles, radius } from '../theme';
+import { GuideSteps } from './GuideSteps';
 import { PhotosSkeleton } from './Skeleton';
 
 /**
@@ -65,7 +66,9 @@ export function GlamHistory({ title = 'Your history', everything, quiet }: { tit
                 <Text style={styles.done}>Done</Text>
               </Pressable>
             </View>
-            {open.photos.map((p, i) => (
+            {open.guide ? (
+              <GuideSteps guide={open.guide} photos={open.photos} onLeave={() => setOpen(null)} />
+            ) : open.photos.map((p, i) => (
               <View key={p} style={{ marginBottom: 14 }}>
                 {open.kind === 'steps' && <Text style={styles.stepLabel}>{savedStepLabel(open.lookId, i, open.photos.length)}</Text>}
                 <Image source={{ uri: p }} style={styles.big} />

@@ -1,3 +1,4 @@
+import type { LookGuide } from '../copyLook';
 import { ImageSourcePropType } from 'react-native';
 import { Category } from './products';
 
@@ -32,11 +33,11 @@ export const LOOK_IMAGES: Record<string, ImageSourcePropType> = {
 
 export const CUSTOM_ID = 'custom';
 
-/** A look the user describes in their own words. Steps must match CUSTOM_STEPS in supabase/functions/_shared/looks.mjs. */
-export function customLook(text: string): Look {
+/** A look the user describes in their own words, or copied from a photo or video (then `guide` has its name and tips). Steps must match CUSTOM_STEPS in supabase/functions/_shared/looks.mjs. */
+export function customLook(text: string, guide?: LookGuide): Look {
   return {
     id: CUSTOM_ID,
-    name: 'Your style',
+    name: guide?.name || 'Your style',
     emoji: '🎨',
     description: text,
     categories: ['foundation', 'concealer', 'eyeshadow', 'mascara', 'blush', 'lips'],
@@ -46,7 +47,7 @@ export function customLook(text: string): Look {
       { title: 'Eyes', tip: 'Brows, then shadow, liner and mascara: build the eye from light to dark.' },
       { title: 'Cheeks', tip: 'Blush, bronzer or highlight: blend upward toward your temples.' },
       { title: 'Lips', tip: 'Line first if the colour is bold, then fill in.' },
-    ],
+    ].map((s, i) => (i > 0 && guide?.steps[i - 1]?.tip ? { ...s, tip: guide.steps[i - 1].tip } : s)),
   };
 }
 

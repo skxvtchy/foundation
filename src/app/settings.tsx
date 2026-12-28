@@ -6,6 +6,7 @@ import { useAuth } from '../AuthContext';
 import { Screen } from '../components/Screen';
 import { iapAvailable } from '../iap';
 import { isSupabaseConfigured } from '../lib/supabase';
+import { useSubscription } from '../SubscriptionContext';
 import { useSocial } from '../SocialContext';
 import { SettingsScreen } from '../screens/SettingsScreen';
 import { useTheme } from '../theme';
@@ -15,6 +16,7 @@ export default function SettingsRoute() {
   const { profile, setProfile } = useApp();
   const { signOut, deleteAccount } = useAuth();
   const social = useSocial();
+  const { active } = useSubscription();
   if (!profile) return null;
 
   const confirmSignOut = () =>
@@ -69,6 +71,11 @@ export default function SettingsRoute() {
         onClose={() => router.back()}
         onFindUndertone={() => router.push('/undertone')}
         onManageSubscription={iapAvailable ? manageSubscription : undefined}
+        // Settings is a modal: close it first, so the full-screen paywall isn't stacked on top of it.
+        onGetPremium={active ? undefined : () => {
+          router.back();
+          router.push('/paywall');
+        }}
         onSignOut={confirmSignOut}
         onDeleteAccount={isSupabaseConfigured ? confirmDelete : undefined}
         onDeactivateAccount={social.me ? confirmDeactivate : undefined}

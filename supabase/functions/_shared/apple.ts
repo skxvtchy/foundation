@@ -70,18 +70,24 @@ export function decodeJws<T>(jws: string): T {
 export async function getTransaction(transactionId: string): Promise<AppleTransaction> {
   if (!/^\d+$/.test(transactionId)) throw new HttpError(400, 'Invalid transactionId');
   const token = await appleToken();
+  let refused: HttpError | null = null;
   for (const host of [HOSTS.Production, HOSTS.Sandbox]) {
     const res = await fetch(`${host}/inApps/v1/transactions/${transactionId}`, {
       headers: { Authorization: `Bearer ${token}` },
     });
     if (res.status === 404) continue;
+    // Production can answer 401 for sandbox purchases (TestFlight, App Review): try Sandbox before giving up.
+    if (res.status === 401) {
+      refused = new HttpError(502, `App Store API 401 from ${new URL(host).host}`);
+      continue;
+    }
     if (!res.ok) throw new HttpError(502, `App Store API ${res.status}: ${await res.text()}`);
     const { signedTransactionInfo } = await res.json();
     const tx = decodeJws<AppleTransaction>(signedTransactionInfo);
     if (tx.bundleId !== env('APPLE_BUNDLE_ID')) throw new HttpError(400, 'Transaction is for a different app');
     return tx;
   }
-  throw new HttpError(404, 'Transaction not found');
+  throw refused ?? new HttpError(404, 'Transaction not found');
 }
 
 export type RenewalInfo = {

@@ -31,6 +31,7 @@ const FEATURES: { title: string; free: boolean }[] = [
   { title: 'Shade matches for your skin', free: true },
   { title: 'AI try-on on your own face', free: false },
   { title: 'Step-by-step guides on your face', free: false },
+  { title: 'Copy a look from a photo or video', free: false },
   { title: 'Describe your own custom looks', free: false },
   { title: 'Expiry tracking & reminders', free: false },
 ];
@@ -524,11 +525,6 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
     return y ? savings(y, plans.filter((p) => LEVELS.find((x) => x.key === l)!.sku.monthly === p.id)) : 0;
   };
   const annualOff = annualOffFor(level);
-  // What a year costs paying monthly (12 × the monthly price), shown next to the yearly price.
-  const yearOfMonthly = (l: Level) => {
-    const m = sub(l, 'monthly');
-    return m?.price ? money(m.price * 12, m.currency) : null;
-  };
 
   // The gift: only when the App Store has the product and it really is cheaper than the regular yearly plan.
   // The gift is Pro. Its discount is shown against a year of Pro paid monthly (12 monthly payments),
@@ -550,7 +546,8 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
     let live = true;
     isEligibleForIntroOfferIOS(groupId)
       .then((ok) => live && setEligible({ group: groupId, ok }))
-      .catch(() => live && setEligible({ group: groupId, ok: true }));
+      // Unknown: don't promise a trial Apple may not give. Its payment sheet shows the real terms.
+      .catch(() => live && setEligible({ group: groupId, ok: false }));
     return () => {
       live = false;
     };
@@ -750,15 +747,11 @@ function Store({ scroller, showGift, onGiftReady, onPurchaseCancelled, onDecline
                     </View>
                   ) : null}
                   <Text style={styles.planName}>{b === 'monthly' ? 'Monthly' : 'Yearly'}</Text>
-                  <Text style={styles.planPrice}>{b === 'yearly' ? (perMonth(p) ?? p.displayPrice) : p.displayPrice}</Text>
-                  <Text style={styles.planPer}>/mo</Text>
-                  <Text style={styles.planPer}>
-                    {b === 'yearly' && yearOfMonthly(level) && (
-                      <Text style={styles.planStrike}>{yearOfMonthly(level)} </Text>
-                    )}
-                    {b === 'yearly' ? p.displayPrice : yearOfMonthly(level) ?? ''}/yr
-                  </Text>
+                  {/* What Apple charges is the biggest price; the monthly equivalent stays small (Guideline 3.1.2). */}
+                  <Text style={styles.planPrice} numberOfLines={1} adjustsFontSizeToFit>{p.displayPrice}</Text>
+                  <Text style={styles.planPer}>per {period(p)}</Text>
                   {b === 'yearly' && annualOff > 0 && <Text style={styles.planSave}>Save {annualOff}%</Text>}
+                  {b === 'yearly' && perMonth(p) && <Text style={styles.planEquals}>{perMonth(p)}/mo</Text>}
                   <View style={[styles.planCheck, on && styles.planCheckOn]}>
                     {on && <SymbolView name={ICONS.check} size={12} weight="bold" tintColor="#fff" fallback={null} />}
                   </View>
@@ -1037,7 +1030,7 @@ const useStyles = createStyles((colors) => ({
   planName: { fontSize: 16, fontWeight: '600', color: colors.ink },
   planPrice: { fontSize: 24, fontWeight: '800', color: colors.ink, marginTop: 8, letterSpacing: -0.5 },
   planPer: { fontSize: 13, color: colors.muted, marginTop: 2 },
-  planStrike: { color: colors.tertiary, textDecorationLine: 'line-through' },
+  planEquals: { fontSize: 12, color: colors.muted, marginTop: 2 },
   planSave: { fontSize: 12, fontWeight: '700', color: colors.good, marginTop: 4 },
   planCheck: {
     position: 'absolute', right: 12, bottom: 14, width: 22, height: 22, borderRadius: 11, borderWidth: 2, borderColor: colors.line,

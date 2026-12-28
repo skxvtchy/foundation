@@ -88,7 +88,27 @@
           "faceIDPermission": false
         }
       ],
-      "expo-image"
+      "expo-image",
+      [
+        "expo-sharing",
+        {
+          "ios": {
+            "enabled": true,
+            "activationRule": {
+              "supportsImageWithMaxCount": 1,
+              "supportsMovieWithMaxCount": 1
+            }
+          },
+          "android": {
+            "enabled": true,
+            "singleShareMimeTypes": [
+              "image/*",
+              "video/*"
+            ]
+          }
+        }
+      ],
+      "expo-video"
     ],
     "scheme": "foundation",
     "extra": {

@@ -17,6 +17,7 @@ type Props = {
   onClose: () => void;
   onFindUndertone: () => void;
   onManageSubscription?: () => void;
+  onGetPremium?: () => void;
   onSignOut: () => void;
   onDeleteAccount?: () => void;
   onDeactivateAccount?: () => void;
@@ -28,7 +29,7 @@ const cap = (s: string) => s[0].toUpperCase() + s.slice(1);
 
 /** Edit your account and skin details in place, without going back through onboarding. */
 export function SettingsScreen({
-  profile, onChange, onClose, onFindUndertone, onManageSubscription, onSignOut, onDeleteAccount, onDeactivateAccount, onReportProblem, onSuggest,
+  profile, onChange, onClose, onFindUndertone, onManageSubscription, onGetPremium, onSignOut, onDeleteAccount, onDeactivateAccount, onReportProblem, onSuggest,
 }: Props) {
   const { colors } = useTheme();
   const styles = useStyles();
@@ -144,8 +145,14 @@ export function SettingsScreen({
           <Row icon="lightbulb.fill" label="Suggest a feature" sub="Ideas to make Baddies better" onPress={onSuggest} />
         </Group>
 
+        {(onGetPremium || onManageSubscription) && (
+          <Group title="Subscription">
+            {onGetPremium && <Row icon="crown.fill" label="Get Premium" sub="AI try-on, step-by-step guides and your 8-week plan" onPress={onGetPremium} />}
+            {onManageSubscription && <Row icon="creditcard.fill" label="Manage subscription" sub="Change plan or cancel" onPress={onManageSubscription} />}
+          </Group>
+        )}
+
         <Group title="About">
-          {onManageSubscription && <Row icon="creditcard.fill" label="Manage subscription" onPress={onManageSubscription} />}
           <Row icon="doc.text.fill" label="Terms of Use" onPress={() => openLegal('terms')} />
           <Row icon="hand.raised.fill" label="Privacy Policy" onPress={() => openLegal('privacy')} />
         </Group>
