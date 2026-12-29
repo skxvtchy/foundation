@@ -11,7 +11,7 @@ export const PRIVACY_URL = WEB_URL ? `${WEB_URL}/privacy` : '/privacy';
 /** Where people can reach you about their data or these terms. */
 export const SUPPORT_EMAIL = process.env.EXPO_PUBLIC_SUPPORT_EMAIL || '';
 
-export const LEGAL_UPDATED = 'December 18, 2026';
+export const LEGAL_UPDATED = 'December 28, 2026';
 
 /** Opens the Terms of Use or Privacy Policy page (an in-app screen; a page on the web). */
 export function openLegal(page: 'terms' | 'privacy') {
